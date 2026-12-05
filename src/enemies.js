@@ -576,6 +576,9 @@ class Enemy {
 
     this.manager.fx.tracer(muzzle, endPoint, 0xffb060);
     this.manager.fx.smoke(muzzle, 0.22);
+    // fogonazo compartido: la luz parpadea en el cañón del tirador
+    this.manager.flashLight.position.copy(muzzle);
+    this.manager.flashT = 0.09;
     // panorama según la posición relativa del tirador
     const toE = endPoint.clone().sub(player.getEyePos());
     const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -638,6 +641,11 @@ export class EnemyManager {
     this.onPlayerHit = () => {};
     this.onKill = () => {};
 
+    // luz compartida de fogonazo: todos los disparos enemigos alumbran un instante
+    this.flashLight = new THREE.PointLight(0xffa050, 0, 12, 2);
+    this.flashT = 0;
+    scene.add(this.flashLight);
+
     // bloqueadores para LOS y disparos enemigos: sólidos grandes y muros
     // marcados (tienda entrable: paredes finas que también tapan la visión)
     this.losBlockers = world.rayTargets.filter((m) => {
@@ -678,6 +686,11 @@ export class EnemyManager {
   }
 
   update(dt, player, camera) {
+    // decae la luz del fogonazo compartido
+    if (this.flashT > 0) {
+      this.flashT -= dt;
+      this.flashLight.intensity = Math.max(0, this.flashT / 0.09) * 7;
+    } else this.flashLight.intensity = 0;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const ok = this.enemies[i].update(dt, player, camera, this.world);
       if (!ok) {

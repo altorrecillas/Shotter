@@ -108,6 +108,8 @@ const GradeShader = {
 };
 
 let composer = null, bloomPass = null, smaaPass = null, gradePass = null, fxaaPass = null;
+//gov: escala de resolución adaptativa (baja si el FPS cae, se recupera si sobra)
+let dynScale = 1;
 function buildComposer() {
   composer?.dispose?.();
   const samples = quality.antialias ? 4 : 0;
@@ -608,7 +610,7 @@ $("set-vol").addEventListener("input", (e) => { settings.vol = +e.target.value; 
 $("set-hud").addEventListener("change", (e) => { settings.hud = e.target.checked; saveSettings(); hud.show(S.mode === "playing"); });
 
 function applyRendererSize() {
-  const pr = Math.min(window.devicePixelRatio || 1, quality.pixelRatio) * (settings.scale / 100);
+  const pr = Math.min(window.devicePixelRatio || 1, quality.pixelRatio) * (settings.scale / 100) * dynScale;
   renderer.setPixelRatio(pr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   if (composer) { composer.setPixelRatio(pr); composer.setSize(window.innerWidth, window.innerHeight); }
@@ -667,6 +669,19 @@ function frame() {
   // FPS (con tiempo real, sin clamp)
   S.fpsAccum += rawDt; S.fpsFrames++;
   if (S.fpsAccum >= 0.5) { S.fps = Math.round(S.fpsFrames / S.fpsAccum); S.fpsAccum = 0; S.fpsFrames = 0; }
+
+  // gobierno de resolución: en hardware flojo (móviles) baja la escala interna
+  // antes que perder fluidez; se recupera sola cuando vuelve el margen
+  S.govCool = Math.max(0, (S.govCool ?? 4) - 0.5);
+  if (S.mode === "playing" && S.govCool <= 0) {
+    if (S.fps > 0 && S.fps < 26 && dynScale > 0.6) {
+      dynScale = Math.max(0.6, dynScale - 0.15);
+      S.govCool = 5; applyRendererSize();
+    } else if (S.fps > 52 && dynScale < 1) {
+      dynScale = Math.min(1, dynScale + 0.1);
+      S.govCool = 8; applyRendererSize();
+    }
+  }
 
   if (S.mode === "playing") {
     // --- entrada combinada teclado + táctil (fuentes separadas, sin acumulación) ---
