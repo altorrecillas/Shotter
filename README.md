@@ -63,6 +63,10 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **Ventanas que se encienden** al caer la tarde, **luna con halo y crateres**, farolas con
   **cono de luz volumétrica** de noche, mapas de normales procedurales en asfalto y aceras,
   aberración cromática sutil y curva de contraste en el post-procesado.
+- **Clima dinámico**: chaparrones ocasionales desde la oleada 3 — gotas, **suelo mojado que
+  brilla y se oscurece** y chisporroteo de lluvia en el audio.
+- Glare de sol con fantasmas, viento en la hierba y las palmeras, balizas rojas en las
+  antenas de los edificios altos.
 - **Ventanas que se encienden** al caer la tarde, **luna con halo y crateres**, farolas con
   **cono de luz volumétrica** de noche, mapas de normales procedurales en asfalto y aceras,
   aberración cromática sutil y curva de contraste en el post-procesado.

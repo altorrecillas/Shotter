@@ -21,7 +21,7 @@ import { Grenades } from "./grenades.js";
 import { Pickups } from "./pickups.js";
 import { HUD, isTouchDevice } from "./hud.js";
 import { TouchControls } from "./touch.js";
-import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone } from "./audio.js";
+import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone, setRain } from "./audio.js";
 
 // ---------------- estado global ----------------
 const S = {
@@ -334,6 +334,10 @@ function startWave() {
   S.waveState = "spawning";
   // el día avanza con las oleadas: día → atardecer (4-6) → noche (7+)
   S.todTarget = S.wave <= 3 ? 0 : S.wave <= 6 ? 1 : 2;
+  // chaparrones ocasionales desde la oleada 3 (el suelo se moja y suena)
+  const rainOn = S.wave >= 3 && Math.random() < 0.3;
+  world.setRain(rainOn);
+  setRain(rainOn);
   hud.showWave(S.wave);
   sfx.wave();
   // spawn progresivo: marcar cuánta oleada va
@@ -506,6 +510,7 @@ function startGame() {
   S.deathHandled = false;
   S.score = 0; S.kills = 0; S.streak = 0; S.wave = 0;
   S.tod = 0; S.todTarget = 0; S.slowT = 0;
+  world.setRain(false); setRain(false);
   for (const w of weapons.list) { w.shotsFired = 0; w.shotsHit = 0; }
   // barriles restablecidos entre partidas
   for (const b of world.barrels) {
@@ -799,6 +804,7 @@ function frame() {
 
     // el viento mueve la hierba (vertex shader con this uniform)
     if (world.grassU) world.grassU.value = performance.now() * 0.001;
+    world.updateRain(gdt, player.pos);
 
     // balizas rojas de las antenas: parpadeo lento (más visible de noche)
     {

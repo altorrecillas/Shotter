@@ -167,6 +167,8 @@ export function stopAmbient() {
   if (!ambient) return;
   try { ambient.src.stop(); ambient.lfo.stop(); } catch { /* ya parado */ }
   ambient = null;
+  try { if (rainAmb) rainAmb.src.stop(); } catch { /* ya parado */ }
+  rainAmb = null;
 }
 
 // grillos nocturnos: pitidos agudos aleatorios mientras dura la noche
@@ -193,4 +195,26 @@ export function setAmbientTone(k) {
   const t = ctx.currentTime;
   ambient.g.gain.setTargetAtTime(0.05 - night * 0.022, t, 0.6);
   crickets(night > 0.5);
+}
+
+// lluvia: chisporroteo de ruido filtrado en agudos que sube y baja suave
+let rainAmb = null;
+export function setRain(on) {
+  if (!ensure()) return;
+  const t = ctx.currentTime;
+  if (on && !rainAmb) {
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = "highpass"; f.frequency.value = 1100;
+    const g = ctx.createGain(); g.gain.value = 0;
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start();
+    g.gain.setTargetAtTime(0.055, t, 1.4);
+    rainAmb = { src, g };
+  } else if (!on && rainAmb) {
+    const r = rainAmb; rainAmb = null;
+    r.g.gain.setTargetAtTime(0, t, 0.8);
+    setTimeout(() => { try { r.src.stop(); } catch { /* ya parado */ } }, 2600);
+  }
 }

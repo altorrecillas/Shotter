@@ -470,6 +470,58 @@ export function createWorld(scene, quality) {
     map: sidewalkTex, normalMap: sidewalkNrm, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.9,
   });
 
+  // ===== tiempo: lluvia con suelo mojado =====
+  world.weather = { rain: 0, rainTarget: 0 };
+  {
+    const N = 650;
+    const rainPos = new Float32Array(N * 6);
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
+    const rainMat = new THREE.LineBasicMaterial({
+      color: 0xa8bccd, transparent: true, opacity: 0, fog: false,
+    });
+    const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+    rainLines.frustumCulled = false;
+    rainLines.visible = false;
+    scene.add(rainLines);
+    const drops = [];
+    for (let i = 0; i < N; i++) {
+      drops.push({ x: (Math.random() - 0.5) * 34, y: Math.random() * 13, z: (Math.random() - 0.5) * 34, v: 10 + Math.random() * 5 });
+    }
+    world.setRain = (on) => { world.weather.rainTarget = on ? 1 : 0; };
+    world.updateRain = (dt, pp) => {
+      const w = world.weather;
+      if (w.rain === w.rainTarget && !rainLines.visible) return;
+      w.rain += (w.rainTarget - w.rain) * Math.min(1, dt * 0.45);
+      if (Math.abs(w.rainTarget - w.rain) < 0.01) w.rain = w.rainTarget;
+      const on = w.rain > 0.01;
+      rainLines.visible = on;
+      // el suelo mojado brilla y se oscurece (calles y aceras primero)
+      roadMat.roughness = 0.92 - w.rain * 0.6;
+      sidewalkMat.roughness = 0.9 - w.rain * 0.55;
+      groundMat.roughness = 0.96 - w.rain * 0.5;
+      roadMat.color.setScalar(1 - w.rain * 0.35);
+      sidewalkMat.color.setScalar(1 - w.rain * 0.3);
+      if (!on) return;
+      rainMat.opacity = w.rain * 0.38;
+      const a = rainGeo.attributes.position.array;
+      for (let i = 0; i < N; i++) {
+        const d = drops[i];
+        d.y -= dt * d.v;
+        d.x += dt * 1.4; // brisa lateral
+        if (d.y < 0 || Math.abs(d.x) > 18) {
+          d.y = 11 + Math.random() * 3;
+          d.x = (Math.random() - 0.5) * 34;
+          d.z = (Math.random() - 0.5) * 34;
+        }
+        const j = i * 6;
+        a[j] = pp.x + d.x; a[j + 1] = d.y; a[j + 2] = pp.z + d.z;
+        a[j + 3] = pp.x + d.x - 0.05; a[j + 4] = d.y + 0.42; a[j + 5] = pp.z + d.z;
+      }
+      rainGeo.attributes.position.needsUpdate = true;
+    };
+  }
+
   // helper: caja escalada desde geometría unitaria compartida
   function box(mat, sx, sy, sz, x, y, z, ry = 0, noRay = false) {
     const m = new THREE.Mesh(UNIT_BOX, mat);
