@@ -282,6 +282,9 @@ class Enemy {
     this.hasLOS = false;
     this.hitFlash = 0;
     this.showBarT = 0;
+    this.flinchT = 0;
+    this.armKick = 0;
+    this.headPitch = 0;
 
     // rifle distinto por clase (el nodo 'gun' del GLB): el tirador lleva
     // un cañón largo, el agresivo un arma corta
@@ -317,6 +320,7 @@ class Enemy {
     if (!this.alive) return false;
     this.hp -= dmg;
     this.hitFlash = 0.12;
+    this.flinchT = 0.18; // sacudida breve al impacto
     this.showBarT = 3;
     if (this.hp <= 0) {
       this.alive = false;
@@ -443,8 +447,21 @@ class Enemy {
     const sw = Math.sin(this.walkPhase) * (moving ? 0.55 : 0.08);
     this.parts.legL.rotation.x = sw;
     this.parts.legR.rotation.x = -sw;
-    this.parts.armL.rotation.x = -sw * 0.7 - 0.5;   // brazo izquierdo sujeta el rifle
-    this.parts.armR.rotation.x = sw * 0.3 - 0.9;
+    // retroceso del arma en las ráfagas
+    this.armKick = Math.max(0, (this.armKick || 0) - dt * 9);
+    this.parts.armL.rotation.x = -sw * 0.7 - 0.5 + this.armKick * 0.22;
+    this.parts.armR.rotation.x = sw * 0.3 - 0.9 + this.armKick * 0.4;
+    // sacudida al recibir daño
+    if (this.flinchT > 0) this.flinchT -= dt;
+    const fl = this.flinchT > 0 ? this.flinchT / 0.18 : 0;
+    this.parts.torso.rotation.x = -fl * 0.35;
+    // la cabeza sigue al jugador arriba/abajo
+    if (this.parts.head) {
+      const hdx = Math.hypot(toPlayer.x, toPlayer.z);
+      const hp = Math.atan2((player.pos.y + 0.6) - 1.6, hdx);
+      this.headPitch = (this.headPitch || 0) + (THREE.MathUtils.clamp(-hp, -0.5, 0.5) - (this.headPitch || 0)) * Math.min(1, dt * 5);
+      this.parts.head.rotation.x = this.headPitch - fl * 0.3;
+    }
 
     // --- disparo ---
     this.fireTimer -= dt;
@@ -503,6 +520,7 @@ class Enemy {
     const muzzleLocal = new THREE.Vector3(0.18, 1.18, -0.7);
     const muzzle = muzzleLocal.clone().applyMatrix4(this.group.matrixWorld);
     this.parts.flash.material.opacity = 1;
+    this.armKick = 1; // sube el cañón con el disparo
 
     const eye = player.getEyePos();
     const spread = (1 - this.accuracy) * 0.09 + dist * 0.0009;
