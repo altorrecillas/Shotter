@@ -510,6 +510,8 @@ export function createWorld(scene, quality) {
     for (let i = 0; i < SPN; i++) splashState.push({ t: Math.random(), x: 0, z: 0 });
     const sm4 = new THREE.Matrix4(), sq = new THREE.Quaternion(), ssc = new THREE.Vector3();
     world.setRain = (on) => { world.weather.rainTarget = on ? 1 : 0; };
+    world.boltT = 0; world.boltNext = 6; // relámpagos
+    world.onThunder = null; // main.js engancha el audio
     world.updateRain = (dt, pp) => {
       const w = world.weather;
       if (w.rain === w.rainTarget && !rainLines.visible) return;
@@ -524,6 +526,21 @@ export function createWorld(scene, quality) {
       groundMat.roughness = 0.96 - w.rain * 0.5;
       roadMat.color.setScalar(1 - w.rain * 0.35);
       sidewalkMat.color.setScalar(1 - w.rain * 0.3);
+      // relámpagos: solo con lluvia fuerte; doble parpadeo + trueno retardado
+      if (w.rain > 0.75) {
+        world.boltNext -= dt;
+        if (world.boltNext <= 0) {
+          world.boltNext = 7 + Math.random() * 9;
+          world.boltT = 0.5;
+          if (world.onThunder) world.onThunder(0.7 + Math.random() * 1.6);
+        }
+      }
+      if (world.boltT > 0) {
+        const f = Math.abs(Math.sin(world.boltT * 45)) * 1.8 * Math.min(1, world.boltT * 2.2);
+        hemi.intensity = (world._hemiBase ?? hemi.intensity) + f;
+        world.boltT -= dt;
+        if (world.boltT <= 0) hemi.intensity = world._hemiBase ?? hemi.intensity;
+      }
       if (!on) { splashMat.opacity = 0; return; }
       rainMat.opacity = w.rain * 0.38;
       // salpicaduras: cada anillo vive ~0.4 s y reaparece cerca del jugador
@@ -1102,6 +1119,7 @@ export function createWorld(scene, quality) {
     hemi.color.copy(hemiDaySky).lerp(hemiDuskSky, dusk).lerp(hemiNightSky, night);
     hemi.groundColor.copy(hemiDayGnd).lerp(hemiDuskGnd, dusk).lerp(hemiNightGnd, night);
     hemi.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.95, 0.55, dusk), 0.3, night);
+    world._hemiBase = hemi.intensity; // base para el destello de los relámpagos
     fill.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.5, 0.25, dusk), 0.14, night);
     tmpC.copy(fogDay).lerp(fogDusk, dusk).lerp(fogNight, night);
     scene.fog.color.copy(tmpC);

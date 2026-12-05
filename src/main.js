@@ -21,7 +21,7 @@ import { Grenades } from "./grenades.js";
 import { Pickups } from "./pickups.js";
 import { HUD, isTouchDevice } from "./hud.js";
 import { TouchControls } from "./touch.js";
-import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone, setRain } from "./audio.js";
+import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone, setRain, thunder } from "./audio.js";
 
 // ---------------- estado global ----------------
 const S = {
@@ -511,6 +511,7 @@ function startGame() {
   S.score = 0; S.kills = 0; S.streak = 0; S.wave = 0;
   S.tod = 0; S.todTarget = 0; S.slowT = 0;
   world.setRain(false); setRain(false);
+  world.onThunder = thunder;
   for (const w of weapons.list) { w.shotsFired = 0; w.shotsHit = 0; }
   // barriles restablecidos entre partidas
   for (const b of world.barrels) {

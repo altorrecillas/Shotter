@@ -197,6 +197,25 @@ export function setAmbientTone(k) {
   crickets(night > 0.5);
 }
 
+// trueno: rodar grave de ruido filtrado que llega segundos después del destello
+export function thunder(delay = 0) {
+  if (!ensure()) return;
+  setTimeout(() => {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = "lowpass"; f.frequency.value = 150;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.38, t + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start(); src.stop(t + 2.6);
+  }, delay * 1000);
+}
+
 // lluvia: chisporroteo de ruido filtrado en agudos que sube y baja suave
 let rainAmb = null;
 export function setRain(on) {
