@@ -526,6 +526,9 @@ export function createWorld(scene, quality) {
       groundMat.roughness = 0.96 - w.rain * 0.5;
       roadMat.color.setScalar(1 - w.rain * 0.35);
       sidewalkMat.color.setScalar(1 - w.rain * 0.3);
+      // algo de metalness: las farolas y el cielo dejan reflejo especular en el agua
+      roadMat.metalness = w.rain * 0.3;
+      groundMat.metalness = w.rain * 0.12;
       // relámpagos: solo con lluvia fuerte; doble parpadeo + trueno retardado
       if (w.rain > 0.75) {
         world.boltNext -= dt;
