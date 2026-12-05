@@ -146,6 +146,7 @@ const grenades = new Grenades(scene, fx, world.colliders, {
     const d = player.pos.distanceTo(pos);
     sfx.boom(d);
     player.shake = Math.min(1.4, player.shake + Math.max(0, 1 - d / 20) * 0.9);
+    fx.scorch(pos); // quemadura + brasa residual en el suelo
   },
 });
 

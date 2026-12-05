@@ -139,6 +139,33 @@ export class FXManager {
     this.mags = [];
     this.magGeo = new THREE.BoxGeometry(0.038, 0.115, 0.068);
     this.magMat = new THREE.MeshStandardMaterial({ color: 0x353a42, metalness: 0.5, roughness: 0.42 });
+    // quemaduras y brasas de explosiones
+    this.scorches = [];
+    this.smolders = [];
+    this.scorchTex = (() => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 128;
+      const g = c.getContext("2d");
+      const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+      grad.addColorStop(0, "rgba(8,7,6,0.85)");
+      grad.addColorStop(0.55, "rgba(14,12,10,0.5)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 40; i++) {
+        const a = Math.random() * Math.PI * 2, r = 10 + Math.random() * 48;
+        g.fillStyle = `rgba(6,5,4,${0.2 + Math.random() * 0.4})`;
+        g.fillRect(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 2 + Math.random() * 3, 2 + Math.random() * 3);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    this.scorchMat = new THREE.MeshBasicMaterial({
+      map: this.scorchTex, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -4,
+    });
+    this.scorchGeo = new THREE.PlaneGeometry(1, 1);
   }
 
   impact(point, normal, kind = "world") {
@@ -321,6 +348,24 @@ export class FXManager {
     });
   }
 
+  // quemadura en el suelo + brasa residual que humea tras una explosión
+  scorch(pos) {
+    if (this.scorches.length > 10) {
+      const old = this.scorches.shift();
+      this.scene.remove(old.mesh);
+    }
+    const m = new THREE.Mesh(this.scorchGeo, this.scorchMat);
+    m.position.set(pos.x, 0.02, pos.z);
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = Math.random() * Math.PI * 2;
+    const s = 2.6 + Math.random() * 1.2;
+    m.scale.set(s, s, 1);
+    m.renderOrder = 1;
+    this.scene.add(m);
+    this.scorches.push({ mesh: m });
+    this.smolders.push({ pos: pos.clone(), t: 0, next: 0.15 });
+  }
+
   update(dt) {
     this.updateFxExtras(dt);
     // chispas
@@ -418,6 +463,21 @@ export class FXManager {
         }
       }
     }
+
+    // brasas residuales: humo delgado que sube tras la explosión
+    for (let i = this.smolders.length - 1; i >= 0; i--) {
+      const s = this.smolders[i];
+      s.t += dt;
+      if (s.t > s.next && s.t < 3.0) {
+        s.next = s.t + 0.3;
+        this._puff(new THREE.Vector3(
+          s.pos.x + (Math.random() - 0.5) * 0.5,
+          0.25 + s.t * 0.7,
+          s.pos.z + (Math.random() - 0.5) * 0.5),
+          0.35, 1.4, 0x2a2622, 0.35);
+      }
+      if (s.t > 3.2) this.smolders.splice(i, 1);
+    }
   }
 
   clear() {
@@ -429,6 +489,9 @@ export class FXManager {
     this.shells.length = 0;
     for (const m of this.mags) this.scene.remove(m.mesh);
     this.mags.length = 0;
+    for (const s of this.scorches) this.scene.remove(s.mesh);
+    this.scorches.length = 0;
+    this.smolders.length = 0;
     for (let i = 0; i < this.maxSparks; i++) { this.sparkLife[i] = 0; this.sparkPos[i * 3 + 1] = -1000; }
     this.sparkGeo.attributes.position.needsUpdate = true;
   }

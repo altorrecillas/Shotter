@@ -371,10 +371,10 @@ class Enemy {
         this.manager.fx.smoke(new THREE.Vector3(p.x + (rng() - 0.5) * 0.7, 0.1, p.z + (rng() - 0.5) * 0.7), 0.4);
         sfx.bodyFall(p.distanceTo(camera.position));
       }
-      if (this.dying > 2.6) {
-        // hundirse y desaparecer
-        const k = Math.min(1, (this.dying - 2.6) / 1.2);
-        this.group.position.y = -0.1 - k * 1.4;
+      if (this.dying > 4.2) {
+        // hundirse y desaparecer (los cadáveres yacen un buen rato)
+        const k = Math.min(1, (this.dying - 4.2) / 1.6);
+        this.group.position.y = -0.1 - k * 1.6;
         (this.parts.torso.material).transparent = true;
         this.group.traverse((o) => { if (o.isMesh || o.isSprite) { if (!o.material) { console.warn("FADE sin material:", o.type, o.name, o.uuid); return; } o.material.transparent = true; o.material.opacity = 1 - k; } });
         if (k >= 1) return false; // eliminar
@@ -447,6 +447,10 @@ class Enemy {
     const sw = Math.sin(this.walkPhase) * (moving ? 0.55 : 0.08);
     this.parts.legL.rotation.x = sw;
     this.parts.legR.rotation.x = -sw;
+    // balanceo del torso y rebote del cuerpo al caminar
+    const mv = moving ? 1 : 0.25;
+    this.parts.torso.rotation.z = Math.sin(this.walkPhase * 0.5) * 0.06 * mv;
+    this.group.position.y = Math.abs(Math.sin(this.walkPhase)) * 0.035 * mv;
     // retroceso del arma en las ráfagas
     this.armKick = Math.max(0, (this.armKick || 0) - dt * 9);
     this.parts.armL.rotation.x = -sw * 0.7 - 0.5 + this.armKick * 0.22;

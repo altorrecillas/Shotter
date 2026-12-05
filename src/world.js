@@ -1038,6 +1038,81 @@ export function createWorld(scene, quality) {
   car(-5.6, -38, -Math.PI / 2 + 0.1, 3);
   car(46, 5.6, 0.02, 4);
 
+  // ===== vegetación: matos de hierba seca y arbustos (instanciado) =====
+  {
+    const grassTex = canvasTexture(128, (g, s) => {
+      g.clearRect(0, 0, s, s);
+      for (let i = 0; i < 9; i++) {
+        const x = s * (0.12 + Math.random() * 0.76);
+        const hgt = s * (0.45 + Math.random() * 0.5);
+        const lean = (Math.random() - 0.5) * s * 0.3;
+        const v = Math.floor(150 + Math.random() * 70);
+        g.strokeStyle = `rgba(${v},${Math.floor(v * 0.86)},${Math.floor(v * 0.4)},1)`;
+        g.lineWidth = 9 + Math.random() * 5;
+        g.lineCap = "round";
+        g.beginPath();
+        g.moveTo(x, s);
+        g.quadraticCurveTo(x + lean * 0.5, s - hgt * 0.6, x + lean, s - hgt);
+        g.stroke();
+      }
+    });
+    grassTex.wrapS = grassTex.wrapT = THREE.ClampToEdgeWrapping;
+    const grassMat = new THREE.MeshStandardMaterial({
+      map: grassTex, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 1,
+    });
+    // dos planos por mata, como dos instancias giradas 90°
+    const bladeGeo = new THREE.PlaneGeometry(0.85, 0.75);
+    bladeGeo.translate(0, 0.375, 0);
+    const GRASS = 2400;
+    const grass = new THREE.InstancedMesh(bladeGeo, grassMat, GRASS);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), sc = new THREE.Vector3();
+    let gi = 0;
+    let guard = 0;
+    while (gi < GRASS && guard < 30000) {
+      guard++;
+      const x = (rng() - 0.5) * 160, z = (rng() - 0.5) * 160;
+      if (Math.abs(x) < 10 || Math.abs(z) < 10) continue;              // calles libres
+      if (x > -20 && x < -10 && z > -28 && z < -20) continue;          // tienda
+      const s = 0.7 + rng() * 0.9;
+      for (let k = 0; k < 2 && gi < GRASS; k++) {
+        eu.set(0, rng() * Math.PI + k * Math.PI / 2, 0);
+        q.setFromEuler(eu);
+        sc.set(s, s * (0.8 + rng() * 0.5), s);
+        m4.compose(new THREE.Vector3(x, 0, z), q, sc);
+        grass.setMatrixAt(gi++, m4);
+      }
+    }
+    grass.count = gi;
+    grass.instanceMatrix.needsUpdate = true;
+    grass.frustumCulled = false;
+    scene.add(grass);
+
+    // arbustos: icosaedros achatados de color oliva oscuro
+    const shrubMat = new THREE.MeshStandardMaterial({ color: 0x4a5d33, roughness: 0.95 });
+    const shrubGeo = new THREE.IcosahedronGeometry(0.5, 0);
+    const SHR = 140;
+    const shrubs = new THREE.InstancedMesh(shrubGeo, shrubMat, SHR);
+    let si = 0;
+    guard = 0;
+    while (si < SHR && guard < 2000) {
+      guard++;
+      const x = (rng() - 0.5) * 185, z = (rng() - 0.5) * 185;
+      if (Math.abs(x) < 10 || Math.abs(z) < 10) continue;
+      if (x > -20 && x < -10 && z > -28 && z < -20) continue;
+      eu.set(rng() * 0.4, rng() * Math.PI, rng() * 0.4);
+      q.setFromEuler(eu);
+      const s = 0.5 + rng() * 0.9;
+      sc.set(s, s * 0.7, s);
+      m4.compose(new THREE.Vector3(x, s * 0.28, z), q, sc);
+      shrubs.setMatrixAt(si++, m4);
+    }
+    shrubs.count = si;
+    shrubs.instanceMatrix.needsUpdate = true;
+    shrubs.castShadow = S;
+    shrubs.frustumCulled = false;
+    scene.add(shrubs);
+  }
+
   // ===== escombros y piedras (instanciado) =====
   const rockGeo = new THREE.DodecahedronGeometry(0.22, 0);
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8272, roughness: 1 });
