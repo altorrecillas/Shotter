@@ -37,11 +37,13 @@ def wait_state(page, mode, timeout=15):
 
 
 def ensure_playing(page):
-    """Garantiza que la partida sigue viva (los enemigos reales pueden matar al jugador
-    entre fases de la prueba): reinicia si hace falta y cura."""
-    if page.evaluate("__SHOTTER__.state.mode") != "playing":
+    """Garantiza que la partida sigue viva y el jugador con vida. Los enemigos
+    reales pueden matar al jugador entre fases de la prueba (y la cámara de
+    muerte retrasa el modo 'gameover'): si algo raro pasa, reinicia."""
+    st = page.evaluate("({mode: __SHOTTER__.state.mode, alive: __SHOTTER__.player.alive})")
+    if st["mode"] != "playing" or not st["alive"]:
         page.evaluate("__SHOTTER__.start()")
-        page.wait_for_timeout(800)
+        page.wait_for_timeout(900)
     page.evaluate("__SHOTTER__.player.health = 100")
 
 

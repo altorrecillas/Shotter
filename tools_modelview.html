@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- Visor de modelos para comprobación visual: tools_modelview.html?m=rifle -->
+<html><head><meta charset="utf-8"><style>body{margin:0;background:#14171c}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const params = new URLSearchParams(location.search);
+const model = params.get("m") || "rifle";
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14171c);
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.01, 50);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x3a3226, 1.2));
+const key = new THREE.DirectionalLight(0xfff0dd, 2.2); key.position.set(2, 3, 2); scene.add(key);
+const rim = new THREE.DirectionalLight(0x88aaff, 1.0); rim.position.set(-2, 1, -2); scene.add(rim);
+new GLTFLoader().load("./assets/" + model + ".glb", (g) => {
+  const obj = g.scene;
+  scene.add(obj);
+  const box = new THREE.Box3().setFromObject(obj);
+  const c = box.getCenter(new THREE.Vector3());
+  const s = box.getSize(new THREE.Vector3()).length();
+  obj.position.sub(c);
+  const d = s * 1.15 * (+(params.get("zoom") || 1));
+  const tx = +(params.get("tx") || 0), ty = +(params.get("ty") || 0), tz = +(params.get("tz") || 0);
+  const ang = +(params.get("a") || 35) * Math.PI / 180;
+  camera.position.set(tx + Math.sin(ang) * d, ty + d * 0.35, tz + Math.cos(ang) * d);
+  camera.lookAt(tx, ty, tz);
+  renderer.render(scene, camera);
+  window.__READY__ = true;
+});
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script></body></html>

@@ -14,6 +14,7 @@ seeds = [
     "postprocessing/OutputPass.js",
     "postprocessing/ShaderPass.js",
     "postprocessing/RenderPass.js",
+    "loaders/GLTFLoader.js",
 ]
 
 imp_re = re.compile(r"from\s+['\"](\.{1,2}/[^'\"]+)['\"]")

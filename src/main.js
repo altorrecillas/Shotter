@@ -12,6 +12,7 @@ import { settings, loadSettings, saveSettings, resolveQuality, isMobile } from "
 import { createWorld } from "./world.js";
 import { Player } from "./player.js";
 import { WeaponManager } from "./weapons.js";
+import { preloadModels } from "./models.js";
 import { EnemyManager } from "./enemies.js";
 import { FXManager, DustField } from "./fx.js";
 import { Grenades } from "./grenades.js";
@@ -112,6 +113,13 @@ function buildComposer() {
 buildComposer();
 
 // ---------------- juego ----------------
+// Precarga de los modelos GLB (Blender) antes de construir las armas.
+// Máximo 3 s de espera: si algo falla, se usa la geometría procedural.
+await Promise.race([
+  preloadModels(),
+  new Promise((r) => setTimeout(r, 3000)),
+]);
+
 const world = createWorld(scene, quality);
 const fx = new FXManager(scene, quality);
 const player = new Player(camera, world);

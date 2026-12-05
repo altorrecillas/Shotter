@@ -1,6 +1,7 @@
 // Botín: cajas de munición y botiquines que sueltan los enemigos
 import * as THREE from "three";
 import { sfx } from "./audio.js";
+import { cloneModel } from "./models.js";
 
 let ammoTex = null, healTex = null;
 
@@ -43,9 +44,25 @@ export class Pickups {
 
   drop(pos, kind) {
     if (this.items.length > 8) return;
-    const mesh = new THREE.Mesh(PICKUP_GEO, kind === "ammo" ? this.matAmmo : this.matHeal);
+    // modelo GLB (Blender) con un halo emissive para que se vea de lejos;
+    // si falta, la caja texturizada procedural
+    let mesh;
+    const glb = cloneModel(kind === "ammo" ? "ammo" : "medkit", 1.35);
+    if (glb) {
+      glb.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.material = o.material.clone();
+          o.material.emissive = new THREE.Color(kind === "ammo" ? 0x2a2208 : 0x301010);
+          o.material.emissiveIntensity = 1.0;
+        }
+      });
+      mesh = glb;
+    } else {
+      mesh = new THREE.Mesh(PICKUP_GEO, kind === "ammo" ? this.matAmmo : this.matHeal);
+      mesh.castShadow = true;
+    }
     mesh.position.set(pos.x, 0.35, pos.z);
-    mesh.castShadow = true;
     this.scene.add(mesh);
     this.items.push({ mesh, kind, life: 25, phase: Math.random() * 6 });
   }

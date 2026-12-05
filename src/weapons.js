@@ -1,6 +1,8 @@
-// Armas: rifles procedurales, hitscan, ADS, recoil, recarga + gestor de dos armas
+// Armas: viewmodels (GLB de Blender con respaldo procedural), hitscan, ADS,
+// recoil, recarga + gestor de dos armas
 import * as THREE from "three";
 import { sfx } from "./audio.js";
+import { cloneModel } from "./models.js";
 
 export const WEAPON_DEFS = {
   rifle: {
@@ -43,7 +45,7 @@ export const WEAPON_DEFS = {
   },
 };
 
-function buildViewModel() {
+function buildViewModel(glb = null) {
   const g = new THREE.Group();
   const gunmetal = new THREE.MeshStandardMaterial({ color: 0x3d434c, metalness: 0.55, roughness: 0.4 });
   const tan = new THREE.MeshStandardMaterial({ color: 0x84704e, metalness: 0.15, roughness: 0.65 });
@@ -51,6 +53,10 @@ function buildViewModel() {
   const glove = new THREE.MeshStandardMaterial({ color: 0x3a3d33, roughness: 0.85 });
   const sleeve = new THREE.MeshStandardMaterial({ color: 0x5d6b52, roughness: 0.9 });
 
+  if (glb) {
+    // arma modelada en Blender (cañón hacia -Z, +Y arriba, escala en metros)
+    g.add(glb);
+  } else {
   // receptor
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.09, 0.42), gunmetal);
   body.position.set(0, 0, -0.05);
@@ -129,6 +135,7 @@ function buildViewModel() {
   const front = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.03, 0.008), dark);
   front.position.set(0, 0.065, -0.52);
   g.add(front);
+  } // fin del arma procedural (respaldo)
 
   // ===== manos con guante =====
   function hand(px, py, pz, rotX, withSleeve) {
@@ -149,8 +156,13 @@ function buildViewModel() {
     g.add(h);
     return h;
   }
+  if (glb) {
+    hand(0.005, -0.09, 0.08, 0.35, true);     // mano derecha en la pistol grip
+    hand(-0.005, -0.045, -0.33, -0.1, true);  // mano izquierda en la empuñadura vertical
+  } else {
   hand(0.005, -0.085, 0.075, 0.35, true);    // mano derecha en el gatillo
   hand(-0.005, -0.05, -0.42, -0.1, true);    // mano izquierda en el vertical
+  }
 
   // fogonazo
   const flashTex = makeFlashTexture();
@@ -166,7 +178,7 @@ function buildViewModel() {
   g.add(flashLight);
 
   g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
-  return { group: g, flash, flashLight, mag1, dot };
+  return { group: g, flash, flashLight, mag1: null, dot: null };
 }
 
 function makeFlashTexture() {
@@ -193,7 +205,7 @@ function makeFlashTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-function buildShotgunViewModel() {
+function buildShotgunViewModel(glb = null) {
   const g = new THREE.Group();
   const gunmetal = new THREE.MeshStandardMaterial({ color: 0x353a42, metalness: 0.6, roughness: 0.38 });
   const wood = new THREE.MeshStandardMaterial({ color: 0x6e4a28, metalness: 0.1, roughness: 0.55 });
@@ -201,6 +213,10 @@ function buildShotgunViewModel() {
   const glove = new THREE.MeshStandardMaterial({ color: 0x3a3d33, roughness: 0.85 });
   const sleeve = new THREE.MeshStandardMaterial({ color: 0x5d6b52, roughness: 0.9 });
 
+  if (glb) {
+    // escopeta modelada en Blender
+    g.add(glb);
+  } else {
   // receptor
   const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.085, 0.3), gunmetal);
   receiver.position.set(0, 0, 0.02);
@@ -236,6 +252,7 @@ function buildShotgunViewModel() {
   const bead = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 6), new THREE.MeshStandardMaterial({ color: 0xe8e0c0, metalness: 0.8, roughness: 0.3 }));
   bead.position.set(0, 0.045, -0.6);
   g.add(bead);
+  } // fin de la escopeta procedural (respaldo)
 
   // manos
   function hand(px, py, pz, rotX, withSleeve) {
@@ -252,8 +269,13 @@ function buildShotgunViewModel() {
     g.add(h);
     return h;
   }
+  if (glb) {
+    hand(0.005, -0.075, 0.12, 0.4, true);
+    hand(-0.005, -0.04, -0.36, -0.15, true);  // mano en la bomba
+  } else {
   hand(0.005, -0.075, 0.12, 0.4, true);
   hand(-0.005, -0.045, -0.3, -0.15, true);
+  }
 
   // fogonazo
   const flash = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -278,7 +300,9 @@ export class Weapon {
     this.fx = fx;
     this.getTargets = getTargets;   // () => Array<Mesh> con userData
     this.def = def;
-    this.vm = def.id === "shotgun" ? buildShotgunViewModel() : buildViewModel();
+    // modelo GLB (Blender) si está disponible; si no, respaldo procedural
+    const glb = cloneModel(def.id);
+    this.vm = def.id === "shotgun" ? buildShotgunViewModel(glb) : buildViewModel(glb);
     camera.add(this.vm.group);
 
     // posiciones del viewmodel (la escopeta se sujeta más cerca del centro)
@@ -286,8 +310,10 @@ export class Weapon {
       this.hipPos = new THREE.Vector3(0.15, -0.16, -0.32);
       this.adsPos = new THREE.Vector3(0, -0.052, -0.26);
     } else {
+      // con el GLB la mira de punto rojo queda a y=+0.148 del origen
       this.hipPos = new THREE.Vector3(0.16, -0.17, -0.34);
-      this.adsPos = new THREE.Vector3(0, -0.088, -0.24);
+      this.adsPos = glb ? new THREE.Vector3(0, -0.142, -0.24)
+                        : new THREE.Vector3(0, -0.088, -0.24);
     }
     this.vm.group.position.copy(this.hipPos);
 

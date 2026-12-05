@@ -1,0 +1,333 @@
+# Modelos 3D heroicos de SHOTTER, generados con Blender (headless).
+# Uso: blender --background --python tools_blender_models.py
+# Exporta GLB a assets/ y previsualizaciones PNG a $SHOTTER_MODEL_SHOTS.
+import bpy, math, os, sys
+# Blender de Debian excluye el user-site; el exportador glTF necesita numpy
+for p in (os.path.expanduser("~/.local/lib/python3.13/site-packages"),
+          os.path.expanduser("~/.local/lib/python3.12/site-packages")):
+    if os.path.isdir(p) and p not in sys.path:
+        sys.path.insert(0, p)
+from math import radians, sin, cos
+from mathutils import Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR = os.path.join(HERE, "assets")
+SHOT_DIR = os.environ.get("SHOTTER_MODEL_SHOTS", "/tmp/opencode/shotter_models")
+os.makedirs(OUT_DIR, exist_ok=True)
+os.makedirs(SHOT_DIR, exist_ok=True)
+
+# ---------------------------------------------------------------- utilidades
+def clear_scene():
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete()
+    for block in (bpy.data.meshes, bpy.data.cameras, bpy.data.lights):
+        for b in list(block):
+            if b.users == 0:
+                block.remove(b)
+
+def mat(name, color, metallic=0.0, roughness=0.5):
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+    bsdf.inputs["Metallic"].default_value = metallic
+    bsdf.inputs["Roughness"].default_value = roughness
+    return m
+
+MATS = {
+    "gunmetal": mat("gunmetal", (0.235, 0.26, 0.30), 0.75, 0.38),
+    "dark":     mat("dark",     (0.13, 0.145, 0.17), 0.55, 0.48),
+    "black":    mat("black",    (0.06, 0.065, 0.07), 0.10, 0.75),
+    "tan":      mat("tan",      (0.52, 0.44, 0.30), 0.10, 0.62),
+    "wood":     mat("wood",     (0.38, 0.24, 0.11), 0.05, 0.50),
+    "olive":    mat("olive",    (0.22, 0.27, 0.17), 0.35, 0.55),
+    "brass":    mat("brass",    (0.72, 0.55, 0.22), 0.90, 0.30),
+    "red":      mat("red",      (0.72, 0.08, 0.08), 0.05, 0.45),
+    "white":    mat("white",    (0.85, 0.85, 0.82), 0.02, 0.40),
+    "yellow":   mat("yellow",   (0.78, 0.62, 0.15), 0.10, 0.55),
+    "lens":     mat("lens",     (0.05, 0.10, 0.16), 0.20, 0.08),
+}
+
+def box(name, size, loc, m, rot=(0, 0, 0), bevel=0.004):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
+    o = bpy.context.active_object
+    o.name = name
+    o.scale = (size[0] / 2, size[1] / 2, size[2] / 2)
+    bpy.ops.object.transform_apply(scale=True)
+    o.data.materials.append(m)
+    if bevel > 0:
+        b = o.modifiers.new("bev", "BEVEL")
+        b.width = bevel
+        b.segments = 2
+        b.limit_method = "ANGLE"
+        b.angle_limit = radians(50)
+    return o
+
+def cyl(name, r, depth, loc, m, rot=(0, 0, 0), verts=16, bevel=0.002):
+    bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=depth, vertices=verts,
+                                        location=loc, rotation=rot)
+    o = bpy.context.active_object
+    o.name = name
+    o.data.materials.append(m)
+    if bevel > 0:
+        b = o.modifiers.new("bev", "BEVEL")
+        b.width = bevel
+        b.segments = 2
+        b.limit_method = "ANGLE"
+        b.angle_limit = radians(50)
+    return o
+
+def torus(name, r, minor, loc, m, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=minor,
+                                     location=loc, rotation=rot,
+                                     major_segments=20, minor_segments=8)
+    o = bpy.context.active_object
+    o.name = name
+    o.data.materials.append(m)
+    return o
+
+def sphere(name, r, loc, m, scale=(1, 1, 1)):
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=loc, segments=20, ring_count=14)
+    o = bpy.context.active_object
+    o.name = name
+    o.scale = scale
+    bpy.ops.object.transform_apply(scale=True)
+    o.data.materials.append(m)
+    bpy.ops.object.shade_smooth()
+    return o
+
+def join(objs, name):
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    objs[0].name = name
+    return objs[0]
+# ---------------------------------------------------------------- exportar
+def export_glb(objs, filename):
+    # Convención del juego: cañón hacia -Z, +Y arriba. Blender es Z-up,
+    # el exportador (yup) mapea Z->Y; rotamos el root +90° en X para que
+    # -Z de Blender (frente del arma) quede hacia -Z de glTF.
+    for o in objs:
+        o.rotation_euler = (radians(90), 0, 0)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    path = os.path.join(OUT_DIR, filename)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB",
+                              use_selection=True, export_apply=True, export_yup=True)
+    print("export", filename, os.path.getsize(path), "bytes")
+
+def preview(name, objs, dist=1.1, angle=35):
+    """Render de comprobacion con luz de estudio sencilla."""
+    clear_helpers()
+    scene = bpy.context.scene
+    cam_data = bpy.data.cameras.new("cam"); cam = bpy.data.objects.new("cam", cam_data)
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    key = bpy.data.lights.new("key", "AREA"); key.energy = 350; key.size = 2
+    ko = bpy.data.objects.new("key", key); scene.collection.objects.link(ko)
+    fill = bpy.data.lights.new("fill", "AREA"); fill.energy = 120; fill.size = 3
+    fo = bpy.data.objects.new("fill", fill); scene.collection.objects.link(fo)
+    rim = bpy.data.lights.new("rim", "SPOT"); rim.energy = 250
+    ro = bpy.data.objects.new("rim", rim); scene.collection.objects.link(ro)
+
+    # centro y tamano del conjunto
+    lo = Vector((1e9, 1e9, 1e9)); hi = Vector((-1e9, -1e9, -1e9))
+    for o in objs:
+        for c in o.bound_box:
+            w = o.matrix_world @ Vector(c)
+            lo.x, lo.y, lo.z = min(lo.x, w.x), min(lo.y, w.y), min(lo.z, w.z)
+            hi.x, hi.y, hi.z = max(hi.x, w.x), max(hi.y, w.y), max(hi.z, w.z)
+    center = (lo + hi) / 2
+    size = max((hi - lo).length, 0.2)
+    a = radians(angle)
+    cam.location = center + Vector((sin(a) * dist * size, dist * size * 0.45, cos(a) * dist * size))
+    d = center - cam.location
+    cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+    ko.location = center + Vector((0.6, 0.9, 0.8)) * size
+    fo.location = center + Vector((-0.9, 0.3, 0.3)) * size
+    ro.location = center + Vector((0.2, -1.0, 0.5)) * size
+    d = center - ro.location
+    ro.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+
+    world = scene.world or bpy.data.worlds.new("w")
+    scene.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    bg.inputs[0].default_value = (0.045, 0.05, 0.06, 1)
+
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.display.shading.type = "SOLID"
+    scene.display.shading.color_type = "MATERIAL"
+    scene.display.shading.light = "STUDIO"
+    scene.display.shading.show_cavity = True
+    scene.render.film_transparent = False
+    scene.render.resolution_x = 900
+    scene.render.resolution_y = 600
+    scene.render.filepath = os.path.join(SHOT_DIR, name + ".png")
+    bpy.ops.render.render(write_still=True)
+    print("preview", name)
+
+def clear_helpers():
+    for n in ("cam", "key", "fill", "rim"):
+        o = bpy.data.objects.get(n)
+        if o:
+            bpy.data.objects.remove(o, do_unlink=True)
+
+# ---------------------------------------------------------------- rifle AR
+def build_rifle():
+    G, D, B, T = MATS["gunmetal"], MATS["dark"], MATS["black"], MATS["tan"]
+    RX = (0, 0, 0)   # el cilindro ya tiene su eje en Z
+    parts = []
+    # receptor inferior
+    parts.append(box("lower", (0.056, 0.085, 0.30), (0, 0, -0.01), G, bevel=0.006))
+    # empunadura
+    parts.append(box("grip", (0.034, 0.105, 0.046), (0, -0.085, 0.075), B, rot=(radians(-18), 0, 0), bevel=0.008))
+    # guarda del disparador + disparador
+    parts.append(box("tguard_b", (0.008, 0.008, 0.075), (0, -0.052, -0.01), D))
+    parts.append(box("tguard_f", (0.008, 0.030, 0.075), (0, -0.052, -0.045), D))
+    parts.append(box("trig", (0.008, 0.030, 0.010), (0, -0.038, -0.012), D, rot=(radians(15), 0, 0)))
+    # cargador curvo (dos segmentos)
+    parts.append(box("mag1", (0.036, 0.11, 0.062), (0, -0.105, -0.052), D, rot=(radians(-12), 0, 0), bevel=0.005))
+    parts.append(box("mag2", (0.036, 0.075, 0.060), (0, -0.185, -0.075), D, rot=(radians(-24), 0, 0), bevel=0.005))
+    parts.append(box("magbase", (0.040, 0.014, 0.064), (0, -0.225, -0.095), B, rot=(radians(-24), 0, 0)))
+    # receptor superior + rail picatinny
+    parts.append(box("upper", (0.052, 0.052, 0.34), (0, 0.052, -0.05), G, bevel=0.005))
+    parts.append(box("railbase", (0.040, 0.010, 0.40), (0, 0.083, -0.08), D))
+    for i in range(13):
+        parts.append(box("notch%d" % i, (0.044, 0.008, 0.014), (0, 0.090, 0.10 - i * 0.030), D, bevel=0.001))
+    # mano (handguard) ochavada con ranuras
+    parts.append(cyl("handguard", 0.034, 0.30, (0, 0.030, -0.34), T, rot=RX, verts=8, bevel=0.003))
+    for i in range(4):
+        parts.append(box("vent%d" % i, (0.075, 0.014, 0.040), (0, 0.030, -0.26 - i * 0.055), B, bevel=0.002))
+    # cañon, bloque de gas, mira frontal
+    parts.append(cyl("barrel", 0.0115, 0.26, (0, 0.030, -0.58), G, rot=RX, bevel=0.001))
+    parts.append(box("gasblock", (0.030, 0.055, 0.030), (0, 0.032, -0.465), D, bevel=0.004))
+    parts.append(box("fsight_l", (0.006, 0.045, 0.014), (0.014, 0.075, -0.465), D))
+    parts.append(box("fsight_r", (0.006, 0.045, 0.014), (-0.014, 0.075, -0.465), D))
+    parts.append(cyl("fpost", 0.003, 0.035, (0, 0.075, -0.465), G, bevel=0))
+    # freno de boca con puertos
+    parts.append(cyl("brake", 0.017, 0.085, (0, 0.030, -0.735), D, rot=RX, bevel=0.002))
+    parts.append(cyl("brakecrown", 0.019, 0.014, (0, 0.030, -0.772), G, rot=RX))
+    for s in (1, -1):
+        for i in range(2):
+            parts.append(box("port", (0.006, 0.018, 0.016), (s * 0.015, 0.030, -0.715 - i * 0.026), B, bevel=0.001))
+    # tubo de culata + culata plegable
+    parts.append(cyl("buffertube", 0.021, 0.17, (0, 0.040, 0.215), D, rot=RX))
+    parts.append(box("stockbody", (0.044, 0.085, 0.17), (0, 0.020, 0.245), G, bevel=0.008))
+    parts.append(box("stockhole", (0.050, 0.034, 0.075), (0, 0.030, 0.245), B, bevel=0.006))
+    parts.append(box("cheek", (0.040, 0.030, 0.10), (0, 0.075, 0.235), T, bevel=0.006))
+    parts.append(box("buttpad", (0.046, 0.10, 0.024), (0, 0.018, 0.335), B, bevel=0.006))
+    # carga
+    parts.append(box("charger", (0.050, 0.016, 0.030), (0, 0.058, 0.115), B, bevel=0.003))
+    # mira de punto rojo
+    parts.append(box("rd_base", (0.040, 0.014, 0.085), (0, 0.100, -0.075), D, bevel=0.003))
+    parts.append(box("rd_riser", (0.030, 0.022, 0.050), (0, 0.116, -0.075), D, bevel=0.003))
+    parts.append(cyl("rd_shroud", 0.024, 0.075, (0, 0.148, -0.075), B, rot=RX, bevel=0.002))
+    parts.append(cyl("rd_lens", 0.019, 0.004, (0, 0.148, -0.108), MATS["lens"], rot=RX, bevel=0))
+    parts.append(sphere("rd_dot", 0.0035, (0, 0.148, -0.104), MATS["red"]))
+    # empuñadura vertical delantera
+    parts.append(box("fgrip", (0.030, 0.085, 0.038), (0, -0.030, -0.335), B, rot=(radians(-8), 0, 0), bevel=0.007))
+    return [join(parts, "rifle")]
+
+# ---------------------------------------------------------------- escopeta
+def build_shotgun():
+    G, D, B, W = MATS["gunmetal"], MATS["dark"], MATS["black"], MATS["wood"]
+    RX = (0, 0, 0)
+    parts = []
+    # receptor
+    parts.append(box("receiver", (0.052, 0.082, 0.27), (0, 0.01, 0), G, bevel=0.006))
+    parts.append(box("eport", (0.006, 0.030, 0.070), (0.027, 0.012, -0.05), B, bevel=0.002))
+    # cañon y tubo del magasin
+    parts.append(cyl("barrel", 0.0165, 0.58, (0, 0.033, -0.42), G, rot=RX, bevel=0.001))
+    parts.append(cyl("magtube", 0.0135, 0.50, (0, -0.006, -0.38), D, rot=RX, bevel=0.001))
+    parts.append(cyl("magcap", 0.016, 0.020, (0, -0.006, -0.635), G, rot=RX))
+    # bomba de madera con estrías
+    parts.append(cyl("pump", 0.027, 0.17, (0, -0.004, -0.36), W, rot=RX, verts=12, bevel=0.003))
+    for i in range(5):
+        parts.append(cyl("pring%d" % i, 0.0285, 0.008, (0, -0.004, -0.42 + i * 0.030), B, rot=RX, verts=12, bevel=0))
+    # culata de madera con punta de pistola
+    parts.append(box("stock1", (0.042, 0.075, 0.20), (0, -0.025, 0.22), W, rot=(radians(9), 0, 0), bevel=0.010))
+    parts.append(box("stock2", (0.040, 0.070, 0.10), (0, -0.065, 0.335), W, rot=(radians(22), 0, 0), bevel=0.010))
+    parts.append(box("buttpad", (0.044, 0.105, 0.020), (0, -0.095, 0.390), B, rot=(radians(22), 0, 0), bevel=0.005))
+    # guardamonte + disparador
+    parts.append(box("tguard", (0.008, 0.008, 0.065), (0, -0.045, 0.055), D))
+    parts.append(box("trig", (0.008, 0.028, 0.010), (0, -0.032, 0.062), D, rot=(radians(15), 0, 0)))
+    # perla de mira
+    parts.append(sphere("bead", 0.005, (0, 0.055, -0.70), MATS["brass"]))
+    parts.append(box("baseramp", (0.020, 0.014, 0.030), (0, 0.052, -0.68), D, bevel=0.002))
+    return [join(parts, "shotgun")]
+
+# ---------------------------------------------------------------- granada
+def build_grenade():
+    O, D, G = MATS["olive"], MATS["dark"], MATS["gunmetal"]
+    parts = []
+    parts.append(sphere("body", 0.042, (0, 0, 0), O, scale=(1, 1.12, 1)))
+    # estrías horizontales (anillos alrededor del cuerpo vertical)
+    for i in range(3):
+        parts.append(torus("ring%d" % i, 0.0425, 0.0035, (0, 0, -0.022 + i * 0.022), MATS["black"], rot=(radians(90), 0, 0)))
+    parts.append(cyl("neck", 0.014, 0.022, (0, 0.052, 0), G, bevel=0.001))
+    parts.append(cyl("fuse", 0.010, 0.018, (0, 0.068, 0), MATS["brass"], bevel=0.001))
+    # palanca curva a lo largo del cuerpo
+    parts.append(box("lever1", (0.012, 0.055, 0.010), (0, 0.045, -0.030), D, bevel=0.002))
+    parts.append(box("lever2", (0.012, 0.012, 0.050), (0, 0.010, -0.052), D, bevel=0.002))
+    # anilla de seguridad
+    parts.append(torus("pin", 0.014, 0.0022, (0.020, 0.068, 0), MATS["brass"], rot=(radians(90), 0, 0)))
+    return [join(parts, "grenade")]
+
+# ---------------------------------------------------------------- caja de munición
+def build_ammo():
+    O, D, Y, B = MATS["olive"], MATS["dark"], MATS["yellow"], MATS["black"]
+    parts = []
+    parts.append(box("body", (0.30, 0.11, 0.14), (0, 0.055, 0), O, bevel=0.006))
+    parts.append(box("lid", (0.305, 0.030, 0.145), (0, 0.125, 0), MATS["olive"], bevel=0.006))
+    parts.append(box("stripe", (0.31, 0.035, 0.146), (0, 0.075, 0), Y, bevel=0.001))
+    # asa
+    parts.append(box("h1", (0.012, 0.030, 0.012), (-0.05, 0.155, 0), D))
+    parts.append(box("h2", (0.012, 0.030, 0.012), (0.05, 0.155, 0), D))
+    parts.append(box("h3", (0.112, 0.012, 0.014), (0, 0.172, 0), D, bevel=0.003))
+    # pestillos
+    parts.append(box("latch1", (0.020, 0.035, 0.010), (-0.09, 0.115, 0.073), MATS["gunmetal"]))
+    parts.append(box("latch2", (0.020, 0.035, 0.010), (0.09, 0.115, 0.073), MATS["gunmetal"]))
+    return [join(parts, "ammo")]
+
+# ---------------------------------------------------------------- botiquín
+def build_medkit():
+    W, R, D = MATS["white"], MATS["red"], MATS["dark"]
+    parts = []
+    parts.append(box("body", (0.26, 0.10, 0.17), (0, 0.05, 0), W, bevel=0.008))
+    parts.append(box("lid", (0.265, 0.035, 0.175), (0, 0.105, 0), W, bevel=0.008))
+    # cruz roja (relieve sobre la tapa)
+    parts.append(box("cross_v", (0.030, 0.006, 0.085), (0, 0.124, 0), R, bevel=0.001))
+    parts.append(box("cross_h", (0.085, 0.006, 0.030), (0, 0.124, 0), R, bevel=0.001))
+    # asa
+    parts.append(box("h1", (0.010, 0.024, 0.010), (-0.04, 0.128, 0), D))
+    parts.append(box("h2", (0.010, 0.024, 0.010), (0.04, 0.128, 0), D))
+    parts.append(box("h3", (0.090, 0.010, 0.012), (0, 0.142, 0), D, bevel=0.002))
+    # cierre frontal
+    parts.append(box("latch", (0.030, 0.030, 0.008), (0, 0.090, 0.086), D, bevel=0.002))
+    return [join(parts, "medkit")]
+
+# ---------------------------------------------------------------- main
+def main():
+    clear_scene()
+    preview = os.environ.get("SHOTTER_MODEL_PREVIEW") == "1"
+    specs = [
+        ("rifle", build_rifle, "rifle.glb"),
+        ("shotgun", build_shotgun, "shotgun.glb"),
+        ("grenade", build_grenade, "grenade.glb"),
+        ("ammo", build_ammo, "ammo.glb"),
+        ("medkit", build_medkit, "medkit.glb"),
+    ]
+    for name, builder, glb in specs:
+        clear_scene()
+        objs = builder()
+        export_glb(objs, glb)
+        if preview:
+            preview(name, objs)
+
+if __name__ == "__main__":
+    main()

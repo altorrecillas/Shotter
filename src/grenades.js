@@ -1,6 +1,7 @@
 // Granadas de fragmentación: física, rebotes y explosión con área de daño
 import * as THREE from "three";
 import { sfx } from "./audio.js";
+import { cloneModel } from "./models.js";
 
 const GRAVITY = 18;
 const FUSE = 1.6;
@@ -14,6 +15,24 @@ function grenadeGeo() {
     matLever = new THREE.MeshStandardMaterial({ color: 0x777c82, metalness: 0.8, roughness: 0.3 });
   }
   return { geo, matBody, matLever };
+}
+
+// malla de la granada: GLB de Blender si está disponible, si no la procedural
+function makeGrenadeMesh() {
+  const glb = cloneModel("grenade", 1.5);
+  if (glb) {
+    const g = new THREE.Group();
+    g.add(glb);
+    return g;
+  }
+  const { geo, matBody, matLever } = grenadeGeo();
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(geo, matBody);
+  g.add(body);
+  const lever = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.1), matLever);
+  lever.position.y = 0.09;
+  g.add(lever);
+  return g;
 }
 
 export class Grenades {
@@ -42,13 +61,7 @@ export class Grenades {
   throwGrenade(origin, dir) {
     if (this.count <= 0) return false;
     this.count--;
-    const { geo, matBody, matLever } = grenadeGeo();
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(geo, matBody);
-    g.add(body);
-    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.1), matLever);
-    lever.position.y = 0.09;
-    g.add(lever);
+    const g = makeGrenadeMesh();
     g.position.copy(origin).addScaledVector(dir, 0.5);
     this.scene.add(g);
     this.items.push({
