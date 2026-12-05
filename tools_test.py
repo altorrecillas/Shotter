@@ -254,10 +254,11 @@ def run_mobile(browser, url, shots):
     # UI táctil visible
     check("UI táctil visible", page.is_visible("#touch-ui"))
     n_btn = page.evaluate("document.querySelectorAll('.tbtn').length")
-    check("8 botones táctiles creados", n_btn == 8, f"n={n_btn}")
+    check("9 botones táctiles creados", n_btn == 9, f"n={n_btn}")
     check("botón de disparo visible", page.is_visible("#tb-fire"))
     check("botón de arma visible", page.is_visible("#tb-wpn"))
     check("botón de granada visible", page.is_visible("#tb-grenade"))
+    check("botón de cuchillo visible", page.is_visible("#tb-melee"))
 
     # joystick: arrastre en la mitad izquierda
     page.evaluate("__SHOTTER__.player.health = 100") # evitar muerte a mitad de prueba

@@ -127,6 +127,8 @@ export const sfx = {
     noise(0.14, { gain: v * 0.8, freq: 300, decay: 0.12 });
     tone(75, 0.16, { gain: v, type: "triangle", slide: 42 });
   },
+  swing() { noise(0.16, { gain: 0.22, freq: 900, decay: 0.14 }); tone(300, 0.1, { gain: 0.06, type: "sine", slide: 700 }); },
+  knifeHit() { noise(0.07, { gain: 0.4, freq: 1600, decay: 0.06 }); tone(180, 0.1, { gain: 0.25, type: "triangle", slide: 70 }); },
   step() { noise(0.05, { gain: 0.07, freq: 600, decay: 0.04 }); },
   wave() { tone(440, 0.5, { gain: 0.25, type: "sawtooth", slide: 440 }); tone(554, 0.5, { gain: 0.2, slide: 554 }); tone(659, 0.7, { gain: 0.22, slide: 659 }); },
   click() { tone(900, 0.04, { gain: 0.15, type: "square", slide: 700 }); },

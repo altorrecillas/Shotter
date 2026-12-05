@@ -12,6 +12,7 @@ import { settings, loadSettings, saveSettings, resolveQuality, isMobile } from "
 import { createWorld } from "./world.js";
 import { Player } from "./player.js";
 import { WeaponManager } from "./weapons.js";
+import { Melee } from "./melee.js";
 import { preloadModels } from "./models.js";
 import { EnemyManager } from "./enemies.js";
 import { FXManager, DustField } from "./fx.js";
@@ -125,6 +126,7 @@ const fx = new FXManager(scene, quality);
 const player = new Player(camera, world);
 const enemies = new EnemyManager(scene, world, fx);
 const weapons = new WeaponManager(camera, scene, fx, () => enemies.getTargets());
+const melee = new Melee(camera, fx);
 const pickups = new Pickups(scene);
 const hud = new HUD();
 const dust = new DustField(scene, Math.floor(170 * quality.particles), 32);
@@ -152,7 +154,7 @@ const input = {
   lookDX: 0, lookDY: 0,
   fire: false, ads: false, jump: false, crouch: false,
   sprint: false, sprintToggle: false, joySprint: false,
-  reload: false, wpnSwitch: false, grenade: false,
+  reload: false, wpnSwitch: false, grenade: false, melee: false,
 };
 
 const touch = new TouchControls(document.body, input, camera);
@@ -175,6 +177,7 @@ window.addEventListener("keydown", (e) => {
   if (S.mode === "playing") {
     if (e.code === "KeyR") input.reload = true;
     if (e.code === "KeyG") input.grenade = true;
+    if (e.code === "KeyV" || e.code === "KeyF") input.melee = true;
     if (e.code === "KeyQ" || e.code === "KeyX") weapons.cycle();
     if (e.code === "Digit1") weapons.switchTo(0);
     if (e.code === "Digit2") weapons.switchTo(1);
@@ -363,7 +366,7 @@ function startGame() {
   input.fire = false; input.ads = false; input.crouch = false;
   input.sprintToggle = false; input.joySprint = false;
   input.jump = false; input.reload = false;
-  input.wpnSwitch = false; input.grenade = false;
+  input.wpnSwitch = false; input.grenade = false; input.melee = false;
   input.moveX = 0; input.moveY = 0;
   input.touchMoveX = 0; input.touchMoveY = 0;
   input.lookDX = 0; input.lookDY = 0;
@@ -376,6 +379,7 @@ function startGame() {
   pickups.clear();
   grenades.reset();
   weapons.reset();
+  melee.reset();
   hud.setWeaponName(weapons.active.def.name);
   hud.setGrenades(grenades.count);
   player.reset(world.spawnPoints[0]);
@@ -571,6 +575,15 @@ function frame() {
     }
     grenades.update(dt);
 
+    // cuerpo a cuerpo
+    if (input.melee) {
+      input.melee = false;
+      if (player.alive && melee.tryStart()) weapons.active.setVisible(false);
+    }
+    melee.update(dt, () => enemies.enemies, (res) => {
+      onFireResult({ enemy: res.enemy, damage: res.headshot ? 500 : 400, headshot: res.headshot, point: res.point });
+    }, () => weapons.active.setVisible(true));
+
     enemies.update(dt, player, camera);
     pickups.update(dt, player.pos, (kind) => {
       if (kind === "ammo") {
@@ -654,7 +667,7 @@ window.__SHOTTER__ = {
   settings,
   input,
   quality: () => quality.name,
-  player, enemies, weapons, grenades, pickups, world,
+  player, enemies, weapons, grenades, pickups, world, melee,
   get weapon() { return weapons.active; },
   _S: S,
   setGod: (v) => { godMode = !!v; },

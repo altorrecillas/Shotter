@@ -12,6 +12,7 @@ const DEFAULT_BUTTONS = [
   { id: "sprint", label: "ESPRINT",   ico: "»", x: 0.295, y: 0.87, size: 56, opacity: 0.7, hidden: false },
   { id: "wpn",    label: "ARMA",      ico: "⭦", x: 0.6,   y: 0.62, size: 52, opacity: 0.65, hidden: false },
   { id: "grenade",label: "GRENA",     ico: "◉", x: 0.615, y: 0.44, size: 52, opacity: 0.65, hidden: false },
+  { id: "melee",  label: "CUCHILLO",  ico: "⚔", x: 0.79,  y: 0.47, size: 52, opacity: 0.65, hidden: false },
 ];
 
 const JOY_DEFAULT = { x: 0.16, y: 0.7, radius: 62 };
@@ -254,6 +255,7 @@ export class TouchControls {
       case "sprint": if (down) i.sprintToggle = !i.sprintToggle; break;
       case "wpn": if (down) i.wpnSwitch = true; break;
       case "grenade": if (down) i.grenade = true; break;
+      case "melee": if (down) i.melee = true; break;
     }
   }
 
