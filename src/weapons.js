@@ -501,6 +501,17 @@ export class Weapon {
       this.vm.group.position.y += env * 0.05;
     }
 
+    // gesto de lanzar granada: el arma baja a un lado y vuelve al centro
+    this.throwT = Math.max(0, (this.throwT || 0) - dt);
+    if (this.throwT > 0) {
+      const p = 1 - this.throwT / 0.5;
+      const env = Math.sin(p * Math.PI);
+      this.vm.group.position.y -= env * 0.1;
+      this.vm.group.position.x += env * 0.07;
+      this.vm.group.rotation.z += env * 0.45;
+      this.vm.group.rotation.x += env * 0.25;
+    }
+
     // animación de recarga
     if (this._reloading) {
       const t = 1 - this.reloadT / this.def.reloadTime;

@@ -569,6 +569,7 @@ function frame() {
       if (grenades.canThrow() && player.alive) {
         const dir = player.getForward();
         grenades.throwGrenade(player.getEyePos(), dir);
+        weapons.active.throwT = 0.5; // gesto de lanzamiento
         hud.setGrenades(grenades.count);
       } else {
         sfx.empty();
