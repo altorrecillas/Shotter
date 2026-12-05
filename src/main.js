@@ -61,6 +61,7 @@ const GradeShader = {
     tDiffuse: { value: null },
     uTime: { value: 0 },
     uResolution: { value: new THREE.Vector2(1, 1) },
+    uHurt: { value: 0 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -69,6 +70,7 @@ const GradeShader = {
     uniform sampler2D tDiffuse;
     uniform float uTime;
     uniform vec2 uResolution;
+    uniform float uHurt;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
@@ -77,6 +79,12 @@ const GradeShader = {
       vec2 p = vUv - 0.5;
       float vig = 1.0 - dot(p, p) * 0.5;
       c.rgb *= vig;
+      // viñeta roja pulsante con vida baja (latido a ~1 Hz)
+      if (uHurt > 0.001) {
+        float pulse = 0.6 + 0.4 * sin(uTime * 6.0);
+        float edge = smoothstep(0.10, 0.55, length(p));
+        c.rgb = mix(c.rgb, vec3(0.62, 0.03, 0.05), edge * uHurt * pulse * 0.9);
+      }
       // grano de película sutil
       float g = hash(vUv * uResolution + mod(uTime, 100.0));
       c.rgb += (g - 0.5) * 0.028;
@@ -655,7 +663,14 @@ function frame() {
 
   // render siempre (el menú muestra la escena de fondo)
   sky.update(dt);
-  if (gradePass) gradePass.uniforms.uTime.value += dt;
+  if (gradePass) {
+    gradePass.uniforms.uTime.value += dt;
+    // vida baja: la viñeta roja sigue al jugador con un retardo suave
+    const hurtTarget = S.mode === "playing" && player.alive && player.health <= 35
+      ? (1 - player.health / 35) * 0.9 : 0;
+    const u = gradePass.uniforms.uHurt;
+    u.value += (hurtTarget - u.value) * Math.min(1, dt * 4);
+  }
   if (composer) composer.render();
   else renderer.render(scene, camera);
 }
@@ -696,6 +711,7 @@ window.__SHOTTER__ = {
   player, enemies, weapons, grenades, pickups, world, melee,
   get weapon() { return weapons.active; },
   _S: S,
+  _grade: () => gradePass,
   setGod: (v) => { godMode = !!v; },
   setTod: (v) => {
     S.tod = S.todTarget = v;

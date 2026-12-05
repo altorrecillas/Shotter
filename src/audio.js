@@ -119,6 +119,8 @@ export const sfx = {
   magDrop() { noise(0.03, { gain: 0.18, freq: 4200, type: "highpass" }); tone(2600, 0.03, { gain: 0.08, type: "triangle", slide: 1800 }); },
   empty() { tone(2000, 0.04, { gain: 0.22, type: "square", slide: 1400 }); },
   hurt() { noise(0.25, { gain: 0.5, freq: 500, decay: 0.2 }); tone(90, 0.25, { gain: 0.4, slide: 45 }); },
+
+  // pasos sobre asfalto/tierra: chapoteo corto con un poco de grava
   jump() { noise(0.08, { gain: 0.12, freq: 800 }); },
   land() { noise(0.12, { gain: 0.25, freq: 400, decay: 0.1 }); },
   bodyFall(dist) {
@@ -129,7 +131,17 @@ export const sfx = {
   },
   swing() { noise(0.16, { gain: 0.22, freq: 900, decay: 0.14 }); tone(300, 0.1, { gain: 0.06, type: "sine", slide: 700 }); },
   knifeHit() { noise(0.07, { gain: 0.4, freq: 1600, decay: 0.06 }); tone(180, 0.1, { gain: 0.25, type: "triangle", slide: 70 }); },
-  step() { noise(0.05, { gain: 0.07, freq: 600, decay: 0.04 }); },
+  // pasos sobre asfalto/tierra: chapoteo corto con un poco de grava
+  step(vol = 0.6) {
+    noise(0.07, { gain: 0.16 * vol, freq: 300 + Math.random() * 140, decay: 0.06 });
+    noise(0.045, { gain: 0.07 * vol, freq: 1600 + Math.random() * 900, type: "bandpass", q: 1.4, decay: 0.035 });
+  },
+
+  // latido doble cuando la vida está baja
+  heartbeat() {
+    tone(52, 0.10, { gain: 0.30, slide: 40 });
+    setTimeout(() => tone(48, 0.09, { gain: 0.22, slide: 38 }), 140);
+  },
   wave() { tone(440, 0.5, { gain: 0.25, type: "sawtooth", slide: 440 }); tone(554, 0.5, { gain: 0.2, slide: 554 }); tone(659, 0.7, { gain: 0.22, slide: 659 }); },
   click() { tone(900, 0.04, { gain: 0.15, type: "square", slide: 700 }); },
   gameover() { tone(300, 1.2, { gain: 0.3, type: "sawtooth", slide: 60 }); },

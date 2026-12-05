@@ -99,6 +99,15 @@ export class Player {
     // sacudida por daño
     this.shake = Math.max(0, this.shake - dt * 2.2);
 
+    // latido doble con vida baja (urgencia sonora)
+    if (this.alive && this.health > 0 && this.health <= 35) {
+      this.heartT = (this.heartT ?? 0) + dt;
+      if (this.heartT >= 1.05) {
+        this.heartT = 0;
+        sfx.heartbeat();
+      }
+    } else this.heartT = 0;
+
     if (!this.alive) {
       // cámara de muerte: se inclina al suelo
       this.deathTimer = Math.min(1, this.deathTimer + dt * 1.6);
@@ -174,8 +183,8 @@ export class Player {
       this.bobPhase += dt * hspeed * 1.35;
       this.stepTimer -= dt * hspeed;
       if (this.stepTimer <= 0) {
-        this.stepTimer = 3.1;
-        sfx.step();
+        this.stepTimer = this.sprint ? 2.5 : this.crouch ? 4.0 : 3.1;
+        sfx.step(this.sprint ? 1 : this.crouch ? 0.4 : 0.7);
       }
     } else {
       this.bobPhase += dt * 0.6;
