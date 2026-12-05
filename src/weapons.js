@@ -115,10 +115,12 @@ function buildViewModel(glb = null) {
   g.add(fgrip);
   // cargador curvo (dos cajas)
   const mag1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.07), gunmetal);
+  mag1.name = "mag1";
   mag1.position.set(0, -0.1, -0.06);
   mag1.rotation.x = 0.18;
   g.add(mag1);
   const mag2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.07), gunmetal);
+  mag2.name = "mag2";
   mag2.position.set(0, -0.17, -0.035);
   mag2.rotation.x = 0.5;
   g.add(mag2);
@@ -305,6 +307,12 @@ export class Weapon {
     const glb = cloneModel(def.id);
     this.vm = def.id === "shotgun" ? buildShotgunViewModel(glb) : buildViewModel(glb);
     camera.add(this.vm.group);
+    // mallas del cargador (rifle): se ocultan y caen al suelo al recargar.
+    // el GLB las llama mag1/mag2/magbase; la escopeta (tubo fijo) no tiene.
+    this.magMeshes = [];
+    this.vm.group.traverse((o) => {
+      if (o.isMesh && (o.name === "mag1" || o.name === "mag2" || o.name === "magbase")) this.magMeshes.push(o);
+    });
 
     // posiciones del viewmodel (la escopeta se sujeta más cerca del centro)
     if (def.id === "shotgun") {
@@ -351,6 +359,7 @@ export class Weapon {
     this.flashT = 0;
     this.bobT = 0;
     this.shotsFired = 0;
+    if (this.magMeshes) for (const m of this.magMeshes) m.visible = true;
   }
 
   get reloading() { return this._reloading; }
@@ -361,6 +370,21 @@ export class Weapon {
     this._reloading = true;
     this.reloadT = this.def.reloadTime;
     sfx.reloadStart();
+    // el cargador vacío cae al suelo (rifle con cargador desmontable)
+    if (this.magMeshes.length) {
+      for (const m of this.magMeshes) m.visible = false;
+      this._magOut = false;
+      const wp = new THREE.Vector3();
+      this.magMeshes[0].getWorldPosition(wp);
+      const dir = new THREE.Vector3();
+      this.vm.group.getWorldDirection(dir); // -Z: hacia el cañón
+      // impulso hacia delante para que caiga visible frente al jugador
+      const vel = dir.multiplyScalar(1.5);
+      vel.y = 0.35;
+      vel.x += (Math.random() - 0.5) * 0.4;
+      this.fx.magDrop(wp, vel);
+      sfx.magDrop();
+    }
   }
 
   update(dt, input, player, camera, onFireResult) {
@@ -454,6 +478,12 @@ export class Weapon {
       this.vm.group.position.y -= dip * 0.09;
       this.vm.group.rotation.x += dip * 0.5;
       this.vm.group.rotation.z += dip * 0.25;
+      // la mano izquierda baja a por la carga y la inserta (~60%)
+      if (this.magMeshes.length && t > 0.55 && !this._magOut) {
+        this._magOut = true;
+        for (const m of this.magMeshes) m.visible = true;
+        sfx.magDrop(); // golpe de inserción
+      }
     }
 
     // fogonazo

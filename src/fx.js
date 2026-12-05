@@ -135,6 +135,10 @@ export class FXManager {
     this.shells = [];
     this.shellGeo = new THREE.CylinderGeometry(0.012, 0.015, 0.055, 6);
     this.shellMat = new THREE.MeshStandardMaterial({ color: 0xb8923e, metalness: 0.85, roughness: 0.35 });
+    // cargas de repuesto que caen al suelo al recargar
+    this.mags = [];
+    this.magGeo = new THREE.BoxGeometry(0.038, 0.115, 0.068);
+    this.magMat = new THREE.MeshStandardMaterial({ color: 0x353a42, metalness: 0.5, roughness: 0.42 });
   }
 
   impact(point, normal, kind = "world") {
@@ -299,6 +303,24 @@ export class FXManager {
     });
   }
 
+  // carga que se eyeecta al recargar: cae, rebota y queda en el suelo
+  magDrop(pos, vel) {
+    if (this.mags.length > 12) {
+      const old = this.mags.shift();
+      this.scene.remove(old.mesh);
+    }
+    const m = new THREE.Mesh(this.magGeo, this.magMat);
+    m.position.copy(pos);
+    m.castShadow = false;
+    this.scene.add(m);
+    this.mags.push({
+      mesh: m, life: 6,
+      vel: vel.clone(),
+      rot: new THREE.Vector3((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 10),
+      landed: false,
+    });
+  }
+
   update(dt) {
     this.updateFxExtras(dt);
     // chispas
@@ -367,6 +389,35 @@ export class FXManager {
         }
       }
     }
+
+    // cargas eyeectadas
+    for (let i = this.mags.length - 1; i >= 0; i--) {
+      const s = this.mags[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        this.scene.remove(s.mesh);
+        this.mags.splice(i, 1);
+        continue;
+      }
+      if (!s.landed) {
+        s.vel.y -= 12 * dt;
+        s.mesh.position.addScaledVector(s.vel, dt);
+        s.mesh.rotation.x += s.rot.x * dt;
+        s.mesh.rotation.y += s.rot.y * dt;
+        s.mesh.rotation.z += s.rot.z * dt;
+        if (s.mesh.position.y < 0.035) {
+          s.mesh.position.y = 0.035;
+          s.vel.y *= -0.25;
+          s.vel.x *= 0.45; s.vel.z *= 0.45;
+          s.rot.multiplyScalar(0.4);
+          if (Math.abs(s.vel.y) < 0.35) {
+            s.landed = true;
+            // queda tumbada de forma estable
+            s.mesh.rotation.x = -Math.PI / 2 + (Math.random() - 0.5) * 0.3;
+          }
+        }
+      }
+    }
   }
 
   clear() {
@@ -376,6 +427,8 @@ export class FXManager {
     this.puffs.length = 0;
     for (const s of this.shells) this.scene.remove(s.mesh);
     this.shells.length = 0;
+    for (const m of this.mags) this.scene.remove(m.mesh);
+    this.mags.length = 0;
     for (let i = 0; i < this.maxSparks; i++) { this.sparkLife[i] = 0; this.sparkPos[i * 3 + 1] = -1000; }
     this.sparkGeo.attributes.position.needsUpdate = true;
   }

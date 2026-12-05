@@ -116,6 +116,7 @@ export const sfx = {
   impact(dist) { noise(0.08, { gain: Math.min(0.35, 0.3 - dist * 0.004), freq: 1400, decay: 0.06 }); },
   reloadStart() { noise(0.05, { gain: 0.3, freq: 3000, type: "highpass" }); tone(500, 0.05, { gain: 0.15, type: "square" }); },
   reloadDone() { noise(0.06, { gain: 0.35, freq: 2200, type: "highpass" }); tone(800, 0.06, { gain: 0.2, type: "square", slide: 1200 }); },
+  magDrop() { noise(0.03, { gain: 0.18, freq: 4200, type: "highpass" }); tone(2600, 0.03, { gain: 0.08, type: "triangle", slide: 1800 }); },
   empty() { tone(2000, 0.04, { gain: 0.22, type: "square", slide: 1400 }); },
   hurt() { noise(0.25, { gain: 0.5, freq: 500, decay: 0.2 }); tone(90, 0.25, { gain: 0.4, slide: 45 }); },
   jump() { noise(0.08, { gain: 0.12, freq: 800 }); },

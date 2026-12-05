@@ -237,7 +237,11 @@ def build_rifle():
     parts.append(sphere("rd_dot", 0.0035, (0, 0.148, -0.104), MATS["red"]))
     # empuñadura vertical delantera
     parts.append(box("fgrip", (0.030, 0.085, 0.038), (0, -0.030, -0.335), B, rot=(radians(-8), 0, 0), bevel=0.007))
-    return [join(parts, "rifle")]
+    # el cargador queda como objetos separados (no unidos): el viewmodel los
+    # oculta y los eyeecta al suelo durante la recarga
+    mag_parts = [m for m in parts if m.name in ("mag1", "mag2", "magbase")]
+    rest = [m for m in parts if m.name not in ("mag1", "mag2", "magbase")]
+    return [join(rest, "rifle")] + mag_parts
 
 # ---------------------------------------------------------------- escopeta
 def build_shotgun():
