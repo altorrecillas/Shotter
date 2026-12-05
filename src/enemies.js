@@ -275,6 +275,13 @@ class Enemy {
     this.hitFlash = 0;
     this.showBarT = 0;
 
+    // rifle distinto por clase (el nodo 'gun' del GLB): el tirador lleva
+    // un cañón largo, el agresivo un arma corta
+    if (this.parts.gun) {
+      const gs = type === "marksman" ? 1.35 : type === "rusher" ? 0.8 : 1;
+      this.parts.gun.scale.setScalar(gs);
+    }
+
     // registrar hitboxes: el raycast de disparos NO es recursivo, así que
     // se etiquetan y se listan las mallas reales (antes los pivotes de brazos
     // y piernas eran grupos sin geometría y no recibían disparos)
