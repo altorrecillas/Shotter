@@ -182,6 +182,8 @@ enemies.onPlayerHit = (dmg, fromPos) => {
   hud.damageFlash();
   if (fromPos) hud.damageDir(fromPos, player.pos.x, player.pos.z, player.yaw);
 };
+// los bots también reventán barriles con sus ráfagas
+enemies.onBarrelHit = (b, dmg) => damageBarrel(b, dmg);
 
 // ---------------- teclado y ratón ----------------
 const keys = new Set();

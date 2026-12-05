@@ -581,6 +581,11 @@ class Enemy {
       const dmg = (7 + rng() * 7 + this.manager.wave * 0.5) * this.T.dmg;
       this.manager.onPlayerHit(dmg, this.pos.clone());
     } else {
+      // si el tiro da en un barril, también lo daña (las bandas se cruzan a balazos)
+      const ud0 = hits.length ? hits[0].object.userData : null;
+      if (ud0 && ud0.barrel && !ud0.barrel.dead && this.manager.onBarrelHit) {
+        this.manager.onBarrelHit(ud0.barrel, 12);
+      }
       const n = hits.length && hits[0].face ? hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld) : dir.clone().negate();
       this.manager.fx.impact(endPoint, n, "world");
     }
