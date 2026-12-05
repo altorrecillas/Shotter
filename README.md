@@ -1,6 +1,6 @@
 # SHOTTER — Operación Arena
 
-![CI](https://img.shields.io/badge/tests-46%2F46%20passing-brightgreen)
+![CI](https://img.shields.io/badge/tests-47%2F47%20passing-brightgreen)
 ![Three.js](https://img.shields.io/badge/three.js-r170-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -35,7 +35,7 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   (`Q`/`X`/`1`/`2` o botón ARMA en móvil).
 - **Granadas de fragmentación** (`G` o botón GRENA): física con rebotes, mecha de 1.6 s, daño por
   área con caída, bola de fuego, onda de choque, luz dinámica y sacudida de cámara. +1 por oleada.
-- Headshots ×2.2, caída de daño con la distancia, dispersión dinámica, **ADS con mira de punto rojo
+- Headshots ×2.2, **vida autorregenerante**, caída de daño con la distancia, dispersión dinámica, **ADS con mira de punto rojo
   y zoom de FOV**, recoil con recuperación, casquillos con física, **impactos de sangre** y
   **balanceo del arma con la mirada**.
 - **Botín** con cajas y botiquines modelados en 3D; suministro garantizado entre oleadas.
@@ -100,7 +100,7 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **46 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **47 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, daño, pausa, game over, ajustes, calidad, y en móvil emulado: los 8 botones, joystick,
 mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
@@ -111,7 +111,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **46/46 en verde**, 0 errores de consola.
+Estado: **47/47 en verde**, 0 errores de consola.
 
 ## Estructura
 
@@ -136,7 +136,7 @@ src/settings.js          ajustes persistentes y perfiles de calidad
 vendor/                  three.js r170 + addons
 tools_blender_models.py  generador headless de los GLB (Blender 4.3)
 tools_modelview.html     visor de los GLB para comprobación visual
-tools_test.py            batería de pruebas Playwright (46 checks)
+tools_test.py            batería de pruebas Playwright (47 checks)
 .github/workflows/       CI de pruebas
 ```
 

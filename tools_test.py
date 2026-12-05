@@ -169,6 +169,14 @@ def run_desktop(browser, url, shots):
     hp = page.evaluate("__SHOTTER__.state.health")
     check("el jugador recibe daño", hp <= hp_before - 29.9, f"hp={hp} antes={hp_before}")
 
+    # regeneración arcade: pasados 4.5 s de juego sin daño, la vida sube
+    page.evaluate("__SHOTTER__.player.damage(30)")
+    hp_dmg = page.evaluate("__SHOTTER__.state.health")
+    page.wait_for_timeout(9000)
+    hp_reg = page.evaluate("__SHOTTER__.state.health")
+    check("la vida se regenera sin recibir daño", hp_reg >= hp_dmg + 5, f"{hp_dmg}→{hp_reg}")
+    page.evaluate("__SHOTTER__.player.health = 100")
+
     # pausa / reanudar
     ensure_playing(page)
     page.evaluate("__SHOTTER__.pause()")

@@ -53,6 +53,7 @@ export class Player {
     this.groundY = 0;
     this.recoilPitch = this.recoilYaw = 0;
     this.deathTimer = 0;
+    this.hurtT = 99;
     this.roll = 0;
     this.camera.rotation.set(0, 0, 0);
   }
@@ -72,6 +73,7 @@ export class Player {
   damage(amount) {
     if (!this.alive) return false;
     this.health -= amount;
+    this.hurtT = 0; // reinicia la regeneración
     this.shake = Math.min(1, this.shake + amount * 0.03);
     sfx.hurt();
     if (this.health <= 0) {
@@ -83,6 +85,11 @@ export class Player {
   }
 
   update(dt, input) {
+    // --- regeneración estilo arcade: a plena salud pasados 4.5 s sin daño ---
+    this.hurtT = (this.hurtT ?? 99) + dt;
+    if (this.alive && this.hurtT > 4.5 && this.health < this.maxHealth) {
+      this.health = Math.min(this.maxHealth, this.health + 28 * dt);
+    }
     // --- orientación con recoil que se recupera ---
     this.recoilPitch *= Math.pow(0.001, dt);
     this.recoilYaw *= Math.pow(0.001, dt);
