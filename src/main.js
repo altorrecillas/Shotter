@@ -8,7 +8,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 import { createSky, buildSkyEnvironment, SUN_DIR } from "./sky.js";
 
-import { settings, loadSettings, saveSettings, resolveQuality, isMobile } from "./settings.js";
+import { settings, loadSettings, saveSettings, resolveQuality, resolveDifficulty, isMobile } from "./settings.js";
 import { createWorld } from "./world.js";
 import { Player } from "./player.js";
 import { WeaponManager } from "./weapons.js";
@@ -75,6 +75,14 @@ const GradeShader = {
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       vec4 c = texture2D(tDiffuse, vUv);
+      // aberración cromática sutil hacia los bordes (toque de cámara real)
+      vec2 p0 = vUv - 0.5;
+      float rr = dot(p0, p0);
+      if (rr > 0.01) {
+        vec2 off = p0 * rr * 0.012;
+        c.r = texture2D(tDiffuse, vUv + off).r;
+        c.b = texture2D(tDiffuse, vUv - off).b;
+      }
       // viñeta suave
       vec2 p = vUv - 0.5;
       float vig = 1.0 - dot(p, p) * 0.5;
@@ -92,6 +100,8 @@ const GradeShader = {
       float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
       c.rgb = mix(vec3(l), c.rgb, 1.1);
       c.rgb *= mix(vec3(0.97, 0.99, 1.04), vec3(1.04, 1.0, 0.95), smoothstep(0.15, 0.8, l));
+      // curva de contraste suave (S sutil): negros más densos, luces con cuerpo
+      c.rgb = mix(c.rgb, c.rgb * c.rgb * (3.0 - 2.0 * c.rgb), 0.22);
       gl_FragColor = c;
     }`,
 };
@@ -279,7 +289,8 @@ function applyAimAssist(dt) {
 function startWave() {
   S.wave++;
   const cap = quality.enemiesCap;
-  S.toSpawn = Math.min(cap, 3 + S.wave * 2);
+  const D = resolveDifficulty();
+  S.toSpawn = Math.min(cap, Math.round((3 + S.wave * 2) * D.waveSize));
   S.spawnTimer = 0.5;
   S.waveState = "spawning";
   // el día avanza con las oleadas: día → atardecer (4-6) → noche (7+)
@@ -391,6 +402,7 @@ function applyHit(enemy, damage, headshot, point) {
     let pts = 100 + (headshot ? 50 : 0);
     if (S.streak >= 3) pts += S.streak * 25;
     if (enemy.elite) pts *= 2; // el élite dorado paga el doble
+    pts = Math.round(pts * resolveDifficulty().score);
     S.score += pts;
     sfx.kill();
     hud.hitmarker(true);
@@ -545,6 +557,7 @@ $("btn-help-back").addEventListener("click", () => { sfx.click(); hideAllOverlay
 
 // ---------------- ajustes UI ----------------
 function syncSettingsUI() {
+  $("set-difficulty").value = settings.difficulty;
   $("set-quality").value = settings.quality;
   $("set-scale").value = settings.scale; $("val-scale").textContent = settings.scale + "%";
   $("set-sens").value = settings.sens; $("val-sens").textContent = settings.sens + "%";
@@ -558,6 +571,12 @@ function syncSettingsUI() {
   $("set-hud").checked = settings.hud;
 }
 
+$("set-difficulty").addEventListener("change", (e) => {
+  settings.difficulty = e.target.value;
+  saveSettings();
+  // los bots ya nacidos conservan su ajuste hasta morir; la regeneración y
+  // las oleadas siguientes ya usan el nuevo nivel al instante
+});
 $("set-quality").addEventListener("change", (e) => { settings.quality = e.target.value; saveSettings(); applyQuality(); });
 $("set-scale").addEventListener("input", (e) => { settings.scale = +e.target.value; $("val-scale").textContent = settings.scale + "%"; saveSettings(); applyRendererSize(); });
 $("set-sens").addEventListener("input", (e) => { settings.sens = +e.target.value; $("val-sens").textContent = settings.sens + "%"; saveSettings(); });

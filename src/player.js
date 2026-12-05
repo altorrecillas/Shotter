@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { resolveCollision } from "./world.js";
 import { sfx } from "./audio.js";
+import { resolveDifficulty } from "./settings.js";
 
 const EYE_STAND = 1.62;
 const EYE_CROUCH = 1.05;
@@ -85,10 +86,11 @@ export class Player {
   }
 
   update(dt, input) {
-    // --- regeneración estilo arcade: a plena salud pasados 4.5 s sin daño ---
+    // --- regeneración estilo arcade: pasados unos segundos sin daño (según dificultad) ---
+    const D = resolveDifficulty();
     this.hurtT = (this.hurtT ?? 99) + dt;
-    if (this.alive && this.hurtT > 4.5 && this.health < this.maxHealth) {
-      this.health = Math.min(this.maxHealth, this.health + 28 * dt);
+    if (this.alive && this.hurtT > D.regenDelay && this.health < this.maxHealth) {
+      this.health = Math.min(this.maxHealth, this.health + D.regenRate * dt);
     }
     // --- orientación con recoil que se recupera ---
     this.recoilPitch *= Math.pow(0.001, dt);

@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { sfx } from "./audio.js";
 import { cloneModel, hasModel } from "./models.js";
 import { mulberry32 } from "./world.js";
+import { resolveDifficulty } from "./settings.js";
 
 const rng = mulberry32(20240);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -262,6 +263,10 @@ class Enemy {
     this.group = built.group;
     this.parts = built.parts;
 
+    // ajuste por dificultad (se lee al nacer cada bot)
+    const D = resolveDifficulty();
+    this.diff = D;
+
     this.hp = (90 + wave * 8) * T.hp;
     this.maxHp = this.hp;
     this.alive = true;
@@ -277,12 +282,12 @@ class Enemy {
 
     this.pos = this.group.position.copy(pos);
     this.target = new THREE.Vector3();
-    this.speed = (2.6 + rng() * 1.2) * Math.min(1.5, 1 + wave * 0.03) * T.speed;
+    this.speed = (2.6 + rng() * 1.2) * Math.min(1.5, 1 + wave * 0.03) * T.speed * D.speed;
     this.strafeDir = rng() > 0.5 ? 1 : -1;
     this.strafeTimer = 0;
     this.fireTimer = 1 + rng() * 2;
     this.burst = 0;
-    this.accuracy = Math.min(0.78, (0.24 + wave * 0.035)) * T.acc;
+    this.accuracy = Math.min(0.78, (0.24 + wave * 0.035)) * T.acc * D.acc;
     if (this.elite) this.accuracy = Math.min(0.86, this.accuracy + 0.08);
     this.fireRange = T.range;
     this.preferredDist = T.prefMin + rng() * (T.prefMax - T.prefMin);
@@ -492,7 +497,7 @@ class Enemy {
         this._shootAt(player, camera, dist);
         this.burst--;
         this.fireTimer = 0.12 + rng() * 0.08;
-        if (this.burst <= 0) this.fireTimer = 1.4 + rng() * 2.2 - Math.min(1, this.manager.wave * 0.08);
+        if (this.burst <= 0) this.fireTimer = (1.4 + rng() * 2.2 - Math.min(1, this.manager.wave * 0.08)) * this.diff.fireDelay;
       } else {
         this.burst = this.T.burstMin + Math.floor(rng() * (this.T.burstMax - this.T.burstMin + 1));
         this.fireTimer = 0.05;
@@ -578,7 +583,7 @@ class Enemy {
     sfx.enemyShot(dist, pan);
 
     if (hitPlayer) {
-      const dmg = (7 + rng() * 7 + this.manager.wave * 0.5) * this.T.dmg;
+      const dmg = (7 + rng() * 7 + this.manager.wave * 0.5) * this.T.dmg * this.diff.dmg;
       this.manager.onPlayerHit(dmg, this.pos.clone());
     } else {
       // si el tiro da en un barril, también lo daña (las bandas se cruzan a balazos)

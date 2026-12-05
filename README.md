@@ -60,6 +60,9 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   botín garantizado y puntos dobles.
 
 ### Presentación
+- **Ventanas que se encienden** al caer la tarde, **luna con halo y crateres**, farolas con
+  **cono de luz volumétrica** de noche, mapas de normales procedurales en asfalto y aceras,
+  aberración cromática sutil y curva de contraste en el post-procesado.
 - Cielo procedural con **nubes FBM animadas** y entorno PBR derivado del cielo (PMREM).
 - Mapa detallado: aceras, pasos de peatones, sumideros, farolas **con cables tendidos**, palmeras,
   coches, sacos de arena, contenedores, conos, hidrantes, bolsas, manchas de aceite, vallas, cajas
@@ -77,6 +80,14 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **Editor de controles completo**: arrastra cada botón, cambia tamaño y opacidad, ocúltalos.
   Modo zurdo (espeja el layout), joystick fijo/dinámico, sensibilidad táctil independiente,
   asistencia de apuntado y **campo de visión ajustable (60–100°)**. Todo persiste en `localStorage`.
+
+### Dificultad
+Tres niveles seleccionables en Ajustes (persisten):
+- **Fácil**: los bots golpean al 55 %, fallan más, van más lentos y disparan menos;
+  oleadas más cortas; regeneración más rápida (3 s, 40/s). Puntos ×0,75.
+- **Normal**: el equilibrio original. Puntos ×1.
+- **Difícil**: bots al 145 % de daño, más precisos, rápidos y con oleadas un 40 %
+  más grandes; regeneración lenta. Puntos ×1,4.
 
 ### Calidad gráfica
 Perfiles *automática / baja / media / alta / extrema* (sombras 1–4K, bloom, MSAA, SMAA, resolución

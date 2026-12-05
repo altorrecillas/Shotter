@@ -10,6 +10,7 @@ export const isMobile = (() => {
 
 const DEFAULTS = {
   quality: "auto",          // auto | low | medium | high | extreme
+  difficulty: "facil",      // facil | normal | dificil
   scale: 100,               // % resolución
   sens: 100,                // % sensibilidad ratón/teclado
   tsens: 100,               // % sensibilidad táctil
@@ -70,4 +71,16 @@ export function pickAutoQuality() {
 export function resolveQuality() {
   const q = settings.quality === "auto" ? pickAutoQuality() : settings.quality;
   return { name: q, ...QUALITY_PRESETS[q] };
+}
+
+// Multiplicadores por dificultad. Fácil recarga antes, los bots fallan más
+// y golpean más flojo; Difícil aprieta todo y paga más puntos.
+export const DIFFICULTY = {
+  facil:   { dmg: 0.55, acc: 0.70, speed: 0.82, waveSize: 0.65, regenDelay: 3.0, regenRate: 40, score: 0.75, fireDelay: 1.5 },
+  normal:  { dmg: 1.0,  acc: 1.0,  speed: 1.0,  waveSize: 1.0,  regenDelay: 4.5, regenRate: 28, score: 1.0,  fireDelay: 1.0 },
+  dificil: { dmg: 1.45, acc: 1.18, speed: 1.12, waveSize: 1.4,  regenDelay: 6.5, regenRate: 20, score: 1.4,  fireDelay: 0.75 },
+};
+
+export function resolveDifficulty() {
+  return DIFFICULTY[settings.difficulty] || DIFFICULTY.normal;
 }

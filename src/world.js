@@ -24,6 +24,71 @@ function noiseOn(g, s, alpha, dark, light, density = 0.35) {
   }
 }
 
+// mapa de normales a partir de un lienzo de alturas (relieve procedural)
+function normalFromHeight(heightCanvas, strength = 2.0) {
+  const s = heightCanvas.width;
+  const src = heightCanvas.getContext("2d").getImageData(0, 0, s, s).data;
+  const out = document.createElement("canvas");
+  out.width = out.height = s;
+  const og = out.getContext("2d");
+  const img = og.createImageData(s, s);
+  const h = (x, y) => src[(((y + s) % s) * s + ((x + s) % s)) * 4] / 255;
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const dx = (h(x + 1, y) - h(x - 1, y)) * strength;
+      const dy = (h(x, y + 1) - h(x, y - 1)) * strength;
+      const inv = 1 / Math.hypot(dx, dy, 1);
+      const i = (y * s + x) * 4;
+      img.data[i] = (-dx * inv * 0.5 + 0.5) * 255;
+      img.data[i + 1] = (dy * inv * 0.5 + 0.5) * 255;
+      img.data[i + 2] = (inv * 0.5 + 0.5) * 255;
+      img.data[i + 3] = 255;
+    }
+  }
+  og.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(out); // espacio lineal: correcto para normales
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+// relieve del asfalto: grano + grietas sin líneas de juntas
+function makeRoadNormal() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#808080";
+  g.fillRect(0, 0, 256, 256);
+  noiseOn(g, 256, 0.5, 40, 220, 0.8);
+  g.strokeStyle = "rgba(20,20,20,0.8)";
+  g.lineWidth = 2;
+  for (let i = 0; i < 12; i++) {
+    g.beginPath();
+    let x = Math.random() * 256, y = Math.random() * 256;
+    g.moveTo(x, y);
+    for (let j = 0; j < 4; j++) { x += (Math.random() - 0.5) * 60; y += (Math.random() - 0.5) * 60; g.lineTo(x, y); }
+    g.stroke();
+  }
+  return c;
+}
+
+// relieve de la acera: juntas de las losas (mismo patrón que la textura)
+function makeSidewalkNormal() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#8c8c8c";
+  g.fillRect(0, 0, 256, 256);
+  noiseOn(g, 256, 0.35, 90, 180, 0.5);
+  g.strokeStyle = "rgba(10,10,10,0.9)";
+  g.lineWidth = 3;
+  for (let i = 0; i <= 4; i++) {
+    g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, 256); g.stroke();
+    g.beginPath(); g.moveTo(0, i * 64); g.lineTo(256, i * 64); g.stroke();
+  }
+  return c;
+}
+
 function makeGroundTexture() {
   return canvasTexture(1024, (g, s) => {
     g.fillStyle = "#93815c";
@@ -118,7 +183,15 @@ function makeSidewalkTexture() {
 }
 
 function makeFacadeTexture(base, opts = {}) {
-  return canvasTexture(512, (g, s) => {
+  // dos lienzos a la vez: el de color y uno emissive con las ventanas
+  // encendidas (se activan de noche con emissiveIntensity)
+  const ec = document.createElement("canvas");
+  ec.width = ec.height = 512;
+  const g2 = ec.getContext("2d");
+  g2.fillStyle = "#000";
+  g2.fillRect(0, 0, 512, 512);
+
+  const tex = canvasTexture(512, (g, s) => {
     g.fillStyle = base;
     g.fillRect(0, 0, s, s);
     // vary tonal patches
@@ -150,9 +223,20 @@ function makeFacadeTexture(base, opts = {}) {
       g.fillStyle = "rgba(150,135,110,0.9)";
       g.fillRect(x - 5, y + hh + 2, w + 10, 5);
       // algunas ventanas tapadas con tablas
-      if (Math.random() < 0.12) {
+      const boarded = Math.random() < 0.12;
+      if (boarded) {
         g.fillStyle = "rgba(120,100,70,0.95)";
         g.fillRect(x, y, w, hh);
+        continue;
+      }
+      // ¿ventana encendida de noche? (~35 %, luz cálida con variación)
+      if (Math.random() < 0.35) {
+        const warm = 0.55 + Math.random() * 0.45;
+        const eg = g2.createLinearGradient(x, y, x, y + hh);
+        eg.addColorStop(0, `rgba(${Math.round(255 * warm)},${Math.round(196 * warm)},${Math.round(110 * warm)},1)`);
+        eg.addColorStop(1, `rgba(${Math.round(200 * warm)},${Math.round(140 * warm)},${Math.round(70 * warm)},1)`);
+        g2.fillStyle = eg;
+        g2.fillRect(x + 2, y + 2, w - 4, hh - 4);
       }
     }
     // suciedad abajo
@@ -162,6 +246,12 @@ function makeFacadeTexture(base, opts = {}) {
     g.fillStyle = grad;
     g.fillRect(0, 0, s, s);
   }, 1);
+
+  const emissive = new THREE.CanvasTexture(ec);
+  emissive.wrapS = emissive.wrapT = THREE.RepeatWrapping;
+  emissive.anisotropy = 4;
+  emissive.colorSpace = THREE.SRGBColorSpace;
+  return { map: tex, emissive };
 }
 
 function makeCrateTexture() {
@@ -302,8 +392,15 @@ export function createWorld(scene, quality) {
 
   // ===== materiales =====
   const facadeColors = ["#c9b18a", "#b3986f", "#d4c09a", "#a3835f", "#c2a878", "#b5a184", "#9d8a68", "#cbb894"];
-  const facadeMats = facadeColors.map((c, i) =>
-    new THREE.MeshStandardMaterial({ map: makeFacadeTexture(c, { cols: 3 + (i % 3), rows: 4 + (i % 3) }), roughness: 0.88 }));
+  const facadeMats = facadeColors.map((c, i) => {
+    const ft = makeFacadeTexture(c, { cols: 3 + (i % 3), rows: 4 + (i % 3) });
+    return new THREE.MeshStandardMaterial({
+      map: ft.map, emissiveMap: ft.emissive,
+      emissive: new THREE.Color(0xffffff), emissiveIntensity: 0, // se enciende de noche
+      roughness: 0.88,
+    });
+  });
+  world.facadeMats = facadeMats;
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x6f604a, roughness: 1 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x8a7a60, roughness: 0.9 });
   const doorMat = new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 0.7 });
@@ -320,9 +417,16 @@ export function createWorld(scene, quality) {
   });
   const roadTex = makeRoadTexture();
   roadTex.repeat.set(11, 1);
-  const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.92 });
+  const roadNrm = normalFromHeight(makeRoadNormal(), 1.6);
+  roadNrm.repeat.set(11, 1);
+  const roadMat = new THREE.MeshStandardMaterial({
+    map: roadTex, normalMap: roadNrm, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.92,
+  });
   const sidewalkTex = makeSidewalkTexture();
-  const sidewalkMat = new THREE.MeshStandardMaterial({ map: sidewalkTex, roughness: 0.9 });
+  const sidewalkNrm = normalFromHeight(makeSidewalkNormal(), 1.8);
+  const sidewalkMat = new THREE.MeshStandardMaterial({
+    map: sidewalkTex, normalMap: sidewalkNrm, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.9,
+  });
 
   // helper: caja escalada desde geometría unitaria compartida
   function box(mat, sx, sy, sz, x, y, z, ry = 0, noRay = false) {
@@ -737,6 +841,13 @@ export function createWorld(scene, quality) {
   // ===== farolas =====
   const lampMat = new THREE.MeshStandardMaterial({ color: 0x2e3238, metalness: 0.7, roughness: 0.45 });
   const lampHeadMat = new THREE.MeshStandardMaterial({ color: 0xd8d2b8, emissive: 0x55482a, emissiveIntensity: 0.4, roughness: 0.4 });
+  // cono de luz "volumétrica" falsa bajo cada farola (aditivo, solo de noche)
+  const lampConeMat = new THREE.MeshBasicMaterial({
+    color: 0xffc878, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    fog: false,
+  });
+  const lampConeGeo = new THREE.ConeGeometry(2.6, 5.4, 20, 1, true);
   function lamp(x, z, rotY) {
     const g = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 5.6, 8), lampMat);
@@ -751,6 +862,10 @@ export function createWorld(scene, quality) {
     head.position.set(1.35, 5.72, 0);
     head.castShadow = S;
     g.add(head);
+    // el cono cuelga de la cabeza, ligeramente inclinado hacia la calzada
+    const cone = new THREE.Mesh(lampConeGeo, lampConeMat);
+    cone.position.set(1.35, 2.95, 0);
+    g.add(cone);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.5, 8), concreteMat);
     base.position.y = 0.25;
     g.add(base);
@@ -817,6 +932,9 @@ export function createWorld(scene, quality) {
     scene.fog.far = fogBaseFar * (1 - night * 0.3);
     lampHeadMat.emissiveIntensity = 0.4 + night * 2.6;
     glowMat.opacity = night * 0.6;
+    lampConeMat.opacity = night * 0.055; // cono de luz de farola
+    // las ventanas de los edificios se encienden al caer la tarde
+    for (const m of world.facadeMats) m.emissiveIntensity = Math.max(0, k - 0.4) * 0.9;
   };
 
   // ===== cables tendidos entre farolas (profundidad urbana) =====

@@ -72,6 +72,18 @@ void main() {
   float disk = smoothstep(0.99965, 0.99995, sunDot) * (1.0 - uNight);
   col += vec3(14.0, 12.0, 9.0) * disk;
 
+  // luna: disco pálido con halo, en la dirección opuesta al sol y algo descentrada
+  if (uNight > 0.02) {
+    vec3 moonDir = normalize(vec3(-uSunDir.x + 0.35, 0.42, -uSunDir.z - 0.2));
+    float md = max(dot(dir, moonDir), 0.0);
+    float moon = smoothstep(0.99975, 0.99992, md);
+    // cráteres sugeridos con ruido dentro del disco
+    float crater = 0.85 + 0.15 * noise(dir.xz * 900.0 + dir.y * 300.0);
+    col += vec3(2.6, 2.7, 3.0) * moon * crater * uNight;
+    col += vec3(0.5, 0.6, 0.85) * pow(md, 220.0) * 0.5 * uNight;   // halo cercano
+    col += vec3(0.3, 0.4, 0.65) * pow(md, 24.0) * 0.10 * uNight;   // resplandor amplio
+  }
+
   // estrellas: rejilla de hash que parpadea suave
   if (uNight > 0.02 && h > 0.0) {
     vec2 sp = floor(dir.xz / (dir.y + 0.25) * 140.0);
