@@ -13,6 +13,7 @@ const DEFAULTS = {
   scale: 100,               // % resolución
   sens: 100,                // % sensibilidad ratón/teclado
   tsens: 100,               // % sensibilidad táctil
+  fov: 75,                  // campo de visión base (grados)
   inverty: false,
   aimassist: true,
   lefthanded: false,

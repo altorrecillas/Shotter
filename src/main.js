@@ -462,7 +462,7 @@ function startGame() {
   hud.setWeaponName(weapons.active.def.name);
   hud.setGrenades(grenades.count);
   player.reset(world.spawnPoints[0]);
-  camera.fov = 75; camera.updateProjectionMatrix();
+  camera.fov = settings.fov; camera.updateProjectionMatrix();
   hideAllOverlays();
   hud.show(true);
   startAmbient();
@@ -533,6 +533,7 @@ function syncSettingsUI() {
   $("set-scale").value = settings.scale; $("val-scale").textContent = settings.scale + "%";
   $("set-sens").value = settings.sens; $("val-sens").textContent = settings.sens + "%";
   $("set-tsens").value = settings.tsens; $("val-tsens").textContent = settings.tsens + "%";
+  $("set-fov").value = settings.fov; $("val-fov").textContent = settings.fov + "°";
   $("set-inverty").checked = settings.inverty;
   $("set-aimassist").checked = settings.aimassist;
   $("set-lefthanded").checked = settings.lefthanded;
@@ -545,6 +546,11 @@ $("set-quality").addEventListener("change", (e) => { settings.quality = e.target
 $("set-scale").addEventListener("input", (e) => { settings.scale = +e.target.value; $("val-scale").textContent = settings.scale + "%"; saveSettings(); applyRendererSize(); });
 $("set-sens").addEventListener("input", (e) => { settings.sens = +e.target.value; $("val-sens").textContent = settings.sens + "%"; saveSettings(); });
 $("set-tsens").addEventListener("input", (e) => { settings.tsens = +e.target.value; $("val-tsens").textContent = settings.tsens + "%"; saveSettings(); });
+$("set-fov").addEventListener("input", (e) => {
+  settings.fov = +e.target.value; $("val-fov").textContent = settings.fov + "°";
+  saveSettings();
+  camera.fov = settings.fov; camera.updateProjectionMatrix(); // aplica al instante
+});
 $("set-inverty").addEventListener("change", (e) => { settings.inverty = e.target.checked; saveSettings(); });
 $("set-aimassist").addEventListener("change", (e) => { settings.aimassist = e.target.checked; saveSettings(); });
 $("set-lefthanded").addEventListener("change", (e) => { settings.lefthanded = e.target.checked; saveSettings(); touch.refreshLayout(); });

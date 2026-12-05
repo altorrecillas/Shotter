@@ -72,11 +72,11 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - Indicador de **dirección de daño**, FOV dinámico al esprintar, roll al strafear, respiración del arma.
 
 ### Móvil
-- Joystick (fijo o dinámico) + zona de mirada + 8 botones: DISPARAR, APUNTAR, SALTAR, RECARGA,
-  AGACHAR, ESPRINT, ARMA, GRENA.
+- Joystick (fijo o dinámico) + zona de mirada + 9 botones: DISPARAR, APUNTAR, SALTAR, RECARGA,
+  AGACHAR, ESPRINT, ARMA, GRENA, CUCHILLO.
 - **Editor de controles completo**: arrastra cada botón, cambia tamaño y opacidad, ocúltalos.
   Modo zurdo (espeja el layout), joystick fijo/dinámico, sensibilidad táctil independiente,
-  asistencia de apuntado. Todo persiste en `localStorage`.
+  asistencia de apuntado y **campo de visión ajustable (60–100°)**. Todo persiste en `localStorage`.
 
 ### Calidad gráfica
 Perfiles *automática / baja / media / alta / extrema* (sombras 1–4K, bloom, MSAA, SMAA, resolución

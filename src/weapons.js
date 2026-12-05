@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { sfx } from "./audio.js";
 import { cloneModel } from "./models.js";
+import { settings } from "./settings.js";
 
 export const WEAPON_DEFS = {
   rifle: {
@@ -538,8 +539,9 @@ export class Weapon {
     // --- ADS ---
     this.ads = input.ads && !this._reloading;
     this.adsT += ((this.ads ? 1 : 0) - this.adsT) * Math.min(1, dt * 14);
-    const hipFov = player.sprint ? 81 : 75;
-    const targetFov = THREE.MathUtils.lerp(hipFov, 52, this.adsT);
+    const baseFov = settings.fov || 75;
+    const hipFov = baseFov + (player.sprint ? 6 : 0);
+    const targetFov = THREE.MathUtils.lerp(hipFov, baseFov - 23, this.adsT);
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
       camera.updateProjectionMatrix();
