@@ -324,9 +324,11 @@ export class Weapon {
                         : new THREE.Vector3(0, -0.088, -0.24);
     }
     this.vm.group.position.copy(this.hipPos);
-    // inclinación base del viewmodel (pose "cantada" como en los FPS)
-    this.baseRot = (glb && def.id === "shotgun")
-      ? new THREE.Vector3(0, 0.10, -0.05)
+    // inclinación base del viewmodel (pose "cantada" como en los FPS);
+    // se endereza casi por completo al apuntar
+    this.baseRot = glb
+      ? (def.id === "shotgun" ? new THREE.Vector3(0, 0.10, -0.05)
+                              : new THREE.Vector3(0, 0.06, -0.035))
       : new THREE.Vector3(0, 0, 0);
 
     this.raycaster = new THREE.Raycaster();
@@ -440,9 +442,10 @@ export class Weapon {
     const py = THREE.MathUtils.lerp(this.hipPos.y, this.adsPos.y, this.adsT) + by - k * 0.01 + breathY - sp * 0.05;
     const pz = THREE.MathUtils.lerp(this.hipPos.z, this.adsPos.z, this.adsT) + k * this.def.kickback + swayZ;
     this.vm.group.position.lerp(new THREE.Vector3(px, py, pz), Math.min(1, dt * 22));
-    this.vm.group.rotation.x = this.baseRot.x + this.lookSwayX + k * 0.16 + sp * 0.22;
-    this.vm.group.rotation.y = this.baseRot.y + this.lookSwayY - sp * 0.5 + swayX * 2;
-    this.vm.group.rotation.z = this.baseRot.z + Math.cos(this.bobT) * 0.006 * bobAmp + sp * 0.28;
+    const bc = 1 - this.adsT * 0.92; // la cant se endereza al apuntar
+    this.vm.group.rotation.x = this.baseRot.x * bc + this.lookSwayX + k * 0.16 + sp * 0.22;
+    this.vm.group.rotation.y = this.baseRot.y * bc + this.lookSwayY - sp * 0.5 + swayX * 2;
+    this.vm.group.rotation.z = this.baseRot.z * bc + Math.cos(this.bobT) * 0.006 * bobAmp + sp * 0.28;
 
     // animación de recarga
     if (this._reloading) {
