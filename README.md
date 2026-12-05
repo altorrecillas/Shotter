@@ -102,6 +102,8 @@ Genera `rifle.glb`, `shotgun.glb`, `grenade.glb`, `ammo.glb`, `medkit.glb` y `so
 | Recargar | R |
 | Cambiar arma | Q, X, 1, 2 |
 | Granada | G |
+| Cuchillo | V o F |
+| Inspeccionar arma | I |
 | Pausa | Esc |
 
 ### Móvil

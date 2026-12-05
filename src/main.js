@@ -154,7 +154,7 @@ const input = {
   lookDX: 0, lookDY: 0,
   fire: false, ads: false, jump: false, crouch: false,
   sprint: false, sprintToggle: false, joySprint: false,
-  reload: false, wpnSwitch: false, grenade: false, melee: false,
+  reload: false, wpnSwitch: false, grenade: false, melee: false, inspect: false,
 };
 
 const touch = new TouchControls(document.body, input, camera);
@@ -178,6 +178,7 @@ window.addEventListener("keydown", (e) => {
     if (e.code === "KeyR") input.reload = true;
     if (e.code === "KeyG") input.grenade = true;
     if (e.code === "KeyV" || e.code === "KeyF") input.melee = true;
+    if (e.code === "KeyI") input.inspect = true;
     if (e.code === "KeyQ" || e.code === "KeyX") weapons.cycle();
     if (e.code === "Digit1") weapons.switchTo(0);
     if (e.code === "Digit2") weapons.switchTo(1);
@@ -366,7 +367,7 @@ function startGame() {
   input.fire = false; input.ads = false; input.crouch = false;
   input.sprintToggle = false; input.joySprint = false;
   input.jump = false; input.reload = false;
-  input.wpnSwitch = false; input.grenade = false; input.melee = false;
+  input.wpnSwitch = false; input.grenade = false; input.melee = false; input.inspect = false;
   input.moveX = 0; input.moveY = 0;
   input.touchMoveX = 0; input.touchMoveY = 0;
   input.lookDX = 0; input.lookDY = 0;

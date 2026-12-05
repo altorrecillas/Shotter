@@ -369,6 +369,7 @@ export class Weapon {
     if (this._reloading || this.ammo >= this.def.magSize || this.reserve <= 0) return;
     this._reloading = true;
     this.reloadT = this.def.reloadTime;
+    this.inspectT = 0;
     sfx.reloadStart();
     // el cargador vacío cae al suelo (rifle con cargador desmontable)
     if (this.magMeshes.length) {
@@ -403,6 +404,13 @@ export class Weapon {
       input.reload = false;
       this.startReload();
     }
+
+    // --- inspección del arma (I): se levanta y gira hasta mostrar el lado izquierdo ---
+    if (input.inspect) {
+      input.inspect = false;
+      if (!this._reloading && !this.ads && this.cooldown <= 0 && this.inspectT <= 0) this.inspectT = 2.4;
+    }
+    this.inspectT = Math.max(0, (this.inspectT || 0) - dt);
 
     // --- ADS ---
     this.ads = input.ads && !this._reloading;
@@ -471,6 +479,17 @@ export class Weapon {
     this.vm.group.rotation.y = this.baseRot.y * bc + this.lookSwayY - sp * 0.5 + swayX * 2;
     this.vm.group.rotation.z = this.baseRot.z * bc + Math.cos(this.bobT) * 0.006 * bobAmp + sp * 0.28;
 
+    // pose de inspección: el arma se alza y gira mostrando el lado izquierdo
+    if (this.inspectT > 0) {
+      const p = 1 - this.inspectT / 2.4;
+      const env = Math.sin(Math.min(1, p) * Math.PI); //sube y baja suave
+      this.vm.group.rotation.y += env * 1.15;
+      this.vm.group.rotation.z += env * 0.55 + Math.sin(p * Math.PI * 3) * 0.06 * env;
+      this.vm.group.rotation.x += -env * 0.35 + Math.sin(p * Math.PI * 2) * 0.1 * env;
+      this.vm.group.position.x -= env * 0.06;
+      this.vm.group.position.y += env * 0.05;
+    }
+
     // animación de recarga
     if (this._reloading) {
       const t = 1 - this.reloadT / this.def.reloadTime;
@@ -505,6 +524,7 @@ export class Weapon {
     this.shotsFired++;
     this.kick = 1;
     this.flashT = 0.045;
+    this.inspectT = 0; // disparar cancela la inspección
     if (this.def.id === "shotgun") sfx.shotgun(); else sfx.shot();
 
     const spread = THREE.MathUtils.lerp(this.def.spreadHip, this.def.spreadAds, this.adsT)
@@ -615,6 +635,7 @@ export class WeaponManager {
     this.switchT = 0.55;
     this.pendingIdx = idx;
     this.active.setVisible(false);
+    this.active.inspectT = 0;
     sfx.click();
     return true;
   }
