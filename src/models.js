@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-const NAMES = ["rifle", "shotgun", "grenade", "ammo", "medkit"];
+const NAMES = ["rifle", "shotgun", "grenade", "ammo", "medkit", "soldier"];
 const templates = {}; // nombre -> THREE.Group plantilla
 export const models = { loaded: 0, total: NAMES.length };
 
@@ -19,6 +19,9 @@ export function preloadModels() {
             o.castShadow = false;
             o.receiveShadow = false;
             o.frustumCulled = false;
+            // marca para que los dispose() individuales no toque la geometría
+            // compartida entre clones
+            o.geometry.userData.glbShared = true;
           }
         });
         templates[name] = root;

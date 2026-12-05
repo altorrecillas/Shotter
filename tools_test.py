@@ -73,6 +73,9 @@ def run_desktop(browser, url, shots):
     page.click("#btn-play")
     st = wait_state(page, "playing")
     check("inicia la partida", st is not None)
+    # modo invulnerable: el jugador queda quieto durante las fases y los
+    # enemigos reales no deben matarlo a mitad de la prueba
+    page.evaluate("__SHOTTER__.setGod(true)")
 
     # movimiento con teclado
     p0 = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
@@ -185,6 +188,7 @@ def run_desktop(browser, url, shots):
     page.click("#btn-retry")
     st = wait_state(page, "playing")
     check("reintentar reinicia la partida", st is not None and st["kills"] == 0)
+    page.evaluate("__SHOTTER__.setGod(true)")
 
     # salir al menú
     page.evaluate("__SHOTTER__.quit()")
@@ -236,6 +240,7 @@ def run_mobile(browser, url, shots):
     page.tap("#btn-play")
     st = wait_state(page, "playing")
     check("inicia partida en móvil", st is not None)
+    page.evaluate("__SHOTTER__.setGod(true)")
     page.wait_for_timeout(1500)
 
     # UI táctil visible

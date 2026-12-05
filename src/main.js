@@ -157,7 +157,9 @@ const input = {
 
 const touch = new TouchControls(document.body, input, camera);
 
+let godMode = false; // depurable: las pruebas lo activan para no morir a mitad
 enemies.onPlayerHit = (dmg, fromPos) => {
+  if (godMode) return;
   player.damage(dmg);
   hud.damageFlash();
   if (fromPos) hud.damageDir(fromPos, player.pos.x, player.pos.z, player.yaw);
@@ -652,6 +654,7 @@ window.__SHOTTER__ = {
   player, enemies, weapons, grenades, pickups, world,
   get weapon() { return weapons.active; },
   _S: S,
+  setGod: (v) => { godMode = !!v; },
   spawnWave: (n) => { enemies.spawnWave(n, player.pos); },
   killEnemy: (e) => onFireResult({ enemy: e, damage: 9999, headshot: true, point: e.pos.clone() }),
   errors: [],

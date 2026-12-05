@@ -266,12 +266,13 @@ function buildShotgunViewModel(glb = null) {
     }
     h.position.set(px, py, pz);
     h.rotation.x = rotX;
+    if (glb) h.scale.setScalar(0.82); // manos más discretas con el GLB
     g.add(h);
     return h;
   }
   if (glb) {
-    hand(0.005, -0.075, 0.12, 0.4, true);
-    hand(-0.005, -0.04, -0.36, -0.15, true);  // mano en la bomba
+    hand(0.005, -0.065, 0.07, 0.4, true);    // mano derecha en el gatillo
+    hand(-0.005, -0.052, -0.37, -0.15, true); // mano sujetando la bomba
   } else {
   hand(0.005, -0.075, 0.12, 0.4, true);
   hand(-0.005, -0.045, -0.3, -0.15, true);
@@ -307,8 +308,15 @@ export class Weapon {
 
     // posiciones del viewmodel (la escopeta se sujeta más cerca del centro)
     if (def.id === "shotgun") {
-      this.hipPos = new THREE.Vector3(0.15, -0.16, -0.32);
-      this.adsPos = new THREE.Vector3(0, -0.052, -0.26);
+      if (glb) {
+        // GLB: la perla de mira queda en (0, 0.076, -0.70) sobre el cañón
+        // alto; el receptor (bajado en el modelo) queda bajo la línea de visión
+        this.hipPos = new THREE.Vector3(0.15, -0.18, -0.26);
+        this.adsPos = new THREE.Vector3(0, -0.092, -0.15);
+      } else {
+        this.hipPos = new THREE.Vector3(0.15, -0.16, -0.32);
+        this.adsPos = new THREE.Vector3(0, -0.052, -0.26);
+      }
     } else {
       // con el GLB la mira de punto rojo queda a y=+0.148 del origen
       this.hipPos = new THREE.Vector3(0.16, -0.17, -0.34);
@@ -316,6 +324,10 @@ export class Weapon {
                         : new THREE.Vector3(0, -0.088, -0.24);
     }
     this.vm.group.position.copy(this.hipPos);
+    // inclinación base del viewmodel (pose "cantada" como en los FPS)
+    this.baseRot = (glb && def.id === "shotgun")
+      ? new THREE.Vector3(0, 0.10, -0.05)
+      : new THREE.Vector3(0, 0, 0);
 
     this.raycaster = new THREE.Raycaster();
     this.raycaster.far = def.range;
@@ -414,9 +426,9 @@ export class Weapon {
     const py = THREE.MathUtils.lerp(this.hipPos.y, this.adsPos.y, this.adsT) + by - k * 0.01 + breathY - sp * 0.05;
     const pz = THREE.MathUtils.lerp(this.hipPos.z, this.adsPos.z, this.adsT) + k * this.def.kickback + swayZ;
     this.vm.group.position.lerp(new THREE.Vector3(px, py, pz), Math.min(1, dt * 22));
-    this.vm.group.rotation.x = k * 0.16 + sp * 0.22;
-    this.vm.group.rotation.y = -sp * 0.5 + swayX * 2;
-    this.vm.group.rotation.z = Math.cos(this.bobT) * 0.006 * bobAmp + sp * 0.28;
+    this.vm.group.rotation.x = this.baseRot.x + k * 0.16 + sp * 0.22;
+    this.vm.group.rotation.y = this.baseRot.y - sp * 0.5 + swayX * 2;
+    this.vm.group.rotation.z = this.baseRot.z + Math.cos(this.bobT) * 0.006 * bobAmp + sp * 0.28;
 
     // animación de recarga
     if (this._reloading) {

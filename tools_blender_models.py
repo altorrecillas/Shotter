@@ -52,7 +52,9 @@ def box(name, size, loc, m, rot=(0, 0, 0), bevel=0.004):
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
     o = bpy.context.active_object
     o.name = name
-    o.scale = (size[0] / 2, size[1] / 2, size[2] / 2)
+    # un cube de size=1 tiene semieje 0.5: para obtener semieje size/2
+    # la escala debe ser 'size' (no size/2)
+    o.scale = size
     bpy.ops.object.transform_apply(scale=True)
     o.data.materials.append(m)
     if bevel > 0:
@@ -112,7 +114,11 @@ def export_glb(objs, filename):
     for o in objs:
         o.rotation_euler = (radians(90), 0, 0)
     bpy.ops.object.select_all(action="DESELECT")
+    sel = []
     for o in objs:
+        sel.append(o)
+        sel.extend(o.children_recursive)
+    for o in sel:
         o.select_set(True)
     bpy.context.view_layer.objects.active = objs[0]
     path = os.path.join(OUT_DIR, filename)
@@ -239,10 +245,10 @@ def build_shotgun():
     RX = (0, 0, 0)
     parts = []
     # receptor
-    parts.append(box("receiver", (0.052, 0.082, 0.27), (0, 0.01, 0), G, bevel=0.006))
-    parts.append(box("eport", (0.006, 0.030, 0.070), (0.027, 0.012, -0.05), B, bevel=0.002))
+    parts.append(box("receiver", (0.052, 0.082, 0.27), (0, -0.002, 0), G, bevel=0.006))
+    parts.append(box("eport", (0.006, 0.030, 0.070), (0.027, 0.000, -0.05), B, bevel=0.002))
     # cañon y tubo del magasin
-    parts.append(cyl("barrel", 0.0165, 0.58, (0, 0.033, -0.42), G, rot=RX, bevel=0.001))
+    parts.append(cyl("barrel", 0.0165, 0.58, (0, 0.052, -0.42), G, rot=RX, bevel=0.001))
     parts.append(cyl("magtube", 0.0135, 0.50, (0, -0.006, -0.38), D, rot=RX, bevel=0.001))
     parts.append(cyl("magcap", 0.016, 0.020, (0, -0.006, -0.635), G, rot=RX))
     # bomba de madera con estrías
@@ -257,8 +263,8 @@ def build_shotgun():
     parts.append(box("tguard", (0.008, 0.008, 0.065), (0, -0.045, 0.055), D))
     parts.append(box("trig", (0.008, 0.028, 0.010), (0, -0.032, 0.062), D, rot=(radians(15), 0, 0)))
     # perla de mira
-    parts.append(sphere("bead", 0.005, (0, 0.055, -0.70), MATS["brass"]))
-    parts.append(box("baseramp", (0.020, 0.014, 0.030), (0, 0.052, -0.68), D, bevel=0.002))
+    parts.append(sphere("bead", 0.005, (0, 0.076, -0.70), MATS["brass"]))
+    parts.append(box("baseramp", (0.020, 0.024, 0.030), (0, 0.062, -0.68), D, bevel=0.002))
     return [join(parts, "shotgun")]
 
 # ---------------------------------------------------------------- granada
@@ -321,6 +327,7 @@ def main():
         ("grenade", build_grenade, "grenade.glb"),
         ("ammo", build_ammo, "ammo.glb"),
         ("medkit", build_medkit, "medkit.glb"),
+        ("soldier", build_soldier, "soldier.glb"),
     ]
     for name, builder, glb in specs:
         clear_scene()
@@ -328,6 +335,112 @@ def main():
         export_glb(objs, glb)
         if preview:
             preview(name, objs)
+
+
+# ---------------------------------------------------------------- soldado
+def pivot(name, loc):
+    """Nodo vacío que actúa como pivote de animación (hombro/cadera)."""
+    e = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(e)
+    e.location = loc
+    e.empty_display_size = 0.08
+    return e
+
+def parent_keep(child, par):
+    bpy.context.view_layer.update()
+    child.parent = par
+    child.matrix_parent_inverse = par.matrix_world.inverted()
+
+def build_soldier():
+    CLOTH = mat("cloth", (0.30, 0.34, 0.26), 0.0, 0.85)
+    VEST = MATS["dark"]
+    GEAR = MATS["olive"]
+    DARK = MATS["black"]
+    SKIN = mat("skin", (0.55, 0.42, 0.32), 0.0, 0.7)
+    LENS = MATS["lens"]
+
+    # --- cuerpo (estático): torso + chaleco + bandas + mochila ---
+    body = []
+    body.append(box("torso", (0.40, 0.55, 0.24), (0, 1.13, 0), CLOTH, bevel=0.03))
+    body.append(box("chest", (0.44, 0.22, 0.27), (0, 1.30, 0), CLOTH, bevel=0.03))
+    body.append(box("vest", (0.43, 0.38, 0.29), (0, 1.20, 0), VEST, bevel=0.02))
+    for i, x in enumerate((-0.12, 0.0, 0.12)):
+        body.append(box("pouch%d" % i, (0.09, 0.11, 0.05), (x, 1.12, -0.16), GEAR, bevel=0.008))
+    body.append(box("belt", (0.42, 0.06, 0.27), (0, 0.88, 0), GEAR, bevel=0.01))
+    body.append(box("pack", (0.30, 0.34, 0.13), (0, 1.22, 0.20), GEAR, bevel=0.02))
+    body.append(box("packroll", (0.26, 0.09, 0.10), (0, 1.42, 0.20), DARK, bevel=0.02))
+    # bandolera diagonal
+    body.append(box("strap", (0.09, 0.55, 0.30), (-0.06, 1.20, 0), GEAR, rot=(0, 0.0, 0.5), bevel=0.01))
+    # hombreras
+    for s in (-1, 1):
+        body.append(box("pad", (0.14, 0.10, 0.20), (s * 0.27, 1.44, 0), VEST, bevel=0.02))
+    bodyM = join(body, "body")
+
+    # --- cabeza ---
+    head = []
+    head.append(box("neck", (0.13, 0.18, 0.13), (0, 1.47, 0), CLOTH, bevel=0.02))
+    head.append(sphere("skull", 0.105, (0, 1.63, 0), SKIN, scale=(0.92, 1.05, 0.98)))
+    head.append(box("wrap", (0.19, 0.09, 0.19), (0, 1.585, -0.005), DARK, bevel=0.02))
+    head.append(box("goggle", (0.20, 0.05, 0.05), (0, 1.66, -0.075), LENS, bevel=0.012))
+    headM = join(head, "head")
+
+    # --- casco ---
+    hel = []
+    hel.append(sphere("dome", 0.125, (0, 1.70, 0.005), VEST, scale=(1.0, 0.82, 1.05)))
+    hel.append(box("brim", (0.26, 0.035, 0.27), (0, 1.655, 0.005), VEST, bevel=0.012))
+    hel.append(box("nvg", (0.05, 0.06, 0.05), (0, 1.72, -0.115), DARK, bevel=0.008))
+    helM = join(hel, "helmet")
+
+    # --- brazos (pivote en el hombro, la malla cuelga hacia -Y) ---
+    def arm(name, s):
+        a = []
+        a.append(box("up", (0.115, 0.30, 0.13), (s * 0.30, 1.26, 0), CLOTH, bevel=0.02))
+        a.append(box("fo", (0.10, 0.26, 0.11), (s * 0.30, 0.98, -0.02), CLOTH, bevel=0.02))
+        a.append(box("glove", (0.09, 0.10, 0.10), (s * 0.30, 0.83, -0.03), DARK, bevel=0.02))
+        m = join(a, name + "mesh")
+        p = pivot(name, (s * 0.30, 1.40, 0))
+        parent_keep(m, p)
+        return p
+
+    # --- piernas (pivote en la cadera) ---
+    def leg(name, s):
+        l = []
+        l.append(box("thigh", (0.15, 0.42, 0.16), (s * 0.13, 0.64, 0), VEST, bevel=0.02))
+        l.append(box("shin", (0.125, 0.40, 0.14), (s * 0.13, 0.24, 0), VEST, bevel=0.02))
+        l.append(box("knee", (0.13, 0.09, 0.06), (s * 0.13, 0.45, -0.075), DARK, bevel=0.015))
+        l.append(box("boot", (0.14, 0.10, 0.25), (s * 0.13, 0.05, -0.035), DARK, bevel=0.02))
+        m = join(l, name + "mesh")
+        p = pivot(name, (s * 0.13, 0.85, 0))
+        parent_keep(m, p)
+        return p
+
+    # --- rifle del enemigo (sencillo; el viewmodel del jugador usa el GLB heroico) ---
+    gunParts = []
+    gunParts.append(box("gbody", (0.05, 0.08, 0.52), (0, 0, -0.10), DARK, bevel=0.008))
+    gunParts.append(box("gbarrel", (0.03, 0.03, 0.22), (0, 0.01, -0.42), VEST, bevel=0.004))
+    gunParts.append(box("gmag", (0.04, 0.16, 0.07), (0, -0.10, -0.08), VEST, rot=(0.25, 0, 0), bevel=0.006))
+    gunParts.append(box("gstock", (0.045, 0.09, 0.18), (0, -0.01, 0.22), DARK, bevel=0.008))
+    gunParts.append(box("ggrip", (0.04, 0.09, 0.05), (0, -0.075, 0.05), DARK, rot=(0.3, 0, 0), bevel=0.006))
+    gunParts.append(box("gsight", (0.02, 0.04, 0.10), (0, 0.06, -0.12), VEST, bevel=0.004))
+    gunM = join(gunParts, "gunmesh")
+    gunP = pivot("gun", (0.18, 1.18, -0.30))
+    # la geometría del rifle está construida en torno al origen: cuelga del
+    # pivote sin conservar el mundo (matrix_parent_inverse identidad)
+    bpy.context.view_layer.update()
+    gunM.parent = gunP
+    gunM.matrix_parent_inverse.identity()
+
+    # --- raíz ---
+    root = pivot("soldier", (0, 0, 0))
+    for o in (bodyM, headM, helM, gunP):
+        parent_keep(o, root)
+    # brazos y piernas cuelgan del root directamente
+    arms = [arm("armL", -1), arm("armR", 1)]
+    legs = [leg("legL", -1), leg("legR", 1)]
+    for p in arms + legs:
+        parent_keep(p, root)
+    return [root]
+
 
 if __name__ == "__main__":
     main()

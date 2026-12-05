@@ -1,6 +1,9 @@
-// Enemigos: bots humanoides con IA simple, animación y barras de vida
+// Enemigos: bots humanoides con IA simple, animación y barras de vida.
+// El cuerpo usa el GLB de Blender (soldier.glb) con pivotes animables
+// (armL/armR/legL/legR) y respaldo procedural si el GLB no está disponible.
 import * as THREE from "three";
 import { sfx } from "./audio.js";
+import { cloneModel, hasModel } from "./models.js";
 import { mulberry32 } from "./world.js";
 
 const rng = mulberry32(20240);
@@ -126,6 +129,21 @@ function buildEnemyMesh(color) {
   parts.gun = gun;
 
   // fogonazo enemigo
+  addEnemyDecor(g, parts);
+
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = o !== parts.blob; } });
+
+  const hitParts = [
+    [parts.head, "head"], [parts.helmet, "head"],
+    [parts.torso, "body"], [parts.vest, "body"],
+    [parts.armL, "limb"], [parts.armR, "limb"],
+    [parts.legL, "limb"], [parts.legR, "limb"],
+  ];
+  return { group: g, parts, hitParts };
+}
+
+// sombra de contacto + fogonazo (común a GLB y procedural)
+function addEnemyDecor(g, parts) {
   const flash = new THREE.Sprite(new THREE.SpriteMaterial({
     map: flashTexShared(), color: 0xffb050, transparent: true, opacity: 0,
     blending: THREE.AdditiveBlending, depthWrite: false,
@@ -135,7 +153,6 @@ function buildEnemyMesh(color) {
   g.add(flash);
   parts.flash = flash;
 
-  // sombra de contacto (barata y siempre correcta)
   _blobTex = _blobTex || blobShadowTexture();
   const blob = new THREE.Mesh(GEO.blob, new THREE.MeshBasicMaterial({
     map: _blobTex, transparent: true, depthWrite: false,
@@ -145,10 +162,57 @@ function buildEnemyMesh(color) {
   blob.position.y = 0.03;
   g.add(blob);
   parts.blob = blob;
+}
 
-  g.traverse((o) => { if (o.isMesh) { o.castShadow = o !== blob; } });
+// soldado GLB (Blender): pivotes nombrados armL/armR/legL/legR, mallas
+// body/head/helmet. Los materiales se clonan por enemigo: el flash de daño
+// y el fundido de muerte no pueden afectar a los demás.
+function buildEnemyMeshGLB(color) {
+  const g = cloneModel("soldier");
+  const byName = (n) => g.getObjectByName(n);
+  // OJO: un nodo glTF con varias primitivas (varios materiales) se carga
+  // como Group con mallas hijas; las partes que se tocan como material
+  // (torso/cabeza para el flash de daño) deben ser mallas reales.
+  const realMesh = (node, matName) => {
+    let pick = null;
+    node.traverse((o) => {
+      if (!o.isMesh) return;
+      if (!pick) pick = o;
+      if (o.material.name === matName) pick = o;
+    });
+    return pick;
+  };
+  const parts = {
+    torso: realMesh(byName("body"), "cloth"), vest: byName("body"),
+    head: realMesh(byName("head"), "skin"), helmet: byName("helmet"),
+    armL: byName("armL"), armR: byName("armR"),
+    legL: byName("legL"), legR: byName("legR"),
+    gun: byName("gun"),
+  };
 
-  return { group: g, parts };
+  const owned = new Map();
+  g.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    const src = o.material;
+    let m = owned.get(src);
+    if (!m) {
+      m = src.clone();
+      owned.set(src, m);
+      if (m.name === "cloth") m.color.set(color);
+    }
+    o.material = m;
+  });
+
+  addEnemyDecor(g, parts);
+
+  const hitParts = [
+    [parts.torso, "body"],
+    [parts.head, "head"], [parts.helmet, "head"],
+    [parts.armL, "limb"], [parts.armR, "limb"],
+    [parts.legL, "limb"], [parts.legR, "limb"],
+  ];
+  return { group: g, parts, hitParts };
 }
 
 let _flashTex = null;
@@ -185,7 +249,7 @@ class Enemy {
     const T = TYPES[type] || TYPES.rifle;
     this.T = T;
     const color = T.color ?? BODY_COLORS[Math.floor(rng() * BODY_COLORS.length)];
-    const built = buildEnemyMesh(color);
+    const built = hasModel("soldier") ? buildEnemyMeshGLB(color) : buildEnemyMesh(color);
     this.group = built.group;
     this.parts = built.parts;
 
@@ -210,16 +274,18 @@ class Enemy {
     this.hitFlash = 0;
     this.showBarT = 0;
 
-    // registrar hitboxes
-    const tag = (mesh, part) => { mesh.userData.enemy = this; mesh.userData.part = part; };
-    tag(this.parts.head, "head");
-    tag(this.parts.helmet, "head");
-    tag(this.parts.torso, "body");
-    tag(this.parts.vest, "body");
-    tag(this.parts.armL, "limb");
-    tag(this.parts.armR, "limb");
-    tag(this.parts.legL, "limb");
-    tag(this.parts.legR, "limb");
+    // registrar hitboxes: el raycast de disparos NO es recursivo, así que
+    // se etiquetan y se listan las mallas reales (antes los pivotes de brazos
+    // y piernas eran grupos sin geometría y no recibían disparos)
+    this.hitMeshes = [];
+    for (const [node, part] of built.hitParts) {
+      node.traverse((o) => {
+        if (!o.isMesh) return;
+        o.userData.enemy = this;
+        o.userData.part = part;
+        this.hitMeshes.push(o);
+      });
+    }
 
     const bar = makeHealthBar();
     this.bar = bar;
@@ -229,10 +295,6 @@ class Enemy {
     this.group.add(bar.fg);
 
     this.manager.scene.add(this.group);
-  }
-
-  get hitMeshes() {
-    return [this.parts.head, this.parts.helmet, this.parts.torso, this.parts.vest, this.parts.armL, this.parts.armR, this.parts.legL, this.parts.legR];
   }
 
   takeDamage(dmg, point) {
@@ -263,7 +325,7 @@ class Enemy {
         const k = Math.min(1, (this.dying - 2.6) / 1.2);
         this.group.position.y = -0.1 - k * 1.4;
         (this.parts.torso.material).transparent = true;
-        this.group.traverse((o) => { if (o.isMesh || o.isSprite) { o.material.transparent = true; o.material.opacity = 1 - k; } });
+        this.group.traverse((o) => { if (o.isMesh || o.isSprite) { if (!o.material) { console.warn("FADE sin material:", o.type, o.name, o.uuid); return; } o.material.transparent = true; o.material.opacity = 1 - k; } });
         if (k >= 1) return false; // eliminar
       }
       return true;
@@ -442,7 +504,8 @@ class Enemy {
     const shared = new Set(Object.values(GEO));
     this.group.traverse((o) => {
       if (o.isMesh || o.isSprite) {
-        if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose?.();
+        // la geometría de los GLB es compartida entre clones: no disposing
+        if (o.geometry && !shared.has(o.geometry) && !o.geometry.userData.glbShared) o.geometry.dispose?.();
         if (o.material !== undefined) {
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           mats.forEach((m) => m.dispose?.());
