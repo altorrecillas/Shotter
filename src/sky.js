@@ -14,6 +14,8 @@ const skyFrag = `
 uniform vec3 uSunDir;
 uniform float uTime;
 uniform float uClouds;
+uniform float uDusk;   // 0..1 atardecer
+uniform float uNight;  // 0..1 noche (estrellas + cielo apagado)
 varying vec3 vDir;
 
 float hash(vec2 p) {
@@ -42,22 +44,41 @@ void main() {
   vec3 dir = normalize(vDir);
   float h = clamp(dir.y, -1.0, 1.0);
 
-  // gradiente atmosférico
+  // gradiente atmosférico (día → atardecer → noche)
   vec3 zenith  = vec3(0.16, 0.36, 0.72);
   vec3 midSky  = vec3(0.55, 0.72, 0.88);
   vec3 horizon = vec3(0.86, 0.83, 0.72);
+  vec3 zenithD  = vec3(0.10, 0.13, 0.34);
+  vec3 midSkyD  = vec3(0.52, 0.40, 0.48);
+  vec3 horizonD = vec3(0.98, 0.55, 0.28);
+  vec3 zenithN  = vec3(0.012, 0.020, 0.050);
+  vec3 midSkyN  = vec3(0.030, 0.045, 0.090);
+  vec3 horizonN = vec3(0.055, 0.065, 0.100);
+  vec3 zc = mix(mix(zenith, zenithD, uDusk), zenithN, uNight);
+  vec3 mc = mix(mix(midSky, midSkyD, uDusk), midSkyN, uNight);
+  vec3 hc = mix(mix(horizon, horizonD, uDusk), horizonN, uNight);
   vec3 col = h > 0.0
-    ? mix(midSky, zenith, pow(h, 0.55))
-    : mix(midSky, horizon, pow(min(1.0, -h * 3.0), 0.7));
+    ? mix(mc, zc, pow(h, 0.55))
+    : mix(mc, hc, pow(min(1.0, -h * 3.0), 0.7));
 
-  // halo cálido alrededor del sol
+  // halo cálido alrededor del sol (más ancho y rojo al atardecer)
   float sunDot = max(dot(dir, uSunDir), 0.0);
-  col += vec3(1.0, 0.72, 0.42) * pow(sunDot, 6.0) * 0.16;
+  float haloK = 1.0 + uDusk * 2.2;
+  col += vec3(1.0, 0.72, 0.42) * pow(sunDot, 6.0) * 0.16 * haloK;
   col += vec3(1.0, 0.86, 0.6)  * pow(sunDot, 48.0) * 0.35;
+  col += vec3(1.0, 0.45, 0.20) * pow(sunDot, 3.0) * uDusk * 0.22 * (1.0 - uNight);
 
-  // disco solar
-  float disk = smoothstep(0.99965, 0.99995, sunDot);
+  // disco solar (se apaga con la noche)
+  float disk = smoothstep(0.99965, 0.99995, sunDot) * (1.0 - uNight);
   col += vec3(14.0, 12.0, 9.0) * disk;
+
+  // estrellas: rejilla de hash que parpadea suave
+  if (uNight > 0.02 && h > 0.0) {
+    vec2 sp = floor(dir.xz / (dir.y + 0.25) * 140.0);
+    float sh = hash(sp);
+    float star = step(0.9975, sh) * (0.4 + 0.6 * sin(uTime * 2.0 + sh * 40.0));
+    col += vec3(0.8, 0.85, 1.0) * star * uNight * smoothstep(0.02, 0.25, h) * 0.7;
+  }
 
   // nubes: proyección plano-círculo con FBM y deriva
   if (h > 0.015) {
@@ -71,8 +92,11 @@ void main() {
     // sombreado: el borde hacia el sol es brillante
     float shade = fbm((uv + uSunDir.xz * 0.06) * 1.1 + wind);
     vec3 cloudCol = mix(vec3(0.72, 0.74, 0.78), vec3(1.05, 1.0, 0.94), clamp((base - shade) * 3.0 + 0.55, 0.0, 1.0));
+    // al atardecer las nubes se tiñen de rosa; de noche, gris oscuro
+    cloudCol = mix(cloudCol, vec3(0.85, 0.52, 0.42), uDusk * 0.75);
+    cloudCol = mix(cloudCol, vec3(0.10, 0.11, 0.15), uNight);
     // iluminación del sol en los flancos
-    cloudCol += vec3(1.0, 0.8, 0.55) * pow(sunDot, 10.0) * 0.4;
+    cloudCol += vec3(1.0, 0.8, 0.55) * pow(sunDot, 10.0) * 0.4 * (1.0 - uNight);
     col = mix(col, cloudCol, clouds * 0.88);
   }
 
@@ -91,6 +115,8 @@ export function createSky(scene, renderer, { clouds = 1.0 } = {}) {
       uSunDir: { value: SUN_DIR.clone() },
       uTime: { value: 0 },
       uClouds: { value: clouds },
+      uDusk: { value: 0 },
+      uNight: { value: 0 },
     },
     vertexShader: skyVert,
     fragmentShader: skyFrag,

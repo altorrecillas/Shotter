@@ -27,6 +27,7 @@ const S = {
   mode: "loading",          // loading | menu | playing | paused | gameover | edit
   score: 0, kills: 0, streak: 0, streakTimer: 0,
   wave: 0, waveState: "idle", waveTimer: 0, toSpawn: 0, spawnTimer: 0,
+  tod: 0, todTarget: 0, slowT: 0,
   fps: 60, fpsAccum: 0, fpsFrames: 0,
 };
 
@@ -263,6 +264,8 @@ function startWave() {
   S.toSpawn = Math.min(cap, 3 + S.wave * 2);
   S.spawnTimer = 0.5;
   S.waveState = "spawning";
+  // el día avanza con las oleadas: día → atardecer (4-6) → noche (7+)
+  S.todTarget = S.wave <= 3 ? 0 : S.wave <= 6 ? 1 : 2;
   hud.showWave(S.wave);
   sfx.wave();
   // spawn progresivo: marcar cuánta oleada va
@@ -296,6 +299,7 @@ function updateWaves(dt) {
 function waveCleared() {
   S.waveState = "idle";
   S.waveTimer = 5;
+  S.slowT = 0.9; // cámara lenta de celebración al despejar la oleada
   S.score += 200 + S.wave * 100;
   player.health = Math.min(player.maxHealth, player.health + 35);
   // suministro entre oleadas: munición y botiquín cerca del jugador
@@ -374,6 +378,7 @@ function startGame() {
   S.mode = "playing";
   S.deathHandled = false;
   S.score = 0; S.kills = 0; S.streak = 0; S.wave = 0;
+  S.tod = 0; S.todTarget = 0; S.slowT = 0;
   S.waveState = "idle"; S.waveTimer = 2.5; S.toSpawn = 0;
   enemies.clear();
   fx.clear();
@@ -544,6 +549,23 @@ function frame() {
     input.sprint = kb.sprint || input.sprintToggle || input.joySprint;
     input.crouch = kb.crouch || input.crouch;
 
+    // --- cámara lenta de celebración (se recupera en 0.9 s) ---
+    let gdt = dt;
+    if (S.slowT > 0) {
+      S.slowT -= dt;
+      gdt = dt * (0.35 + 0.65 * (1 - Math.max(0, S.slowT) / 0.9));
+    }
+
+    // --- hora del día: deriva suave hacia el objetivo de la oleada ---
+    if (S.tod !== S.todTarget) {
+      const d = S.todTarget - S.tod;
+      S.tod += THREE.MathUtils.clamp(d, -dt / 6, dt / 6);
+      world.setTimeOfDay(S.tod);
+      sky.material.uniforms.uDusk.value = THREE.MathUtils.clamp(S.tod, 0, 1);
+      sky.material.uniforms.uNight.value = THREE.MathUtils.clamp(S.tod - 1, 0, 1);
+      renderer.toneMappingExposure = 1.0 - THREE.MathUtils.clamp(S.tod - 1, 0, 1) * 0.2;
+    }
+
     // --- mirada ---
     if (input.lookDX || input.lookDY) {
       player.look(input.lookDX, input.lookDY, settings.sens / 100, settings.inverty);
@@ -551,8 +573,8 @@ function frame() {
     }
     applyAimAssist(dt);
 
-    // --- sistemas ---
-    player.update(dt, input);
+    // --- sistemas (gdt: tiempo de juego, con cámara lenta) ---
+    player.update(gdt, input);
 
     // cambio de arma
     if (input.wpnSwitch) {
@@ -560,7 +582,7 @@ function frame() {
       weapons.cycle();
     }
     const wasActive = weapons.activeIdx;
-    weapons.update(dt, input, player, camera, onFireResult);
+    weapons.update(gdt, input, player, camera, onFireResult);
     if (wasActive !== weapons.activeIdx) hud.setWeaponName(weapons.active.def.name);
 
     // granadas
@@ -575,19 +597,19 @@ function frame() {
         sfx.empty();
       }
     }
-    grenades.update(dt);
+    grenades.update(gdt);
 
     // cuerpo a cuerpo
     if (input.melee) {
       input.melee = false;
       if (player.alive && melee.tryStart()) weapons.active.setVisible(false);
     }
-    melee.update(dt, () => enemies.enemies, (res) => {
+    melee.update(gdt, () => enemies.enemies, (res) => {
       onFireResult({ enemy: res.enemy, damage: res.headshot ? 500 : 400, headshot: res.headshot, point: res.point });
     }, () => weapons.active.setVisible(true));
 
-    enemies.update(dt, player, camera);
-    pickups.update(dt, player.pos, (kind) => {
+    enemies.update(gdt, player, camera);
+    pickups.update(gdt, player.pos, (kind) => {
       if (kind === "ammo") {
         const w = weapons.active;
         w.reserve = Math.min(w.def.reserveMax, w.reserve + Math.ceil(w.def.magSize * 0.6));
@@ -595,8 +617,8 @@ function frame() {
         player.health = Math.min(player.maxHealth, player.health + 30);
       }
     });
-    fx.update(dt);
-    updateWaves(dt);
+    fx.update(gdt);
+    updateWaves(gdt);
 
     // racha
     if (S.streakTimer > 0) { S.streakTimer -= dt; if (S.streakTimer <= 0) S.streak = 0; }
@@ -673,6 +695,13 @@ window.__SHOTTER__ = {
   get weapon() { return weapons.active; },
   _S: S,
   setGod: (v) => { godMode = !!v; },
+  setTod: (v) => {
+    S.tod = S.todTarget = v;
+    world.setTimeOfDay(v);
+    sky.material.uniforms.uDusk.value = THREE.MathUtils.clamp(v, 0, 1);
+    sky.material.uniforms.uNight.value = THREE.MathUtils.clamp(v - 1, 0, 1);
+    renderer.toneMappingExposure = 1.0 - THREE.MathUtils.clamp(v - 1, 0, 1) * 0.2;
+  },
   spawnWave: (n) => { enemies.spawnWave(n, player.pos); },
   killEnemy: (e) => onFireResult({ enemy: e, damage: 9999, headshot: true, point: e.pos.clone() }),
   errors: [],

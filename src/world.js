@@ -768,6 +768,57 @@ export function createWorld(scene, quality) {
     lamp(-8.2, i * 26 + 13, 0);
   }
 
+  // ===== ciclo de hora del día (día → atardecer → noche) =====
+  // resplandor aditivo bajo cada farola, visible solo de noche
+  const glowTex = (() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d");
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255,205,120,0.85)");
+    grad.addColorStop(0.4, "rgba(255,170,80,0.30)");
+    grad.addColorStop(1, "rgba(255,150,60,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const glowMat = new THREE.SpriteMaterial({
+    map: glowTex, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  world.lampGlows = [];
+  for (const [x, z] of [[-52, 8.2], [-26, 8.2], [26, 8.2], [52, 8.2], [-39, -8.2], [-13, -8.2], [13, -8.2], [39, -8.2],
+                        [8.2, -52], [8.2, -26], [8.2, 26], [8.2, 52], [-8.2, -39], [-8.2, -13], [-8.2, 13], [-8.2, 39]]) {
+    const s = new THREE.Sprite(glowMat);
+    s.position.set(x, 5.4, z);
+    s.scale.setScalar(3.4);
+    scene.add(s);
+    world.lampGlows.push(s);
+  }
+  const fogBaseNear = quality.fogNear, fogBaseFar = quality.fogFar;
+  const sunDay = new THREE.Color(0xffe2b8), sunDusk = new THREE.Color(0xff9a50), sunNight = new THREE.Color(0x9fb6ff);
+  const hemiDaySky = new THREE.Color(0xcfe0f2), hemiDuskSky = new THREE.Color(0x8a6a7a), hemiNightSky = new THREE.Color(0x16203a);
+  const hemiDayGnd = new THREE.Color(0x9a8a66), hemiDuskGnd = new THREE.Color(0x5a4438), hemiNightGnd = new THREE.Color(0x0c0f16);
+  const fogDay = new THREE.Color(0xc8d4dc), fogDusk = new THREE.Color(0xc98a5e), fogNight = new THREE.Color(0x0a0e18);
+  const tmpC = new THREE.Color();
+  // k: 0 día, 1 atardecer, 2 noche (se interpola desde main)
+  world.setTimeOfDay = (k) => {
+    const dusk = THREE.MathUtils.clamp(k, 0, 1);
+    const night = THREE.MathUtils.clamp(k - 1, 0, 1);
+    sun.color.copy(sunDay).lerp(sunDusk, dusk).lerp(sunNight, night);
+    sun.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(3.1, 1.6, dusk), 0.8, night);
+    hemi.color.copy(hemiDaySky).lerp(hemiDuskSky, dusk).lerp(hemiNightSky, night);
+    hemi.groundColor.copy(hemiDayGnd).lerp(hemiDuskGnd, dusk).lerp(hemiNightGnd, night);
+    hemi.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.95, 0.55, dusk), 0.3, night);
+    fill.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.5, 0.25, dusk), 0.14, night);
+    tmpC.copy(fogDay).lerp(fogDusk, dusk).lerp(fogNight, night);
+    scene.fog.color.copy(tmpC);
+    scene.fog.near = fogBaseNear * (1 - night * 0.35);
+    scene.fog.far = fogBaseFar * (1 - night * 0.3);
+    lampHeadMat.emissiveIntensity = 0.4 + night * 2.6;
+    glowMat.opacity = night * 0.6;
+  };
+
   // ===== cables tendidos entre farolas (profundidad urbana) =====
   const wireMat = new THREE.MeshBasicMaterial({ color: 0x16181c });
   function wire(ax, az, bx, bz, ox, oz) {
