@@ -422,10 +422,20 @@ function onPlayerDeath() {
     hud.show(false);
     document.exitPointerLock?.();
     const stats = document.getElementById("gameover-stats");
+    // precisión de las armas de fuego de la partida
+    let fired = 0, hit = 0;
+    for (const w of weapons.list) { fired += w.shotsFired || 0; hit += w.shotsHit || 0; }
+    const acc = fired > 0 ? Math.round((hit / fired) * 100) : 0;
+    // récord persistente
+    let best = 0;
+    try { best = +(localStorage.getItem("shotter_best_v1") || 0); } catch { /* ignorar */ }
+    const isNewBest = S.score > best;
+    if (isNewBest) { best = S.score; try { localStorage.setItem("shotter_best_v1", String(best)); } catch { /* ignorar */ } }
     stats.innerHTML =
-      `Puntuación<br><b>${S.score}</b><br><br>` +
-      `Oleadas superadas: <b>${Math.max(0, S.wave - 1)}</b><br>` +
-      `Bajas: <b>${S.kills}</b>`;
+      `Puntuación<br><b>${S.score}</b>` +
+      (isNewBest ? " <b style='color:#ffd34d'>¡RÉCORD!</b>" : ` <span style='opacity:0.7'>(récord: ${best})</span>`) +
+      `<br><br>Oleadas superadas: <b>${Math.max(0, S.wave - 1)}</b><br>` +
+      `Bajas: <b>${S.kills}</b><br>Precisión: <b>${acc}%</b>`;
     document.getElementById("gameover").classList.remove("hidden");
   }, 2300);
 }
@@ -445,6 +455,7 @@ function startGame() {
   S.deathHandled = false;
   S.score = 0; S.kills = 0; S.streak = 0; S.wave = 0;
   S.tod = 0; S.todTarget = 0; S.slowT = 0;
+  for (const w of weapons.list) { w.shotsFired = 0; w.shotsHit = 0; }
   // barriles restablecidos entre partidas
   for (const b of world.barrels) {
     if (b.dead) {
@@ -489,6 +500,11 @@ function resumeGame() {
 
 function quitToMenu() {
   S.mode = "menu";
+  // refrescar el récord del menú (la partida puede haber batido el anterior)
+  try {
+    const best = +(localStorage.getItem("shotter_best_v1") || 0);
+    $("menu-best").textContent = best > 0 ? `récord: ${best}` : "";
+  } catch { /* ignorar */ }
   touch.setEnabled(false);
   hud.show(false);
   stopAmbient();
@@ -747,6 +763,11 @@ function frame() {
 
 // ---------------- arranque ----------------
 function boot() {
+  // récord guardado en el pie del menú
+  try {
+    const best = +(localStorage.getItem("shotter_best_v1") || 0);
+    if (best > 0) $("menu-best").textContent = `récord: ${best}`;
+  } catch { /* ignorar */ }
   // cámara de menú: vista aérea lenta del mapa
   camera.position.set(0, 26, 44);
   camera.lookAt(0, 2, 0);

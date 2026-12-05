@@ -482,6 +482,7 @@ export class Weapon {
     this.flashT = 0;
     this.bobT = 0;
     this.shotsFired = 0;
+    this.shotsHit = 0;
     if (this.magMeshes) for (const m of this.magMeshes) m.visible = true;
     if (this.vm.handL && this.vm.handL.userData.rest) this.vm.handL.position.copy(this.vm.handL.userData.rest);
   }
@@ -758,6 +759,7 @@ export class Weapon {
       onFireResult({ enemy, damage: info.damage, headshot: info.headshot, point: info.point });
       if (!first) first = info;
     }
+    if (dmgByEnemy.size > 0) this.shotsHit = (this.shotsHit || 0) + 1; // cuenta como acierto
     return first;
   }
 
