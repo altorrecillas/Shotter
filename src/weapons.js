@@ -65,6 +65,50 @@ export const WEAPON_DEFS = {
   },
 };
 
+// guante táctico compartido: palma, nudillos, dos falanges por dedo y pulgar.
+// Sustituye a la caja simple antigua; las tres armas lo reutilizan.
+function buildGloveHand(gloveMat, sleeveMat, withSleeve = true) {
+  const h = new THREE.Group();
+  const knuckle = new THREE.MeshStandardMaterial({ color: 0x2e3129, roughness: 0.8 });
+  // palma (ligeramente biselada con dos cajas superpuestas)
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.075, 0.082), gloveMat);
+  h.add(palm);
+  const heel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.06), gloveMat);
+  heel.position.set(0, -0.028, 0.02);
+  h.add(heel);
+  // protector de nudillos
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.018, 0.055), knuckle);
+  pad.position.set(0, 0.03, -0.028);
+  h.add(pad);
+  // dedos: falange superior + falange currada hacia abajo (agarre el arma)
+  for (let i = 0; i < 4; i++) {
+    const x = -0.019 + i * 0.0128;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.016, 0.045), gloveMat);
+    top.position.set(x, 0.018, -0.06);
+    top.rotation.x = 0.35;
+    h.add(top);
+    const curl = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.036, 0.016), gloveMat);
+    curl.position.set(x, -0.008, -0.075);
+    curl.rotation.x = -0.5;
+    h.add(curl);
+  }
+  // pulgar doblado hacia la palma
+  const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.045), gloveMat);
+  thumb.position.set(-0.032, 0.008, -0.028);
+  thumb.rotation.set(0.3, 0.6, 0);
+  h.add(thumb);
+  if (withSleeve && sleeveMat) {
+    const sl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.15), sleeveMat);
+    sl.position.set(0.012, 0.012, 0.105);
+    h.add(sl);
+    // puño del uniforme asomando entre manga y guante
+    const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.03), knuckle);
+    cuff.position.set(0.005, 0.005, 0.045);
+    h.add(cuff);
+  }
+  return h;
+}
+
 function buildViewModel(glb = null) {
   const g = new THREE.Group();
   const gunmetal = new THREE.MeshStandardMaterial({ color: 0x3d434c, metalness: 0.55, roughness: 0.4 });
@@ -161,18 +205,7 @@ function buildViewModel(glb = null) {
 
   // ===== manos con guante =====
   function hand(px, py, pz, rotX, withSleeve) {
-    const h = new THREE.Group();
-    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.07, 0.09), glove);
-    h.add(palm);
-    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.05), glove);
-    thumb.position.set(-0.03, 0.02, -0.02);
-    thumb.rotation.y = 0.5;
-    h.add(thumb);
-    if (withSleeve) {
-      const sl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.16), sleeve);
-      sl.position.set(0.01, 0.01, 0.11);
-      h.add(sl);
-    }
+    const h = buildGloveHand(glove, sleeve, withSleeve);
     h.position.set(px, py, pz);
     h.rotation.x = rotX;
     g.add(h);
@@ -280,14 +313,7 @@ function buildShotgunViewModel(glb = null) {
 
   // manos
   function hand(px, py, pz, rotX, withSleeve) {
-    const h = new THREE.Group();
-    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.07, 0.09), glove);
-    h.add(palm);
-    if (withSleeve) {
-      const sl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.16), sleeve);
-      sl.position.set(0.01, 0.01, 0.11);
-      h.add(sl);
-    }
+    const h = buildGloveHand(glove, sleeve, withSleeve);
     h.position.set(px, py, pz);
     h.rotation.x = rotX;
     if (glb) h.scale.setScalar(0.82); // manos más discretas con el GLB
@@ -365,14 +391,7 @@ function buildSmgViewModel(glb = null) {
 
   // manos
   function hand(px, py, pz, rotX, withSleeve) {
-    const h = new THREE.Group();
-    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.07, 0.09), glove);
-    h.add(palm);
-    if (withSleeve) {
-      const sl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.16), sleeve);
-      sl.position.set(0.01, 0.01, 0.11);
-      h.add(sl);
-    }
+    const h = buildGloveHand(glove, sleeve, withSleeve);
     h.position.set(px, py, pz);
     h.rotation.x = rotX;
     if (glb) h.scale.setScalar(0.82);

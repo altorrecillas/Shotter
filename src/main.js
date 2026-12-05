@@ -6,6 +6,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { createSky, buildSkyEnvironment, SUN_DIR } from "./sky.js";
 
 import { settings, loadSettings, saveSettings, resolveQuality, resolveDifficulty, isMobile } from "./settings.js";
@@ -106,7 +107,7 @@ const GradeShader = {
     }`,
 };
 
-let composer = null, bloomPass = null, smaaPass = null, gradePass = null;
+let composer = null, bloomPass = null, smaaPass = null, gradePass = null, fxaaPass = null;
 function buildComposer() {
   composer?.dispose?.();
   const samples = quality.antialias ? 4 : 0;
@@ -127,6 +128,15 @@ function buildComposer() {
   gradePass = new ShaderPass(GradeShader);
   gradePass.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
   composer.addPass(gradePass);
+  // FXAA final en calidades sin MSAA/SMAA: quita los dientes de sierra
+  // sin el coste de SMAA (bajo y medio, que es donde más se nota en móvil)
+  if (quality.name === "low" || quality.name === "medium") {
+    fxaaPass = new ShaderPass(FXAAShader);
+    const pr = renderer.getPixelRatio();
+    fxaaPass.material.uniforms.resolution.value.set(
+      1 / (window.innerWidth * pr), 1 / (window.innerHeight * pr));
+    composer.addPass(fxaaPass);
+  } else fxaaPass = null;
   composer.setSize(window.innerWidth, window.innerHeight);
   composer.setPixelRatio(renderer.getPixelRatio());
 }
@@ -602,6 +612,10 @@ function applyRendererSize() {
   renderer.setPixelRatio(pr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   if (composer) { composer.setPixelRatio(pr); composer.setSize(window.innerWidth, window.innerHeight); }
+  if (fxaaPass) {
+    fxaaPass.material.uniforms.resolution.value.set(
+      1 / (window.innerWidth * pr), 1 / (window.innerHeight * pr));
+  }
 }
 
 function applyQuality() {
