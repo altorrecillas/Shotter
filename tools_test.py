@@ -201,6 +201,29 @@ def run_desktop(browser, url, shots):
     check("muerte de enemigos cuenta kills", killed > 0 and st["kills"] >= killed, f"killed={killed} state={st}")
     check("la puntuación se incrementa", st["score"] > 0, str(st))
 
+    # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
+    diff_ok = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      const antes = S.enemies.enemies.filter(e => e.alive).length;
+      S.settings.difficulty = "dificil";
+      S.spawnWave(1, S.player.pos);
+      const nuevos = S.enemies.enemies.filter(e => e.alive).slice(antes);
+      const ok = nuevos.length > 0 && nuevos.every(e => Math.abs(e.diff.dmg - 1.45) < 0.01);
+      S.settings.difficulty = "facil";
+      return ok;
+    })()""")
+    check("la dificultad cambia el multiplicador enemigo", diff_ok)
+
+    # lluvia: se puede activar y el suelo se moja (roughness baja)
+    rain_ok = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      S.world.setRain(true);
+      const t = S.world.weather.rainTarget;
+      S.world.setRain(false);
+      return t === 1 && S.world.weather.rainTarget === 0;
+    })()""")
+    check("el clima de lluvia se activa y se apaga", rain_ok)
+
     # daño al jugador y vignette (asegurar partida viva)
     ensure_playing(page)
     hp_before = page.evaluate("__SHOTTER__.state.health")
