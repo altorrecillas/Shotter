@@ -1,12 +1,13 @@
 # SHOTTER — Operación Arena
 
-![CI](https://img.shields.io/badge/tests-45%2F45%20passing-brightgreen)
+![CI](https://img.shields.io/badge/tests-46%2F46%20passing-brightgreen)
 ![Three.js](https://img.shields.io/badge/three.js-r170-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 FPS arcade por oleadas hecho con **Three.js r170**. Sin dependencias más allá del propio Three.js
-(vendido local en `vendor/`): **todos los assets son procedurales** (texturas, modelos, sonidos),
-así que el juego funciona sin conexión y pesa ~1.5 MB.
+(vendido local en `vendor/`). Los **modelos 3D heroicos** (armas, granada, botín y soldados) están
+**modelados en Blender** y exportados como GLB; texturas y sonidos son procedurales, así que el
+juego funciona sin conexión y pesa ~2.5 MB.
 
 ![Combate](docs/screenshots/combate.png)
 
@@ -29,20 +30,23 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 ## Características
 
 ### Combate
-- **Dos armas**: rifle AR-15 «Víbora» (automático, 30+100) y escopeta M-870 «Demónio» (8 perdigones,
-  letal de cerca). Cambio con animación (`Q`/`X`/`1`/`2` o botón ARMA en móvil).
+- **Dos armas** con modelos 3D en primera persona: rifle AR-15 «Víbora» (automático, 30+100) y
+  escopeta M-870 «Demónio» (8 perdigones, letal de cerca). Cambio con animación
+  (`Q`/`X`/`1`/`2` o botón ARMA en móvil).
 - **Granadas de fragmentación** (`G` o botón GRENA): física con rebotes, mecha de 1.6 s, daño por
   área con caída, bola de fuego, onda de choque, luz dinámica y sacudida de cámara. +1 por oleada.
-- Headshots ×2.2, caída de daño con la distancia, dispersión dinámica, ADS con mira de punto rojo,
-  recoil con recuperación, casquillos con física.
-- **Botín**: los enemigos pueden soltar cajas de munición y botiquines; suministro garantizado entre oleadas.
+- Headshots ×2.2, caída de daño con la distancia, dispersión dinámica, **ADS con mira de punto rojo
+  y zoom de FOV**, recoil con recuperación, casquillos con física, **impactos de sangre** y
+  **balanceo del arma con la mirada**.
+- **Botín** con cajas y botiquines modelados en 3D; suministro garantizado entre oleadas.
 
 ### Enemigos (3 clases)
+- Soldados **modelados en Blender** (casco, antifaz, chaleco, mochila, rifle) con pivotes animables.
 - **Rifle**: equilibrado, avanza y hostiga en strafe.
 - **Agresivo** (rojo): rápido, baja vida, entra a quemarropa con ráfagas largas.
 - **Tirador** (verde): lento, precisión alta, dispara a 80 m, daño pesado.
-- Línea de visión real contra el escenario, barras de vida, animación de marcha/muerte,
-  sombra de contacto, visera, mochila y hombreras.
+- Línea de visión real contra el escenario, barras de vida, animación de marcha, **muertes con
+  caída en dirección aleatoria**, sombra de contacto.
 
 ### Presentación
 - Cielo procedural con **nubes FBM animadas** y entorno PBR derivado del cielo (PMREM).
@@ -65,6 +69,19 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 Perfiles *automática / baja / media / alta / extrema* (sombras 1–4K, bloom, MSAA, SMAA, resolución
 50–150 % ajustable). La automática elige según hardware.
 
+## Modelos 3D (Blender)
+
+Los GLB de `assets/` se generan con un script headless de Blender 4.3:
+
+```sh
+blender --background --python tools_blender_models.py
+```
+
+Genera `rifle.glb`, `shotgun.glb`, `grenade.glb`, `ammo.glb`, `medkit.glb` y `soldier.glb`
+(convención: metros, cañón hacia −Z, +Y arriba). El juego los carga con `GLTFLoader`
+(`src/models.js`) y **si un GLB falta cae a geometría procedural** sin errores.
+`tools_modelview.html?m=<nombre>&a=<ángulo>` sirve de visor para comprobación visual.
+
 ## Controles
 
 ### Teclado y ratón
@@ -83,7 +100,7 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **45 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **46 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, daño, pausa, game over, ajustes, calidad, y en móvil emulado: los 8 botones, joystick,
 mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
@@ -94,19 +111,21 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **45/45 en verde**, 0 errores de consola.
+Estado: **46/46 en verde**, 0 errores de consola.
 
 ## Estructura
 
 ```
 index.html               interfaz, menús y HUD
 style.css                estilos
+assets/                  GLB modelados en Blender (armas, granada, botín, soldado)
 src/main.js              bucle, oleadas, menús, calidad, post-procesado
+src/models.js            carga de GLB con respaldo procedural
 src/sky.js               cielo procedural con nubes + entorno PBR
 src/player.js            movimiento, colisiones, cámara, vida
 src/weapons.js           rifle + escopeta, hitscan, ADS, WeaponManager
 src/grenades.js          granadas con física y explosión
-src/enemies.js           3 clases de bots con IA
+src/enemies.js           3 clases de bots con IA (cuerpos GLB)
 src/pickups.js           botín (munición / vida)
 src/world.js             mapa procedural detallado
 src/fx.js                partículas, explosiones, polvo, casquillos
@@ -115,7 +134,9 @@ src/hud.js               radar, killfeed, dirección de daño, banners
 src/audio.js             sonido procedural espacializado
 src/settings.js          ajustes persistentes y perfiles de calidad
 vendor/                  three.js r170 + addons
-tools_test.py            batería de pruebas Playwright (45 checks)
+tools_blender_models.py  generador headless de los GLB (Blender 4.3)
+tools_modelview.html     visor de los GLB para comprobación visual
+tools_test.py            batería de pruebas Playwright (46 checks)
 .github/workflows/       CI de pruebas
 ```
 

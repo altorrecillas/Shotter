@@ -414,6 +414,20 @@ export class Weapon {
     const breathY = Math.sin(this.breatheT * 1.7) * 0.0022 * idle;
     const breathX = Math.cos(this.breatheT * 0.9) * 0.0012 * idle;
 
+    // balanceo por giro de cámara: el arma va con un ligero retraso
+    if (this._prevYaw === undefined) { this._prevYaw = player.yaw; this._prevPitch = player.pitch; }
+    let dyaw = player.yaw - this._prevYaw;
+    let dpitch = player.pitch - this._prevPitch;
+    while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+    while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+    this._prevYaw = player.yaw;
+    this._prevPitch = player.pitch;
+    const swayK = 0.9 * (1 - this.adsT * 0.75);
+    this.lookSwayY = THREE.MathUtils.clamp((this.lookSwayY || 0) - dyaw * 0.35 * swayK, -0.06, 0.06);
+    this.lookSwayX = THREE.MathUtils.clamp((this.lookSwayX || 0) - dpitch * 0.3 * swayK, -0.05, 0.05);
+    this.lookSwayY *= Math.max(0, 1 - dt * 7);
+    this.lookSwayX *= Math.max(0, 1 - dt * 7);
+
     // pose de esprint: el rifle baja y se inclina
     this.sprintT = (this.sprintT || 0) + ((player.sprint && hspeed > 3 ? 1 : 0) - (this.sprintT || 0)) * Math.min(1, dt * 8);
     const sp = this.sprintT * (1 - this.adsT);
@@ -426,8 +440,8 @@ export class Weapon {
     const py = THREE.MathUtils.lerp(this.hipPos.y, this.adsPos.y, this.adsT) + by - k * 0.01 + breathY - sp * 0.05;
     const pz = THREE.MathUtils.lerp(this.hipPos.z, this.adsPos.z, this.adsT) + k * this.def.kickback + swayZ;
     this.vm.group.position.lerp(new THREE.Vector3(px, py, pz), Math.min(1, dt * 22));
-    this.vm.group.rotation.x = this.baseRot.x + k * 0.16 + sp * 0.22;
-    this.vm.group.rotation.y = this.baseRot.y - sp * 0.5 + swayX * 2;
+    this.vm.group.rotation.x = this.baseRot.x + this.lookSwayX + k * 0.16 + sp * 0.22;
+    this.vm.group.rotation.y = this.baseRot.y + this.lookSwayY - sp * 0.5 + swayX * 2;
     this.vm.group.rotation.z = this.baseRot.z + Math.cos(this.bobT) * 0.006 * bobAmp + sp * 0.28;
 
     // animación de recarga

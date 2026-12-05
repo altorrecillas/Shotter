@@ -312,6 +312,9 @@ function waveCleared() {
 // ---------------- puntuación y daño ----------------
 function applyHit(enemy, damage, headshot, point) {
   const killed = enemy.takeDamage(damage, point);
+  // impacto visual en el enemigo (chispas rojas + mancha), como en los FPS
+  const nrm = point.clone().sub(camera.position).normalize().negate();
+  fx.impact(point, nrm, "flesh");
   if (killed) {
     S.kills++;
     S.streak++;

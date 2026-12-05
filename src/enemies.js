@@ -7,6 +7,7 @@ import { cloneModel, hasModel } from "./models.js";
 import { mulberry32 } from "./world.js";
 
 const rng = mulberry32(20240);
+const UP = new THREE.Vector3(0, 1, 0);
 
 const BODY_COLORS = [0x5d6b80, 0x77604c, 0x566a51, 0x755366, 0x5f5a54];
 const SKIN = 0xc9a184;
@@ -305,6 +306,11 @@ class Enemy {
     if (this.hp <= 0) {
       this.alive = false;
       this.dying = 0;
+      // caída mortal: dirección y eje aleatorios (cuerpo hacia el frente o
+      // hacia atrás), conservando el girasol hacia el jugador
+      this.deathYaw = this.group.rotation.y;
+      this.fallAxis = new THREE.Vector3(rng() - 0.5, 0, rng() - 0.5).normalize();
+      this.fallSign = rng() > 0.5 ? 1 : -1;
       this.bar.bg.visible = false;
       this.bar.fg.visible = false;
       this.parts.blob.visible = false; // la sombra no debe tumbarse con el cuerpo
@@ -315,11 +321,14 @@ class Enemy {
 
   update(dt, player, camera, world) {
     if (!this.alive) {
-      // muerte: caída hacia atrás
+      // muerte: el cuerpo se tumba en una dirección aleatoria
       this.dying += dt;
       const t = Math.min(1, this.dying * 2.2);
-      this.group.rotation.x = -t * Math.PI / 2;
-      this.group.position.y = -t * 0.1;
+      const e = 1 - Math.pow(1 - t, 3);
+      const qYaw = new THREE.Quaternion().setFromAxisAngle(UP, this.deathYaw || 0);
+      const qFall = new THREE.Quaternion().setFromAxisAngle(this.fallAxis, this.fallSign * e * Math.PI / 2);
+      this.group.quaternion.copy(qYaw).multiply(qFall);
+      this.group.position.y = -e * 0.1;
       if (this.dying > 2.6) {
         // hundirse y desaparecer
         const k = Math.min(1, (this.dying - 2.6) / 1.2);
