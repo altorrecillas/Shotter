@@ -1268,6 +1268,23 @@ export function createWorld(scene, quality) {
     const grassMat = new THREE.MeshStandardMaterial({
       map: grassTex, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 1,
     });
+    // viento: las puntas se doblan con dos senos desfasados por instancia.
+    // Uniform compartido que el bucle de main.js actualiza.
+    const grassU = { value: 0 };
+    world.grassU = grassU;
+    grassMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = grassU;
+      shader.vertexShader = "uniform float uTime;\n" + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `
+        #include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float gpx = instanceMatrix[3].x * 0.63 + instanceMatrix[3].z * 1.11;
+          float gsw = sin(uTime * 1.9 + gpx) * 0.6 + sin(uTime * 3.3 + gpx * 1.7) * 0.4;
+          transformed.x += gsw * 0.10 * transformed.y;
+          transformed.z += gsw * 0.06 * transformed.y;
+        #endif
+      `);
+    };
     // dos planos por mata, como dos instancias giradas 90°
     const bladeGeo = new THREE.PlaneGeometry(0.85, 0.75);
     bladeGeo.translate(0, 0.375, 0);

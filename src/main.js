@@ -774,6 +774,9 @@ function frame() {
     // muerte (cualquier fuente de daño)
     if (!player.alive && !S.deathHandled) { S.deathHandled = true; onPlayerDeath(); }
 
+    // el viento mueve la hierba (vertex shader con this uniform)
+    if (world.grassU) world.grassU.value = performance.now() * 0.001;
+
     // balizas rojas de las antenas: parpadeo lento (más visible de noche)
     {
       const ct = performance.now() * 0.001;
