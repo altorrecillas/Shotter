@@ -606,8 +606,10 @@ export class EnemyManager {
     this.onPlayerHit = () => {};
     this.onKill = () => {};
 
-    // bloqueadores para LOS y disparos enemigos: sólidos grandes
+    // bloqueadores para LOS y disparos enemigos: sólidos grandes y muros
+    // marcados (tienda entrable: paredes finas que también tapan la visión)
     this.losBlockers = world.rayTargets.filter((m) => {
+      if (m.userData.losBlock) return true;
       const p = m.geometry?.parameters;
       return p && p.width >= 6 && p.height >= 3; // edificios y muros largos
     });

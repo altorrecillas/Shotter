@@ -488,6 +488,66 @@ export function createWorld(scene, quality) {
   ];
   inner.forEach(([x, z, w, d, h], i) => addBuilding(x, z, w, d, h, i + 3));
 
+  // ===== tienda entrable (interior accesible con luz cálida) =====
+  // centro (-15,-24), 8 x 6, puerta al este mirando al centro del mapa
+  {
+    const wallMat = facadeMats[2];
+    const H = 3.2, T = 0.3;
+    const wall = (sx, sz, x, z) => {
+      const m = box(wallMat, sx, H, sz, x, H / 2, z);
+      m.userData.losBlock = true; // los muros finos también tapan la visión
+      return m;
+    };
+    wall(8, T, -15, -27);           // sur
+    wall(8, T, -15, -21);           // norte
+    wall(T, 6, -19, -24);           // oeste
+    // este con hueco de puerta (2.4 m de ancho en el centro)
+    wall(T, 1.8, -11, -26.1);
+    wall(T, 1.8, -11, -21.9);
+    const lintel = box(wallMat, T, 0.9, 2.4, -11, 2.75, -24);
+    lintel.userData.losBlock = true;
+    const roof = box(roofMat, 8.6, 0.25, 6.6, -15, 3.32, -24);
+    roof.userData.losBlock = true;
+    // suelo interior de hormigón
+    box(concreteMat, 7.4, 0.06, 5.4, -15, 0.03, -24, 0, true);
+    // toldo sobre la puerta
+    box(metalDark, 1.1, 0.06, 2.9, -10.5, 2.5, -24);
+    // revestimiento interior de yeso (paredes y techo limpios por dentro)
+    const plaster = new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 0.92 });
+    box(plaster, 7.4, H, 0.06, -15, H / 2, -26.82, 0, true);
+    box(plaster, 7.4, H, 0.06, -15, H / 2, -21.18, 0, true);
+    box(plaster, 0.06, H, 5.4, -18.82, H / 2, -24, 0, true);
+    box(plaster, 0.06, H, 1.8, -11.18, H / 2, -26.1, 0, true);
+    box(plaster, 0.06, H, 1.8, -11.18, H / 2, -21.9, 0, true);
+    box(plaster, 0.06, 0.9, 2.4, -11.18, 2.75, -24, 0, true); // dintel de la puerta
+    box(plaster, 7.4, 0.06, 5.4, -15, 3.14, -24, 0, true);
+    // props del interior
+    box(crateMat, 0.9, 0.9, 0.9, -17.5, 0.45, -25.6);
+    collider(-17.5, -25.6, 0.9, 0.9, 0.9);
+    box(crateMat, 0.9, 0.9, 0.9, -16.4, 0.45, -26, 0.4);
+    collider(-16.4, -26, 0.9, 0.9, 0.9);
+    box(plankMat, 0.45, 1.8, 2.6, -18.55, 0.9, -23);   // estantería de madera
+    collider(-18.55, -23, 0.45, 2.6, 1.8);
+    // mercancía en la estantería
+    const goodsCols = [0x9c3d2e, 0x2e6b8a, 0x7a6b2e, 0x8a4a6b, 0x3d7a4f];
+    for (let i = 0; i < 5; i++) {
+      box(new THREE.MeshStandardMaterial({ color: goodsCols[i], roughness: 0.7 }),
+        0.3, 0.34, 0.36, -18.5, 0.62 + (i % 2) * 0.85, -24 + (i - 2) * 0.5, 0, true);
+    }
+    box(doorMat, 2.2, 1.0, 0.6, -13.2, 0.5, -21.8);     // mostrador
+    collider(-13.2, -21.8, 2.2, 0.6, 1.0);
+    // luz cálida interior (sin sombras: barata)
+    const lampIn = new THREE.PointLight(0xffd9a0, 14, 10, 2);
+    lampIn.position.set(-15, 2.7, -24);
+    scene.add(lampIn);
+    // colliders de las paredes (la puerta queda libre)
+    collider(-15, -27, 8, T, H);
+    collider(-15, -21, 8, T, H);
+    collider(-19, -24, T, 6, H);
+    collider(-11, -26.1, T, 1.8, H);
+    collider(-11, -21.9, T, 1.8, H);
+  }
+
   // ===== muros de cobertura =====
   const walls = [
     [10, -16, 10, 1.5, 0.8, 0], [-22, 14, 8, 1.5, 0.8, Math.PI / 2], [26, 8, 12, 1.5, 0.8, 0.4],
