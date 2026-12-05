@@ -36,6 +36,15 @@ def wait_state(page, mode, timeout=15):
     return None
 
 
+def ensure_playing(page):
+    """Garantiza que la partida sigue viva (los enemigos reales pueden matar al jugador
+    entre fases de la prueba): reinicia si hace falta y cura."""
+    if page.evaluate("__SHOTTER__.state.mode") != "playing":
+        page.evaluate("__SHOTTER__.start()")
+        page.wait_for_timeout(800)
+    page.evaluate("__SHOTTER__.player.health = 100")
+
+
 def run_desktop(browser, url, shots):
     print("\n== ESCRITORIO ==")
     ctx = browser.new_context(viewport={"width": 1024, "height": 600})
@@ -72,6 +81,18 @@ def run_desktop(browser, url, shots):
     moved = ((p1["x"] - p0["x"]) ** 2 + (p1["z"] - p0["z"]) ** 2) ** 0.5
     check("WASD mueve al jugador", moved > 1.0, f"dist={moved:.2f}")
 
+    # tecla pegada: si la ventana pierde el foco con W pulsada, el jugador debe PARAR
+    page.keyboard.down("w")
+    page.wait_for_timeout(400)
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    page.wait_for_timeout(600)
+    pa = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
+    page.wait_for_timeout(1200)
+    pb = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
+    drift = ((pb["x"] - pa["x"]) ** 2 + (pb["z"] - pa["z"]) ** 2) ** 0.5
+    check("blur detiene el movimiento (sin tecla pegada)", drift < 0.35, f"deriva={drift:.2f}")
+    page.keyboard.up("w")
+
     # disparo automático via input
     page.evaluate("__SHOTTER__.input.fire = true")
     page.wait_for_timeout(2500)
@@ -103,8 +124,8 @@ def run_desktop(browser, url, shots):
     wid2 = page.evaluate("__SHOTTER__.weapons.active.def.id")
     check("vuelve al rifle", wid2 == "rifle", wid2)
 
-    # granada (se lanza en cualquier momento; curar antes por si el juego ha dado daño)
-    page.evaluate("__SHOTTER__.player.health = 100")
+    # granada (asegurar que seguimos jugando: los enemigos reales pueden matar al jugador)
+    ensure_playing(page)
     c0 = page.evaluate("__SHOTTER__.grenades.count")
     page.evaluate("__SHOTTER__.input.grenade = true")
     page.wait_for_timeout(400)
@@ -135,8 +156,8 @@ def run_desktop(browser, url, shots):
     check("muerte de enemigos cuenta kills", killed > 0 and st["kills"] >= killed, f"killed={killed} state={st}")
     check("la puntuación se incrementa", st["score"] > 0, str(st))
 
-    # daño al jugador y vignette (curar antes: el juego real puede haber dado daño)
-    page.evaluate("__SHOTTER__.player.health = 100")
+    # daño al jugador y vignette (asegurar partida viva)
+    ensure_playing(page)
     hp_before = page.evaluate("__SHOTTER__.state.health")
     page.evaluate("__SHOTTER__.player.damage(30)")
     page.wait_for_timeout(300)
@@ -144,10 +165,7 @@ def run_desktop(browser, url, shots):
     check("el jugador recibe daño", hp <= hp_before - 29.9, f"hp={hp} antes={hp_before}")
 
     # pausa / reanudar
-    page.evaluate("__SHOTTER__.player.health = 100")
-    if page.evaluate("__SHOTTER__.state.mode") != "playing":
-        page.evaluate("__SHOTTER__.start()")
-        page.wait_for_timeout(500)
+    ensure_playing(page)
     page.evaluate("__SHOTTER__.pause()")
     page.wait_for_timeout(300)
     check("pausa funciona", page.evaluate("__SHOTTER__.state.mode") == "paused")
@@ -227,6 +245,7 @@ def run_mobile(browser, url, shots):
     check("botón de granada visible", page.is_visible("#tb-grenade"))
 
     # joystick: arrastre en la mitad izquierda
+    page.evaluate("__SHOTTER__.player.health = 100") # evitar muerte a mitad de prueba
     p0 = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
     cdp = ctx.new_cdp_session(page)
     ox, oy = 140, 260
@@ -236,11 +255,12 @@ def run_mobile(browser, url, shots):
         page.wait_for_timeout(60)
     page.wait_for_timeout(700)
     cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.wait_for_timeout(400) # deja correr un frame para recalcular la entrada combinada
     p1 = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
     moved = ((p1["x"] - p0["x"]) ** 2 + (p1["z"] - p0["z"]) ** 2) ** 0.5
     check("joystick táctil mueve al jugador", moved > 0.8, f"dist={moved:.2f}")
-    mv = page.evaluate("({x: __SHOTTER__.input.moveX, y: __SHOTTER__.input.moveY})")
-    check("joystick se resetea al soltar", abs(mv["x"]) < 0.01 and abs(mv["y"]) < 0.01, str(mv))
+    mv = page.evaluate("({x: __SHOTTER__.input.moveX, y: __SHOTTER__.input.moveY, tx: __SHOTTER__.input.touchMoveX, ty: __SHOTTER__.input.touchMoveY})")
+    check("joystick se resetea al soltar", abs(mv["x"]) < 0.01 and abs(mv["y"]) < 0.01 and abs(mv["tx"]) < 0.01 and abs(mv["ty"]) < 0.01, str(mv))
 
     # mirada: arrastre en la mitad derecha (evitando botones)
     yaw0 = page.evaluate("__SHOTTER__.player.yaw")

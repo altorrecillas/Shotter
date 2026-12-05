@@ -145,12 +145,12 @@ export class TouchControls {
 
   _bindTouchEvents() {
     // ---- Joystick ----
-    let joyPointer = null;
+    this.joyPointer = null;
     let joyOrigin = { x: 0, y: 0 };
 
     const onJoyDown = (e) => {
-      if (joyPointer !== null || !this.enabled || this.editing) return;
-      joyPointer = e.pointerId;
+      if (this.joyPointer !== null || !this.enabled || this.editing) return;
+      this.joyPointer = e.pointerId;
       const w = window.innerWidth, h = window.innerHeight;
       if (settings.fixedjoy) {
         joyOrigin = { x: this.joy.x * w, y: this.joy.y * h };
@@ -162,7 +162,7 @@ export class TouchControls {
       e.preventDefault();
     };
     const onJoyMove = (e) => {
-      if (e.pointerId !== joyPointer) return;
+      if (e.pointerId !== this.joyPointer) return;
       const r = this.joy.radius;
       let dx = e.clientX - joyOrigin.x;
       let dy = e.clientY - joyOrigin.y;
@@ -177,17 +177,17 @@ export class TouchControls {
         const k = (mag - dead) / (1 - dead) / mag;
         nx *= k; ny *= k;
       }
-      this.input.moveX = nx;
-      this.input.moveY = -ny;
+      this.input.touchMoveX = nx;
+      this.input.touchMoveY = -ny;
       // esprint automático al empujar a fondo hacia delante
       this.input.joySprint = ny < -0.93;
       e.preventDefault();
     };
     const onJoyUp = (e) => {
-      if (e.pointerId !== joyPointer) return;
-      joyPointer = null;
-      this.input.moveX = 0;
-      this.input.moveY = 0;
+      if (e.pointerId !== this.joyPointer) return;
+      this.joyPointer = null;
+      this.input.touchMoveX = 0;
+      this.input.touchMoveY = 0;
       this.input.joySprint = false;
       this.joyBase.style.display = settings.fixedjoy ? "block" : "none";
       this.joyStick.style.display = settings.fixedjoy ? "block" : "none";
@@ -370,14 +370,26 @@ export class TouchControls {
     this._applyLayout();
   }
 
+  // corta toda entrada táctil en curso (al pausar, perder foco, etc.)
+  resetAll() {
+    this.joyPointer = null;
+    const i = this.input;
+    i.touchMoveX = 0; i.touchMoveY = 0;
+    i.joySprint = false;
+    i.fire = false;
+    this.joyBase.style.display = settings.fixedjoy && this.enabled ? "block" : "none";
+    this.joyStick.style.display = settings.fixedjoy && this.enabled ? "block" : "none";
+    if (settings.fixedjoy && this.enabled) {
+      this._placeJoyFixed(this.joy.x * window.innerWidth, this.joy.y * window.innerHeight);
+    }
+  }
+
   setEnabled(on) {
     this.enabled = on && !this.editing;
     this.ui.style.display = on || this.editing ? "" : "none";
     if (!on) {
+      this.resetAll();
       this.input.moveX = 0; this.input.moveY = 0;
-      this.input.fire = false; this.input.joySprint = false;
-      this.joyBase.style.display = "none";
-      this.joyStick.style.display = "none";
     } else if (settings.fixedjoy) {
       this._placeJoyFixed(this.joy.x * window.innerWidth, this.joy.y * window.innerHeight);
     }

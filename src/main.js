@@ -140,10 +140,11 @@ const grenades = new Grenades(scene, fx, world.colliders, {
 
 const input = {
   moveX: 0, moveY: 0,
+  touchMoveX: 0, touchMoveY: 0,
   lookDX: 0, lookDY: 0,
   fire: false, ads: false, jump: false, crouch: false,
   sprint: false, sprintToggle: false, joySprint: false,
-  reload: false,
+  reload: false, wpnSwitch: false, grenade: false,
 };
 
 const touch = new TouchControls(document.body, input, camera);
@@ -172,6 +173,21 @@ window.addEventListener("keydown", (e) => {
   } else if (S.mode === "paused" && e.code === "Escape") resumeGame();
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
+
+// si la ventana pierde el foco se pueden perder keyups (Alt+Tab, notificaciones):
+// sin esto el jugador se queda caminando solo con la tecla "pegada"
+function clearHeldInputs() {
+  keys.clear();
+  input.fire = false;
+  input.ads = false;
+  input.moveX = 0; input.moveY = 0;
+  input.touchMoveX = 0; input.touchMoveY = 0;
+  input.joySprint = false;
+  input.lookDX = 0; input.lookDY = 0;
+  touch.resetAll();
+}
+window.addEventListener("blur", clearHeldInputs);
+document.addEventListener("visibilitychange", () => { if (document.hidden) clearHeldInputs(); });
 
 canvas.addEventListener("mousedown", (e) => {
   if (S.mode !== "playing" || !mouseLocked) return;
@@ -330,6 +346,14 @@ function onPlayerDeath() {
 // ---------------- controles de estado ----------------
 function startGame() {
   resumeAudio();
+  // entrada limpia: ningún interruptor heredado de la partida anterior
+  input.fire = false; input.ads = false; input.crouch = false;
+  input.sprintToggle = false; input.joySprint = false;
+  input.jump = false; input.reload = false;
+  input.wpnSwitch = false; input.grenade = false;
+  input.moveX = 0; input.moveY = 0;
+  input.touchMoveX = 0; input.touchMoveY = 0;
+  input.lookDX = 0; input.lookDY = 0;
   S.mode = "playing";
   S.deathHandled = false;
   S.score = 0; S.kills = 0; S.streak = 0; S.wave = 0;
@@ -353,6 +377,7 @@ function startGame() {
 function pauseGame() {
   if (S.mode !== "playing") return;
   S.mode = "paused";
+  clearHeldInputs(); // nada debe seguir pulsado al pausar
   touch.setEnabled(false);
   document.exitPointerLock?.();
   document.getElementById("pause").classList.remove("hidden");
@@ -489,15 +514,15 @@ function frame() {
   if (S.fpsAccum >= 0.5) { S.fps = Math.round(S.fpsFrames / S.fpsAccum); S.fpsAccum = 0; S.fpsFrames = 0; }
 
   if (S.mode === "playing") {
-    // --- entrada combinada teclado + táctil ---
+    // --- entrada combinada teclado + táctil (fuentes separadas, sin acumulación) ---
     const kb = {
       moveX: (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0),
       moveY: (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0),
       sprint: keys.has("ShiftLeft") || keys.has("ShiftRight"),
       crouch: keys.has("KeyC") || keys.has("ControlLeft"),
     };
-    input.moveX = THREE.MathUtils.clamp(kb.moveX + input.moveX, -1, 1);
-    input.moveY = THREE.MathUtils.clamp(kb.moveY + input.moveY, -1, 1);
+    input.moveX = THREE.MathUtils.clamp(kb.moveX + (input.touchMoveX || 0), -1, 1);
+    input.moveY = THREE.MathUtils.clamp(kb.moveY + (input.touchMoveY || 0), -1, 1);
     input.sprint = kb.sprint || input.sprintToggle || input.joySprint;
     input.crouch = kb.crouch || input.crouch;
 
