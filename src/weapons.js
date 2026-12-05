@@ -158,13 +158,15 @@ function buildViewModel(glb = null) {
     g.add(h);
     return h;
   }
+  let handL = null, handR = null;
   if (glb) {
-    hand(0.005, -0.09, 0.08, 0.35, true);     // mano derecha en la pistol grip
-    hand(-0.005, -0.045, -0.33, -0.1, true);  // mano izquierda en la empuñadura vertical
+    handR = hand(0.005, -0.09, 0.08, 0.35, true);     // mano derecha en la pistol grip
+    handL = hand(-0.005, -0.045, -0.33, -0.1, true);  // mano izquierda en la empuñadura vertical
   } else {
-  hand(0.005, -0.085, 0.075, 0.35, true);    // mano derecha en el gatillo
-  hand(-0.005, -0.05, -0.42, -0.1, true);    // mano izquierda en el vertical
+  handR = hand(0.005, -0.085, 0.075, 0.35, true);    // mano derecha en el gatillo
+  handL = hand(-0.005, -0.05, -0.42, -0.1, true);    // mano izquierda en el vertical
   }
+  if (handL) handL.userData.rest = handL.position.clone();
 
   // fogonazo
   const flashTex = makeFlashTexture();
@@ -180,7 +182,7 @@ function buildViewModel(glb = null) {
   g.add(flashLight);
 
   g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
-  return { group: g, flash, flashLight, mag1: null, dot: null };
+  return { group: g, flash, flashLight, mag1: null, dot: null, handL, handR };
 }
 
 function makeFlashTexture() {
@@ -272,13 +274,15 @@ function buildShotgunViewModel(glb = null) {
     g.add(h);
     return h;
   }
+  let handL = null, handR = null;
   if (glb) {
-    hand(0.005, -0.065, 0.07, 0.4, true);    // mano derecha en el gatillo
-    hand(-0.005, -0.052, -0.37, -0.15, true); // mano sujetando la bomba
+    handR = hand(0.005, -0.065, 0.07, 0.4, true);    // mano derecha en el gatillo
+    handL = hand(-0.005, -0.052, -0.37, -0.15, true); // mano sujetando la bomba
   } else {
-  hand(0.005, -0.075, 0.12, 0.4, true);
-  hand(-0.005, -0.045, -0.3, -0.15, true);
+  handR = hand(0.005, -0.075, 0.12, 0.4, true);
+  handL = hand(-0.005, -0.045, -0.3, -0.15, true);
   }
+  if (handL) handL.userData.rest = handL.position.clone();
 
   // fogonazo
   const flash = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -293,7 +297,7 @@ function buildShotgunViewModel(glb = null) {
   g.add(flashLight);
 
   g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
-  return { group: g, flash, flashLight };
+  return { group: g, flash, flashLight, handL, handR };
 }
 
 export class Weapon {
@@ -345,7 +349,13 @@ export class Weapon {
     this.reset();
   }
 
-  setVisible(on) { this.vm.group.visible = on; }
+  setVisible(on) {
+    this.vm.group.visible = on;
+    // la mano de apoyo vuelve a su sitio al mostrar el arma
+    if (on && this.vm.handL && this.vm.handL.userData.rest) {
+      this.vm.handL.position.copy(this.vm.handL.userData.rest);
+    }
+  }
 
   reset() {
     this.ammo = this.def.magSize;
@@ -360,6 +370,7 @@ export class Weapon {
     this.bobT = 0;
     this.shotsFired = 0;
     if (this.magMeshes) for (const m of this.magMeshes) m.visible = true;
+    if (this.vm.handL && this.vm.handL.userData.rest) this.vm.handL.position.copy(this.vm.handL.userData.rest);
   }
 
   get reloading() { return this._reloading; }
@@ -497,6 +508,30 @@ export class Weapon {
       this.vm.group.position.y -= dip * 0.09;
       this.vm.group.rotation.x += dip * 0.5;
       this.vm.group.rotation.z += dip * 0.25;
+      // la mano de apoyo trabaja durante la recarga
+      const h = this.vm.handL;
+      if (h && h.userData.rest) {
+        const rest = h.userData.rest;
+        const sm = (x) => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+        if (this.def.id === "shotgun") {
+          // bomba: se retrae y avanza una vez (ciclo de recarga a percutor)
+          let dz = 0;
+          if (t > 0.22 && t <= 0.42) dz = sm((t - 0.22) / 0.2) * 0.13;
+          else if (t > 0.42 && t <= 0.62) dz = 0.13 - sm((t - 0.42) / 0.2) * 0.21;
+          else if (t > 0.62 && t < 0.85) dz = -0.08 * (1 - sm((t - 0.62) / 0.23));
+          h.position.z = rest.z + dz;
+        } else {
+          // rifle: la mano baja a la recámara, suelta la vieja y empotra la nueva
+          const mag = new THREE.Vector3(0.0, -0.16, -0.1);
+          let k;
+          if (t < 0.3) k = sm(t / 0.3);
+          else if (t < 0.72) k = 1;
+          else k = 1 - sm((t - 0.72) / 0.26);
+          h.position.lerpVectors(rest, mag, k);
+          // palmada al empotrar la carga (reaparece en t=0.55)
+          if (t >= 0.55 && t < 0.7) h.position.y -= Math.sin(((t - 0.55) / 0.15) * Math.PI) * 0.035;
+        }
+      }
       // la mano izquierda baja a por la carga y la inserta (~60%)
       if (this.magMeshes.length && t > 0.55 && !this._magOut) {
         this._magOut = true;
