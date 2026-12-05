@@ -43,6 +43,25 @@ export const WEAPON_DEFS = {
     pellets: 8,
     startReserve: 30,
   },
+  smg: {
+    id: "smg",
+    name: "SMG «VESPA»",
+    magSize: 26,
+    reserveMax: 130,
+    damage: 22,
+    headMult: 2.0,
+    fireDelay: 0.068,
+    reloadTime: 1.55,
+    spreadHip: 0.03,
+    spreadAds: 0.006,
+    spreadMove: 0.024,
+    range: 120,
+    recoilPitch: 0.008,
+    recoilYaw: 0.0035,
+    kickback: 0.045,
+    pellets: 1,
+    startReserve: 90,
+  },
 };
 
 function buildViewModel(glb = null) {
@@ -300,6 +319,91 @@ function buildShotgunViewModel(glb = null) {
   return { group: g, flash, flashLight, handL, handR };
 }
 
+// SMG «VESPA»: viewmodel compacto (GLB de Blender o respaldo procedural)
+function buildSmgViewModel(glb = null) {
+  const g = new THREE.Group();
+  const gunmetal = new THREE.MeshStandardMaterial({ color: 0x3d434c, metalness: 0.55, roughness: 0.4 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2a2e34, metalness: 0.45, roughness: 0.5 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x1c1f24, metalness: 0.3, roughness: 0.6 });
+  const glove = new THREE.MeshStandardMaterial({ color: 0x3a3d33, roughness: 0.85 });
+  const sleeve = new THREE.MeshStandardMaterial({ color: 0x5d6b52, roughness: 0.9 });
+
+  if (glb) {
+    g.add(glb);
+  } else {
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.24), gunmetal);
+    lower.position.set(0, 0, 0);
+    g.add(lower);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.044, 0.26), gunmetal);
+    upper.position.set(0, 0.048, -0.01);
+    g.add(upper);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.16, 8), dark);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.030, -0.20);
+    g.add(barrel);
+    const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.07, 8), dark);
+    brake.rotation.x = Math.PI / 2;
+    brake.position.set(0, 0.030, -0.30);
+    g.add(brake);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.10, 0.044), black);
+    grip.position.set(0, -0.075, 0.06);
+    grip.rotation.x = 0.28;
+    g.add(grip);
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.13, 0.048), dark);
+    mag.name = "mag1";
+    mag.position.set(0, -0.095, -0.055);
+    mag.rotation.x = -0.1;
+    g.add(mag);
+    const fgrip = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.06, 0.032), black);
+    fgrip.position.set(0, -0.02, -0.13);
+    g.add(fgrip);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.07, 0.02), black);
+    pad.position.set(0, 0.03, 0.235);
+    g.add(pad);
+  }
+
+  // manos
+  function hand(px, py, pz, rotX, withSleeve) {
+    const h = new THREE.Group();
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.07, 0.09), glove);
+    h.add(palm);
+    if (withSleeve) {
+      const sl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.16), sleeve);
+      sl.position.set(0.01, 0.01, 0.11);
+      h.add(sl);
+    }
+    h.position.set(px, py, pz);
+    h.rotation.x = rotX;
+    if (glb) h.scale.setScalar(0.82);
+    g.add(h);
+    return h;
+  }
+  let handL = null, handR = null;
+  if (glb) {
+    handR = hand(0.005, -0.085, 0.05, 0.35, true);    // mano derecha en la pistol grip
+    handL = hand(-0.005, -0.035, -0.13, -0.1, true);  // mano izquierda en el vertical
+  } else {
+    handR = hand(0.005, -0.085, 0.06, 0.35, true);
+    handL = hand(-0.005, -0.03, -0.14, -0.1, true);
+  }
+  if (handL) handL.userData.rest = handL.position.clone();
+
+  // fogonazo
+  const flash = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: makeFlashTexture(), color: 0xffcf70, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
+  }));
+  flash.scale.setScalar(0.26);
+  flash.position.set(0, 0.030, -0.36);
+  g.add(flash);
+  const flashLight = new THREE.PointLight(0xffa040, 0, 8, 2);
+  flashLight.position.set(0, 0.05, -0.32);
+  g.add(flashLight);
+
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
+  return { group: g, flash, flashLight, handL, handR };
+}
+
 export class Weapon {
   constructor(camera, scene, fx, getTargets, def = WEAPON_DEFS.rifle) {
     this.camera = camera;
@@ -309,7 +413,9 @@ export class Weapon {
     this.def = def;
     // modelo GLB (Blender) si está disponible; si no, respaldo procedural
     const glb = cloneModel(def.id);
-    this.vm = def.id === "shotgun" ? buildShotgunViewModel(glb) : buildViewModel(glb);
+    this.vm = def.id === "shotgun" ? buildShotgunViewModel(glb)
+            : def.id === "smg" ? buildSmgViewModel(glb)
+            : buildViewModel(glb);
     camera.add(this.vm.group);
     // mallas del cargador (rifle): se ocultan y caen al suelo al recargar.
     // el GLB las llama mag1/mag2/magbase; la escopeta (tubo fijo) no tiene.
@@ -329,6 +435,11 @@ export class Weapon {
         this.hipPos = new THREE.Vector3(0.15, -0.16, -0.32);
         this.adsPos = new THREE.Vector3(0, -0.052, -0.26);
       }
+    } else if (def.id === "smg") {
+      // con el GLB la mira de punto rojo queda a y=+0.112 del origen
+      this.hipPos = new THREE.Vector3(0.15, -0.15, -0.26);
+      this.adsPos = glb ? new THREE.Vector3(0, -0.112, -0.30)
+                        : new THREE.Vector3(0, -0.075, -0.20);
     } else {
       // con el GLB la mira de punto rojo queda a y=+0.148 del origen
       this.hipPos = new THREE.Vector3(0.16, -0.17, -0.34);
@@ -340,7 +451,8 @@ export class Weapon {
     // se endereza casi por completo al apuntar
     this.baseRot = glb
       ? (def.id === "shotgun" ? new THREE.Vector3(0, 0.10, -0.05)
-                              : new THREE.Vector3(0, 0.06, -0.035))
+          : def.id === "smg" ? new THREE.Vector3(0, 0.06, -0.035)
+          : new THREE.Vector3(0, 0.06, -0.035))
       : new THREE.Vector3(0, 0, 0);
 
     this.raycaster = new THREE.Raycaster();
@@ -650,17 +762,19 @@ export class Weapon {
     return THREE.MathUtils.lerp(this.def.spreadHip, this.def.spreadAds, this.adsT);
   }
 }
-// Gestor de armas: rifle + escopeta, con animación de cambio
+// Gestor de armas: rifle + escopeta + SMG, con animación de cambio
 export class WeaponManager {
   constructor(camera, scene, fx, getTargets) {
     this.camera = camera;
     this.rifle = new Weapon(camera, scene, fx, getTargets, WEAPON_DEFS.rifle);
     this.shotgun = new Weapon(camera, scene, fx, getTargets, WEAPON_DEFS.shotgun);
-    this.list = [this.rifle, this.shotgun];
+    this.smg = new Weapon(camera, scene, fx, getTargets, WEAPON_DEFS.smg);
+    this.list = [this.rifle, this.shotgun, this.smg];
     this.activeIdx = 0;
     this.switchT = 0;
     this.pendingIdx = 0;
     this.shotgun.setVisible(false);
+    this.smg.setVisible(false);
   }
 
   get active() { return this.list[this.activeIdx]; }

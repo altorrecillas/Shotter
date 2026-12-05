@@ -1,6 +1,6 @@
 # SHOTTER — Operación Arena
 
-![CI](https://img.shields.io/badge/tests-48%2F48%20passing-brightgreen)
+![CI](https://img.shields.io/badge/tests-50%2F50%20passing-brightgreen)
 ![Three.js](https://img.shields.io/badge/three.js-r170-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -30,9 +30,9 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 ## Características
 
 ### Combate
-- **Dos armas** con modelos 3D en primera persona: rifle AR-15 «Víbora» (automático, 30+100) y
-  escopeta M-870 «Demónio» (8 perdigones, letal de cerca). Cambio con animación
-  (`Q`/`X`/`1`/`2` o botón ARMA en móvil).
+- **Tres armas** con modelos 3D en primera persona: rifle AR-15 «Víbora» (automático, 30+100),
+  escopeta M-870 «Demónio» (8 perdigones, letal de cerca) y SMG «Vespa» (26+90, cadencia
+  brutal). Cambio con animación (`Q`/`X`/`1`/`2`/`3` o botón ARMA en móvil).
 - **Granadas de fragmentación** (`G` o botón GRENA): física con rebotes, mecha de 1.6 s, daño por
   área con caída, bola de fuego, onda de choque, luz dinámica y sacudida de cámara. +1 por oleada.
 - Headshots ×2.2, **vida autorregenerante**, caída de daño con la distancia, dispersión dinámica, **ADS con mira de punto rojo
@@ -100,7 +100,7 @@ Genera `rifle.glb`, `shotgun.glb`, `grenade.glb`, `ammo.glb`, `medkit.glb` y `so
 | Disparar / Apuntar | Clic izq. / Clic der. |
 | Saltar / Agacharse | Espacio / C o Ctrl |
 | Recargar | R |
-| Cambiar arma | Q, X, 1, 2 |
+| Cambiar arma | Q, X, 1, 2, 3 |
 | Granada | G |
 | Cuchillo | V o F |
 | Inspeccionar arma | I |
@@ -111,7 +111,7 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **48 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **50 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, daño, pausa, game over, ajustes, calidad, y en móvil emulado: los 8 botones, joystick,
 mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
@@ -122,7 +122,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **48/48 en verde**, 0 errores de consola.
+Estado: **50/50 en verde**, 0 errores de consola.
 
 ## Estructura
 
@@ -147,7 +147,7 @@ src/settings.js          ajustes persistentes y perfiles de calidad
 vendor/                  three.js r170 + addons
 tools_blender_models.py  generador headless de los GLB (Blender 4.3)
 tools_modelview.html     visor de los GLB para comprobación visual
-tools_test.py            batería de pruebas Playwright (48 checks)
+tools_test.py            batería de pruebas Playwright (50 checks)
 .github/workflows/       CI de pruebas
 ```
 

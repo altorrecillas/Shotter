@@ -322,12 +322,51 @@ def build_medkit():
     return [join(parts, "medkit")]
 
 # ---------------------------------------------------------------- main
+def build_smg():
+    G, D, B, T = MATS["gunmetal"], MATS["dark"], MATS["black"], MATS["tan"]
+    RX = (0, 0, 0)
+    parts = []
+    # receptor inferior y superior
+    parts.append(box("lower", (0.05, 0.07, 0.24), (0, 0, 0), G, bevel=0.005))
+    parts.append(box("upper", (0.046, 0.044, 0.26), (0, 0.048, -0.01), G, bevel=0.004))
+    parts.append(box("railbase", (0.036, 0.009, 0.22), (0, 0.075, -0.02), D))
+    for i in range(8):
+        parts.append(box("notch%d" % i, (0.04, 0.007, 0.012), (0, 0.081, 0.07 - i * 0.028), D, bevel=0.001))
+    # cañon corto + freno de boca compacto
+    parts.append(cyl("barrel", 0.010, 0.16, (0, 0.030, -0.20), G, rot=RX, bevel=0.001))
+    parts.append(cyl("brake", 0.015, 0.07, (0, 0.030, -0.30), D, rot=RX, bevel=0.002))
+    parts.append(cyl("brakecrown", 0.0165, 0.012, (0, 0.030, -0.335), G, rot=RX))
+    # empuñadura pistol y guardamanto
+    parts.append(box("grip", (0.032, 0.10, 0.044), (0, -0.075, 0.06), B, rot=(radians(-16), 0, 0), bevel=0.007))
+    parts.append(box("tguard", (0.007, 0.007, 0.06), (0, -0.045, 0.0), D))
+    parts.append(box("trig", (0.007, 0.026, 0.009), (0, -0.032, -0.005), D, rot=(radians(15), 0, 0)))
+    # cargador recto (objetos separados: el viewmodel los eyeecta al recargar)
+    parts.append(box("mag1", (0.032, 0.13, 0.048), (0, -0.095, -0.055), D, rot=(radians(6), 0, 0), bevel=0.004))
+    parts.append(box("magbase", (0.036, 0.012, 0.052), (0, -0.163, -0.062), B, rot=(radians(6), 0, 0)))
+    # empuñadura vertical delantera corta
+    parts.append(box("fgrip", (0.026, 0.06, 0.032), (0, -0.02, -0.13), B, rot=(radians(-6), 0, 0), bevel=0.006))
+    # culata plegable fina
+    parts.append(cyl("buffertube", 0.016, 0.12, (0, 0.04, 0.17), D, rot=RX))
+    parts.append(box("stockpad", (0.036, 0.07, 0.02), (0, 0.03, 0.235), B, bevel=0.005))
+    # mira de punto rojo compacta
+    parts.append(box("rd_base", (0.032, 0.012, 0.06), (0, 0.086, 0.02), D, bevel=0.002))
+    parts.append(cyl("rd_shroud", 0.018, 0.055, (0, 0.112, 0.02), B, rot=RX, bevel=0.002))
+    parts.append(cyl("rd_lens", 0.014, 0.004, (0, 0.112, -0.005), MATS["lens"], rot=RX, bevel=0))
+    parts.append(sphere("rd_dot", 0.003, (0, 0.112, -0.002), MATS["red"]))
+    # eyector
+    parts.append(box("port", (0.006, 0.022, 0.06), (0.026, 0.02, -0.02), B, bevel=0.001))
+    mag_parts = [m for m in parts if m.name in ("mag1", "magbase")]
+    rest = [m for m in parts if m.name not in ("mag1", "magbase")]
+    return [join(rest, "smg")] + mag_parts
+
+
 def main():
     clear_scene()
     preview = os.environ.get("SHOTTER_MODEL_PREVIEW") == "1"
     specs = [
         ("rifle", build_rifle, "rifle.glb"),
         ("shotgun", build_shotgun, "shotgun.glb"),
+        ("smg", build_smg, "smg.glb"),
         ("grenade", build_grenade, "grenade.glb"),
         ("ammo", build_ammo, "ammo.glb"),
         ("medkit", build_medkit, "medkit.glb"),

@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-const NAMES = ["rifle", "shotgun", "grenade", "ammo", "medkit", "soldier"];
+const NAMES = ["rifle", "shotgun", "smg", "grenade", "ammo", "medkit", "soldier"];
 const templates = {}; // nombre -> THREE.Group plantilla
 export const models = { loaded: 0, total: NAMES.length };
 
