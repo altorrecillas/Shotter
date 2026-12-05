@@ -423,6 +423,8 @@ export function createWorld(scene, quality) {
   scene.fog = new THREE.Fog(0xc8d4dc, quality.fogNear, quality.fogFar);
 
   // ===== materiales =====
+  // uniform de viento compartido: lo actualiza el bucle de main.js
+  world.grassU = { value: 0 };
   const facadeColors = ["#c9b18a", "#b3986f", "#d4c09a", "#a3835f", "#c2a878", "#b5a184", "#9d8a68", "#cbb894"];
   const facadeMats = facadeColors.map((c, i) => {
     const ft = makeFacadeTexture(c, { cols: 3 + (i % 3), rows: 4 + (i % 3) });
@@ -1146,6 +1148,23 @@ export function createWorld(scene, quality) {
       pos.setZ(i, -Math.pow(Math.max(0, y + 1.3) / 2.6, 2) * 1.1);
     }
     frondGeo.computeVertexNormals();
+    // el viento also sacude las copas: fase por tronco (traslación del nodo)
+    if (frondMat && world.grassU) {
+      const fu = world.grassU;
+      frondMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = fu;
+        shader.vertexShader = "uniform float uTime;\n" + shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `
+          #include <begin_vertex>
+          {
+            float fph = modelMatrix[3].x * 0.8 + modelMatrix[3].z * 0.5;
+            float fw = sin(uTime * 1.4 + fph) * 0.6 + sin(uTime * 2.7 + fph * 1.3) * 0.4;
+            transformed.x += fw * 0.05 * max(0.0, transformed.y);
+            transformed.z += fw * 0.035 * max(0.0, transformed.y);
+          }
+        `);
+      };
+    }
   }
   function palm(x, z, scale = 1) {
     const g = new THREE.Group();
@@ -1269,11 +1288,9 @@ export function createWorld(scene, quality) {
       map: grassTex, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 1,
     });
     // viento: las puntas se doblan con dos senos desfasados por instancia.
-    // Uniform compartido que el bucle de main.js actualiza.
-    const grassU = { value: 0 };
-    world.grassU = grassU;
+    // Uniform compartido que el bucle de main.js actualiza (lo usan hierba y copas).
     grassMat.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = grassU;
+      shader.uniforms.uTime = world.grassU;
       shader.vertexShader = "uniform float uTime;\n" + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `
         #include <begin_vertex>

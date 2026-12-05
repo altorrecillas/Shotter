@@ -63,6 +63,8 @@ const GradeShader = {
     uTime: { value: 0 },
     uResolution: { value: new THREE.Vector2(1, 1) },
     uHurt: { value: 0 },
+    uSunPos: { value: new THREE.Vector2(0.5, 0.5) }, // dónde está el sol en pantalla
+    uSunVis: { value: 0 },                            // 0 oculto, 1 en cuadro
   },
   vertexShader: `
     varying vec2 vUv;
@@ -72,6 +74,8 @@ const GradeShader = {
     uniform float uTime;
     uniform vec2 uResolution;
     uniform float uHurt;
+    uniform vec2 uSunPos;
+    uniform float uSunVis;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
@@ -83,6 +87,24 @@ const GradeShader = {
         vec2 off = p0 * rr * 0.012;
         c.r = texture2D(tDiffuse, vUv + off).r;
         c.b = texture2D(tDiffuse, vUv - off).b;
+      }
+      // destello de sol: halo radial + fantasmas en el eje al centro
+      if (uSunVis > 0.01) {
+        vec2 sp = vUv - uSunPos;
+        sp.x *= uResolution.x / uResolution.y;
+        float d = length(sp);
+        float halo = exp(-d * 7.0) * 0.5 + exp(-d * 30.0) * 0.9;
+        vec3 glare = vec3(1.0, 0.86, 0.62) * halo;
+        // tres fantasmas hacia el centro de la pantalla
+        vec2 gc = vec2(0.5) - sp * vec2(uResolution.y / uResolution.x, 1.0);
+        for (int i = 0; i < 3; i++) {
+          float fi = float(i + 1);
+          vec2 gp = mix(uSunPos, vec2(0.5), fi * 0.55) - vUv;
+          float gd = length(vec2(gp.x * uResolution.x / uResolution.y, gp.y));
+          float sz = 0.02 + fi * 0.015;
+          glare += vec3(0.9, 0.65, 0.4) * smoothstep(sz, 0.0, gd) * 0.10;
+        }
+        c.rgb += glare * uSunVis;
       }
       // viñeta suave
       vec2 p = vUv - 0.5;
@@ -110,6 +132,7 @@ const GradeShader = {
 let composer = null, bloomPass = null, smaaPass = null, gradePass = null, fxaaPass = null;
 //gov: escala de resolución adaptativa (baja si el FPS cae, se recupera si sobra)
 let dynScale = 1;
+const _sunV = new THREE.Vector3(); // scratch para el glare del sol
 function buildComposer() {
   composer?.dispose?.();
   const samples = quality.antialias ? 4 : 0;
@@ -783,6 +806,17 @@ function frame() {
       for (const b of world.beacons) {
         b.mat.color.setRGB(0.4 + 0.6 * Math.max(0, Math.sin(ct * 1.6 + b.phase)), 0.05, 0.05);
       }
+    }
+
+    // glare del sol: posición en pantalla + visibilidad (se apaga de noche)
+    if (gradePass) {
+      const gu = gradePass.uniforms;
+      const nightAmt = THREE.MathUtils.clamp(S.tod - 1, 0, 1);
+      _sunV.copy(camera.position).addScaledVector(SUN_DIR, 400);
+      _sunV.project(camera);
+      const vis = _sunV.z < 1 ? 1 - nightAmt : 0;
+      gu.uSunPos.value.set(_sunV.x * 0.5 + 0.5, _sunV.y * 0.5 + 0.5);
+      gu.uSunVis.value += (vis - gu.uSunVis.value) * Math.min(1, dt * 10);
     }
 
     // el sol sigue al jugador (sombras de calidad)
