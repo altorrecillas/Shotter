@@ -354,7 +354,10 @@ function applyHit(enemy, damage, headshot, point) {
 }
 
 function onFireResult(hit) {
+  const wasAlive = hit.enemy.alive;
   applyHit(hit.enemy, hit.damage, hit.headshot, hit.point);
+  // remate cuerpo a cuerpo: cámara lenta breve de celebración
+  if (wasAlive && !hit.enemy.alive && hit.melee) S.slowT = 0.55;
 }
 
 function onPlayerDeath() {
@@ -615,7 +618,7 @@ function frame() {
       if (player.alive && melee.tryStart()) weapons.active.setVisible(false);
     }
     melee.update(gdt, () => enemies.enemies, (res) => {
-      onFireResult({ enemy: res.enemy, damage: res.headshot ? 500 : 400, headshot: res.headshot, point: res.point });
+      onFireResult({ enemy: res.enemy, damage: res.headshot ? 500 : 400, headshot: res.headshot, point: res.point, melee: true });
     }, () => weapons.active.setVisible(true));
 
     enemies.update(gdt, player, camera);

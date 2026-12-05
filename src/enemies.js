@@ -639,6 +639,11 @@ export class EnemyManager {
       if (w >= 4) type = r < 0.45 ? "rifle" : r < 0.75 ? "rusher" : "marksman";
       else if (w >= 2) type = r < 0.68 ? "rifle" : "rusher";
       this.enemies.push(new Enemy(this, pos, w, type));
+      // polvo de aparición: no surgen de la nada, llegan por la calle
+      for (let k = 0; k < 3; k++) {
+        this.fx.smoke(new THREE.Vector3(
+          pos.x + (rng() - 0.5) * 0.9, 0.25 + k * 0.55, pos.z + (rng() - 0.5) * 0.9), 0.7);
+      }
     }
   }
 

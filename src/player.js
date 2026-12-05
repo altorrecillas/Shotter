@@ -169,6 +169,11 @@ export class Player {
 
     if (this.pos.y <= groundLevel + 0.001 && this.vel.y <= 0) {
       if (!this.onGround && this.vel.y < -6) sfx.land();
+      // cabeceo de cámara al aterrizar fuerte (una caída grande hunde la vista)
+      if (!this.onGround && this.vel.y < -5) {
+        this.landDip = Math.min(0.16, (-this.vel.y - 5) * 0.014 + 0.04);
+        this.shake = Math.min(1, this.shake + Math.min(0.35, (-this.vel.y - 5) * 0.03));
+      }
       this.pos.y = groundLevel;
       this.vel.y = 0;
       this.onGround = true;
@@ -176,6 +181,7 @@ export class Player {
     } else {
       this.onGround = false;
     }
+    this.landDip = (this.landDip ?? 0) * Math.pow(0.002, dt); // recupera rápido
 
     // --- pasos y cabeceo ---
     const hspeed = Math.hypot(this.vel.x, this.vel.z);
@@ -207,7 +213,7 @@ export class Player {
       Math.cos(this.bobPhase) * 0.004 * bobAmp + this.roll,
       "YXZ"
     );
-    this.camera.position.set(this.pos.x + bobX * Math.cos(this.yaw), this.pos.y + this.eye + bobY, this.pos.z - bobX * Math.sin(this.yaw));
+    this.camera.position.set(this.pos.x + bobX * Math.cos(this.yaw), this.pos.y + this.eye + bobY - (this.landDip ?? 0), this.pos.z - bobX * Math.sin(this.yaw));
   }
 
   // Dirección forward con la cámara (para disparos)
