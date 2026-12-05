@@ -10,6 +10,12 @@ const rng = mulberry32(20240);
 const UP = new THREE.Vector3(0, 1, 0);
 
 const BODY_COLORS = [0x5d6b80, 0x77604c, 0x566a51, 0x755366, 0x5f5a54];
+// paletas de camuflaje por oleada (los soldados "rifle" evolucionan visualmente)
+const CAMO = [
+  [0x566a51, 0x5d6b4a, 0x4a5d43],            // oleadas 1-3: oliva de campo
+  [0x8a7a52, 0x96865c, 0x77683f],            // 4-7: arena desértica
+  [0x4a5058, 0x3d434c, 0x565e66],            // 8+: gris urbano
+];
 const SKIN = 0xc9a184;
 
 // clases de enemigo
@@ -249,7 +255,9 @@ class Enemy {
     this.type = type;
     const T = TYPES[type] || TYPES.rifle;
     this.T = T;
-    const color = T.color ?? BODY_COLORS[Math.floor(rng() * BODY_COLORS.length)];
+    const color = T.color ?? (type === "rifle"
+      ? CAMO[Math.min(2, Math.floor((wave - 1) / 3))][Math.floor(rng() * 3)]
+      : BODY_COLORS[Math.floor(rng() * BODY_COLORS.length)]);
     const built = hasModel("soldier") ? buildEnemyMeshGLB(color) : buildEnemyMesh(color);
     this.group = built.group;
     this.parts = built.parts;

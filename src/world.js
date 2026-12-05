@@ -563,6 +563,111 @@ export function createWorld(scene, quality) {
     collider(x, z, ew, ed, 1.5);
   }
 
+  // ===== conos de tráfico =====
+  const coneMat = new THREE.MeshStandardMaterial({ color: 0xd8541e, roughness: 0.6 });
+  const coneStripeMat = new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: 0.5 });
+  const coneGeo = new THREE.ConeGeometry(0.20, 0.62, 10);
+  const coneBaseGeo = new THREE.BoxGeometry(0.42, 0.05, 0.42);
+  for (const [x, z] of [[3.5, -13], [4.2, -17.5], [-4.5, 20], [10, 31], [-16, -40], [0.5, 42]]) {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(coneBaseGeo, coneMat);
+    base.position.y = 0.025;
+    g.add(base);
+    const c = new THREE.Mesh(coneGeo, coneMat);
+    c.position.y = 0.36;
+    c.castShadow = S;
+    g.add(c);
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.155, 0.14, 10), coneStripeMat);
+    stripe.position.y = 0.38;
+    g.add(stripe);
+    g.position.set(x, 0, z);
+    g.rotation.y = rng() * Math.PI;
+    scene.add(g);
+  }
+
+  // ===== bolsas de basura (junto a contenedores y cajas) =====
+  const bagMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.35, metalness: 0.05 });
+  const bagGeo = new THREE.SphereGeometry(0.34, 8, 6);
+  for (const [x, z] of [[-13.5, 23], [-11, 23.4], [29.5, 35], [-41, -29], [7.5, 26], [-7, -25]]) {
+    const b = new THREE.Mesh(bagGeo, bagMat);
+    b.position.set(x + (rng() - 0.5) * 0.6, 0.24, z + (rng() - 0.5) * 0.6);
+    b.scale.set(0.8 + rng() * 0.5, 0.62 + rng() * 0.25, 0.8 + rng() * 0.5);
+    b.rotation.y = rng() * Math.PI;
+    b.castShadow = S;
+    scene.add(b);
+  }
+
+  // ===== hidrantes =====
+  const hydMat = new THREE.MeshStandardMaterial({ color: 0xa8322a, roughness: 0.5, metalness: 0.25 });
+  const hydCapMat = new THREE.MeshStandardMaterial({ color: 0x7c2620, roughness: 0.5, metalness: 0.3 });
+  function hydrant(x, z) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.62, 10), hydMat);
+    body.position.y = 0.31;
+    body.castShadow = S;
+    g.add(body);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), hydMat);
+    dome.position.y = 0.62;
+    g.add(dome);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.09, 8), hydCapMat);
+    cap.position.y = 0.74;
+    g.add(cap);
+    for (const s of [-1, 1]) {
+      const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 8), hydCapMat);
+      noz.rotation.z = Math.PI / 2;
+      noz.position.set(s * 0.17, 0.42, 0);
+      g.add(noz);
+    }
+    g.position.set(x, 0, z);
+    scene.add(g);
+  }
+  hydrant(9.2, -22);
+  hydrant(-9.4, 34);
+
+  // ===== manchas de aceite y reparos en el asfalto =====
+  const stainTex = canvasTexture(256, (g, s) => {
+    g.clearRect(0, 0, s, s);
+    for (let i = 0; i < 5; i++) {
+      const x = s * (0.25 + Math.random() * 0.5), y = s * (0.25 + Math.random() * 0.5);
+      const r = s * (0.08 + Math.random() * 0.2);
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, "rgba(12,12,14,0.55)");
+      grad.addColorStop(0.7, "rgba(16,16,18,0.28)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = grad;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // grietas finas
+    g.strokeStyle = "rgba(20,20,22,0.5)";
+    g.lineWidth = 1.2;
+    for (let i = 0; i < 6; i++) {
+      g.beginPath();
+      let x = Math.random() * s, y = Math.random() * s;
+      g.moveTo(x, y);
+      for (let j = 0; j < 5; j++) { x += (Math.random() - 0.5) * 50; y += (Math.random() - 0.5) * 50; g.lineTo(x, y); }
+      g.stroke();
+    }
+  });
+  stainTex.wrapS = stainTex.wrapT = THREE.ClampToEdgeWrapping;
+  const stainMat = new THREE.MeshBasicMaterial({
+    map: stainTex, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -3,
+  });
+  const stainGeo = new THREE.PlaneGeometry(1, 1);
+  for (let i = 0; i < 14; i++) {
+    const m = new THREE.Mesh(stainGeo, stainMat);
+    const vert = i % 2 === 0; // calle horizontal o vertical
+    const along = (rng() - 0.5) * 160;
+    const across = (rng() - 0.5) * 9;
+    m.position.set(vert ? across : along, 0.015, vert ? along : across);
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = rng() * Math.PI * 2;
+    const sc = 1.2 + rng() * 2.6;
+    m.scale.set(sc, sc, 1);
+    m.renderOrder = 1;
+    scene.add(m);
+  }
+
   // ===== vallas de madera =====
   for (const [x, z, rot, len] of [[-20, 30, 0.2, 6], [38, -34, 1.3, 5], [-52, 6, 1.6, 7], [16, -46, 0.1, 6]]) {
     const m = box(plankMat, len, 1.3, 0.1, x, 0.65, z, rot);
