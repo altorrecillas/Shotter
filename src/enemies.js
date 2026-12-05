@@ -363,6 +363,11 @@ class Enemy {
       this.bar.bg.visible = false;
       this.bar.fg.visible = false;
       this.parts.blob.visible = false; // la sombra no debe tumbarse con el cuerpo
+      // los élités estallan en polvo dorado al caer
+      if (this.elite && this.manager.fx) {
+        this.manager.fx._puff(this.group.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 1.4, 0.7, 0xd8a828, 0.5);
+        this.manager.fx._emitSparks(this.group.position.clone().add(new THREE.Vector3(0, 1.0, 0)), new THREE.Vector3(0, 1, 0), 14, 0xffd040);
+      }
       return true;
     }
     return false;
