@@ -708,6 +708,113 @@ export function createWorld(scene, quality) {
     lamp(-8.2, i * 26 + 13, 0);
   }
 
+  // ===== cables tendidos entre farolas (profundidad urbana) =====
+  const wireMat = new THREE.MeshBasicMaterial({ color: 0x16181c });
+  function wire(ax, az, bx, bz, ox, oz) {
+    // catenaria aproximada: 9 puntos con sag sinusoidal
+    const pts = [];
+    const y = 5.2, sag = 0.85, n = 8;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      pts.push(new THREE.Vector3(
+        ax + (bx - ax) * t + ox,
+        y - Math.sin(t * Math.PI) * sag,
+        az + (bz - az) * t + oz));
+    }
+    const tube = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.018, 4),
+      wireMat);
+    scene.add(tube);
+  }
+  // hilos paralelos a lo largo de las dos calles (x=±8.2 y z=±8.2)
+  const wireRowsZ = [
+    [8.2, [-52, -26, 26, 52], 0.2, 0],
+    [-8.2, [-39, -13, 13, 39], -0.2, 0],
+  ];
+  for (const [x, zs, ox] of wireRowsZ) {
+    for (let i = 0; i < zs.length - 1; i++) {
+      wire(x, zs[i], x, zs[i + 1], ox, 0);
+      wire(x, zs[i], x, zs[i + 1], ox * -1, 0);
+    }
+  }
+  const wireRowsX = [
+    [8.2, [-52, -26, 26, 52], 0, 0.2],
+    [-8.2, [-39, -13, 13, 39], 0, -0.2],
+  ];
+  for (const [z, xs, , oz] of wireRowsX) {
+    for (let i = 0; i < xs.length - 1; i++) {
+      wire(xs[i], z, xs[i + 1], z, 0, oz);
+      wire(xs[i], z, xs[i + 1], z, 0, -oz);
+    }
+  }
+
+  // ===== carteles y propaganda en fachadas =====
+  function makePosterTexture(kind) {
+    return canvasTexture(256, (g, s) => {
+      g.fillStyle = "#d8d2c0";
+      g.fillRect(0, 0, s, s);
+      if (kind === 0) {
+        // cartel "objeto prohibido" (estilo requisición)
+        g.fillStyle = "#a83226";
+        g.fillRect(s * 0.1, s * 0.12, s * 0.8, s * 0.5);
+        g.fillStyle = "#e8e2d0";
+        g.beginPath();
+        g.arc(s * 0.5, s * 0.37, s * 0.16, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "#20242a";
+        for (let i = 0; i < 3; i++) g.fillRect(s * 0.2, s * 0.7 + i * s * 0.07, s * 0.6, s * 0.03);
+      } else if (kind === 1) {
+        // aviso militar rayado
+        g.fillStyle = "#3d4a35";
+        g.fillRect(0, 0, s, s * 0.22);
+        g.fillStyle = "#c8b96a";
+        g.fillRect(0, s * 0.22, s, s * 0.06);
+        g.fillStyle = "#2a2e26";
+        for (let i = 0; i < 4; i++) g.fillRect(s * 0.15, s * (0.38 + i * 0.12), s * 0.7, s * 0.05);
+      } else {
+        // grafiti: tag abstracto
+        g.clearRect(0, 0, s, s);
+        g.strokeStyle = ["#b8452c", "#3d6a8a", "#c8b96a"][Math.floor(Math.random() * 3)];
+        g.lineWidth = s * 0.07;
+        g.lineCap = "round";
+        g.beginPath();
+        let x = s * 0.15, y = s * 0.6;
+        g.moveTo(x, y);
+        for (let i = 0; i < 5; i++) {
+          x += s * 0.15;
+          y = s * (0.3 + Math.random() * 0.4);
+          g.quadraticCurveTo(x - s * 0.07, y - s * 0.25, x, y);
+        }
+        g.stroke();
+      }
+      // sucursal general
+      noiseOn(g, s, 0.12, 40, 90, 0.1);
+    });
+  }
+  const posterMats = [0, 1, 2].map((k) => {
+    const t = makePosterTexture(k);
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    return new THREE.MeshStandardMaterial({
+      map: t, roughness: 0.85, transparent: k === 2,
+      polygonOffset: true, polygonOffsetFactor: -2,
+    });
+  });
+  const posterGeo = new THREE.PlaneGeometry(1.1, 1.1);
+  // [x, y, z, rotY] pegados a fachadas que miran a las calles
+  const posterSpots = [
+    [-2.44, 1.6, 8, Math.PI / 2], [-2.44, 1.5, 12, Math.PI / 2],
+    [-21.94, 1.5, -12, Math.PI / 2], [19.44, 1.6, 13, -Math.PI / 2],
+    [19.44, 1.4, 16, -Math.PI / 2], [0.5, 1.5, -56.94, 0],
+    [-15.5, 1.6, 41.94, Math.PI], [28, 1.5, -34.94, 0],
+  ];
+  posterSpots.forEach(([x, y, z, ry], i) => {
+    const m = new THREE.Mesh(posterGeo, posterMats[i % 3]);
+    m.position.set(x, y, z);
+    m.rotation.y = ry;
+    m.rotation.z = (rng() - 0.5) * 0.06;
+    scene.add(m);
+  });
+
   // ===== palmeras =====
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a6f4d, roughness: 0.95 });
   const frondMat = new THREE.MeshStandardMaterial({ color: 0x4f7a3a, roughness: 0.85, side: THREE.DoubleSide });
