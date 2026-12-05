@@ -774,6 +774,14 @@ function frame() {
     // muerte (cualquier fuente de daño)
     if (!player.alive && !S.deathHandled) { S.deathHandled = true; onPlayerDeath(); }
 
+    // balizas rojas de las antenas: parpadeo lento (más visible de noche)
+    {
+      const ct = performance.now() * 0.001;
+      for (const b of world.beacons) {
+        b.mat.color.setRGB(0.4 + 0.6 * Math.max(0, Math.sin(ct * 1.6 + b.phase)), 0.05, 0.05);
+      }
+    }
+
     // el sol sigue al jugador (sombras de calidad)
     world.sun.position.copy(player.pos).addScaledVector(SUN_DIR, 120);
     world.sun.target.position.copy(player.pos);

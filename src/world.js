@@ -395,7 +395,7 @@ export function resolveCollision(pos, radius, feetY, colliders) {
 
 // ---------- construcción del mundo ----------
 export function createWorld(scene, quality) {
-  const world = { colliders: [], rayTargets: [], spawnPoints: [], losOnly: [], limit: 105 };
+  const world = { colliders: [], rayTargets: [], spawnPoints: [], losOnly: [], limit: 105, beacons: [] };
   const rng = mulberry32(1337);
   const S = quality.shadows;
 
@@ -426,9 +426,13 @@ export function createWorld(scene, quality) {
   const facadeColors = ["#c9b18a", "#b3986f", "#d4c09a", "#a3835f", "#c2a878", "#b5a184", "#9d8a68", "#cbb894"];
   const facadeMats = facadeColors.map((c, i) => {
     const ft = makeFacadeTexture(c, { cols: 3 + (i % 3), rows: 4 + (i % 3) });
+    const fn = normalFromHeight(makeFacadeNormal(), 0.8);
+    fn.wrapS = fn.wrapT = THREE.RepeatWrapping;
+    fn.repeat.set(3, 3); // grano fino de estuco
     return new THREE.MeshStandardMaterial({
       map: ft.map, emissiveMap: ft.emissive,
       emissive: new THREE.Color(0xffffff), emissiveIntensity: 0, // se enciende de noche
+      normalMap: fn, normalScale: new THREE.Vector2(0.5, 0.5),
       roughness: 0.88,
     });
   });
@@ -444,8 +448,12 @@ export function createWorld(scene, quality) {
   const plankMat = new THREE.MeshStandardMaterial({ map: makePlankTexture(), roughness: 0.9 });
   const metalDark = new THREE.MeshStandardMaterial({ color: 0x33383e, metalness: 0.75, roughness: 0.4 });
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0xa5a094, roughness: 0.95 });
+  const groundNrm = normalFromHeight(makeGroundNormal(), 1.0);
+  groundNrm.wrapS = groundNrm.wrapT = THREE.RepeatWrapping;
+  groundNrm.repeat.set(26, 26);
   const groundMat = new THREE.MeshStandardMaterial({
     map: makeGroundTexture(), roughnessMap: makeGroundRoughness(), roughness: 0.96, metalness: 0,
+    normalMap: groundNrm, normalScale: new THREE.Vector2(0.6, 0.6),
   });
   const roadTex = makeRoadTexture();
   roadTex.repeat.set(11, 1);
@@ -569,6 +577,23 @@ export function createWorld(scene, quality) {
       tank.castShadow = S;
       scene.add(tank);
       world.rayTargets.push(tank);
+    }
+    // antena con luz roja parpadeante en los edificios altos
+    if (h > 14 && rng() > 0.4) {
+      const ax = x + (rng() - 0.5) * w * 0.3, az = z + (rng() - 0.5) * d * 0.3;
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 3.2, 6), metalDark);
+      mast.position.set(ax, h + 2.0, az);
+      scene.add(mast);
+      const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2020, fog: false });
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), beaconMat);
+      beacon.position.set(ax, h + 3.7, az);
+      scene.add(beacon);
+      world.beacons.push({ mesh: beacon, mat: beaconMat, phase: rng() * Math.PI * 2 });
+    }
+    // caseta de escalera (penthouse) en los más altos
+    if (h > 12 && rng() > 0.55) {
+      box(facadeMats[(matIdx + 1) % facadeMats.length], w * 0.3, 2.2, d * 0.3,
+        x + (rng() - 0.5) * w * 0.3, h + 1.3, z + (rng() - 0.5) * d * 0.3);
     }
     // puerta mirando al centro del mapa
     const dirX = x === 0 ? 0 : -Math.sign(x);
