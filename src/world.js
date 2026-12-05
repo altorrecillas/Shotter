@@ -472,6 +472,14 @@ export function createWorld(scene, quality) {
 
   // ===== tiempo: lluvia con suelo mojado =====
   world.weather = { rain: 0, rainTarget: 0 };
+  // la niebla depende de la hora del día y de la lluvia
+  function applyFog() {
+    const k = world.todK ?? 0;
+    const night = THREE.MathUtils.clamp(k - 1, 0, 1);
+    const r = world.weather.rain;
+    scene.fog.near = fogBaseNear * (1 - night * 0.35) * (1 - r * 0.4);
+    scene.fog.far = fogBaseFar * (1 - night * 0.3) * (1 - r * 0.35);
+  }
   {
     const N = 650;
     const rainPos = new Float32Array(N * 6);
@@ -488,12 +496,26 @@ export function createWorld(scene, quality) {
     for (let i = 0; i < N; i++) {
       drops.push({ x: (Math.random() - 0.5) * 34, y: Math.random() * 13, z: (Math.random() - 0.5) * 34, v: 10 + Math.random() * 5 });
     }
+    // salpicaduras: anillos breves en el suelo cerca del jugador
+    const SPN = 36;
+    const splashGeo = new THREE.RingGeometry(0.05, 0.1, 10);
+    splashGeo.rotateX(-Math.PI / 2);
+    const splashMat = new THREE.MeshBasicMaterial({
+      color: 0xbccfe0, transparent: true, opacity: 0, depthWrite: false, fog: false,
+    });
+    const splashes = new THREE.InstancedMesh(splashGeo, splashMat, SPN);
+    splashes.frustumCulled = false;
+    scene.add(splashes);
+    const splashState = [];
+    for (let i = 0; i < SPN; i++) splashState.push({ t: Math.random(), x: 0, z: 0 });
+    const sm4 = new THREE.Matrix4(), sq = new THREE.Quaternion(), ssc = new THREE.Vector3();
     world.setRain = (on) => { world.weather.rainTarget = on ? 1 : 0; };
     world.updateRain = (dt, pp) => {
       const w = world.weather;
       if (w.rain === w.rainTarget && !rainLines.visible) return;
       w.rain += (w.rainTarget - w.rain) * Math.min(1, dt * 0.45);
       if (Math.abs(w.rainTarget - w.rain) < 0.01) w.rain = w.rainTarget;
+      applyFog();
       const on = w.rain > 0.01;
       rainLines.visible = on;
       // el suelo mojado brilla y se oscurece (calles y aceras primero)
@@ -502,8 +524,24 @@ export function createWorld(scene, quality) {
       groundMat.roughness = 0.96 - w.rain * 0.5;
       roadMat.color.setScalar(1 - w.rain * 0.35);
       sidewalkMat.color.setScalar(1 - w.rain * 0.3);
-      if (!on) return;
+      if (!on) { splashMat.opacity = 0; return; }
       rainMat.opacity = w.rain * 0.38;
+      // salpicaduras: cada anillo vive ~0.4 s y reaparece cerca del jugador
+      splashMat.opacity = w.rain * 0.16;
+      for (let i = 0; i < SPN; i++) {
+        const s = splashState[i];
+        s.t += dt * 2.5;
+        if (s.t > 1) {
+          s.t = 0;
+          s.x = pp.x + (Math.random() - 0.5) * 18;
+          s.z = pp.z + (Math.random() - 0.5) * 18;
+        }
+        const g = 0.35 + s.t * 0.75;
+        ssc.set(g, 1, g);
+        sm4.compose(new THREE.Vector3(s.x, 0.03, s.z), sq, ssc);
+        splashes.setMatrixAt(i, sm4);
+      }
+      splashes.instanceMatrix.needsUpdate = true;
       const a = rainGeo.attributes.position.array;
       for (let i = 0; i < N; i++) {
         const d = drops[i];
@@ -1067,8 +1105,8 @@ export function createWorld(scene, quality) {
     fill.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.5, 0.25, dusk), 0.14, night);
     tmpC.copy(fogDay).lerp(fogDusk, dusk).lerp(fogNight, night);
     scene.fog.color.copy(tmpC);
-    scene.fog.near = fogBaseNear * (1 - night * 0.35);
-    scene.fog.far = fogBaseFar * (1 - night * 0.3);
+    world.todK = k;
+    applyFog();
     lampHeadMat.emissiveIntensity = 0.4 + night * 2.6;
     glowMat.opacity = night * 0.6;
     lampConeMat.opacity = night * 0.055; // cono de luz de farola
