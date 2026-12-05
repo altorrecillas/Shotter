@@ -168,3 +168,29 @@ export function stopAmbient() {
   try { ambient.src.stop(); ambient.lfo.stop(); } catch { /* ya parado */ }
   ambient = null;
 }
+
+// grillos nocturnos: pitidos agudos aleatorios mientras dura la noche
+let cricketTimer = null;
+function crickets(on) {
+  if (on && !cricketTimer) {
+    cricketTimer = setInterval(() => {
+      if (!ambient || Math.random() < 0.25) return;
+      const n = 2 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) {
+        setTimeout(() => tone(4100 + Math.random() * 500, 0.035, { gain: 0.018 }), i * 90);
+      }
+    }, 2200);
+  } else if (!on && cricketTimer) {
+    clearInterval(cricketTimer);
+    cricketTimer = null;
+  }
+}
+
+// adapta el ambiente a la hora del día: k 0 día, 1 atardecer, 2 noche
+export function setAmbientTone(k) {
+  if (!ambient) return;
+  const night = Math.max(0, Math.min(1, k - 1));
+  const t = ctx.currentTime;
+  ambient.g.gain.setTargetAtTime(0.05 - night * 0.022, t, 0.6);
+  crickets(night > 0.5);
+}

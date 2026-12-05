@@ -250,7 +250,7 @@ function makeHealthBar() {
 }
 
 class Enemy {
-  constructor(manager, pos, wave, type = "rifle") {
+  constructor(manager, pos, wave, type = "rifle", elite = false) {
     this.manager = manager;
     this.type = type;
     const T = TYPES[type] || TYPES.rifle;
@@ -267,6 +267,14 @@ class Enemy {
     this.alive = true;
     this.dying = 0;
 
+    // élite: veterano con uniforme dorado — mucha más vida, más puntería
+    // y botín garantizado; puntúa el doble
+    this.elite = !!elite;
+    if (this.elite) {
+      this.hp *= 2.4;
+      this.maxHp = this.hp;
+    }
+
     this.pos = this.group.position.copy(pos);
     this.target = new THREE.Vector3();
     this.speed = (2.6 + rng() * 1.2) * Math.min(1.5, 1 + wave * 0.03) * T.speed;
@@ -275,6 +283,7 @@ class Enemy {
     this.fireTimer = 1 + rng() * 2;
     this.burst = 0;
     this.accuracy = Math.min(0.78, (0.24 + wave * 0.035)) * T.acc;
+    if (this.elite) this.accuracy = Math.min(0.86, this.accuracy + 0.08);
     this.fireRange = T.range;
     this.preferredDist = T.prefMin + rng() * (T.prefMax - T.prefMin);
     this.walkPhase = rng() * 10;
@@ -304,6 +313,15 @@ class Enemy {
         o.userData.part = part;
         this.hitMeshes.push(o);
       });
+    }
+
+    // tinte dorado del uniforme del élite (los materiales ya son clones por enemigo)
+    if (this.elite) {
+      const gold = new THREE.Color(0xc8a24a);
+      for (const m of this.hitMeshes) {
+        if (m.userData.part === "head") continue; // la piel no se tiñe
+        if (m.material && m.material.color) m.material.color.lerp(gold, 0.75);
+      }
     }
 
     const bar = makeHealthBar();
@@ -638,7 +656,9 @@ export class EnemyManager {
       const r = rng();
       if (w >= 4) type = r < 0.45 ? "rifle" : r < 0.75 ? "rusher" : "marksman";
       else if (w >= 2) type = r < 0.68 ? "rifle" : "rusher";
-      this.enemies.push(new Enemy(this, pos, w, type));
+      // desde la oleada 8 puede aparecer un élite dorado (hasta 1 de cada oleada)
+      const elite = w >= 8 && rng() < Math.min(0.22, 0.10 + w * 0.01);
+      this.enemies.push(new Enemy(this, pos, w, type, elite));
       // polvo de aparición: no surgen de la nada, llegan por la calle
       for (let k = 0; k < 3; k++) {
         this.fx.smoke(new THREE.Vector3(

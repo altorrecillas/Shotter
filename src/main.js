@@ -20,7 +20,7 @@ import { Grenades } from "./grenades.js";
 import { Pickups } from "./pickups.js";
 import { HUD, isTouchDevice } from "./hud.js";
 import { TouchControls } from "./touch.js";
-import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient } from "./audio.js";
+import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone } from "./audio.js";
 
 // ---------------- estado global ----------------
 const S = {
@@ -339,13 +339,15 @@ function applyHit(enemy, damage, headshot, point) {
     S.streakTimer = 4;
     let pts = 100 + (headshot ? 50 : 0);
     if (S.streak >= 3) pts += S.streak * 25;
+    if (enemy.elite) pts *= 2; // el élite dorado paga el doble
     S.score += pts;
     sfx.kill();
     hud.hitmarker(true);
-    hud.kill(headshot, S.streak);
-    // botín
+    hud.kill(headshot, S.streak, enemy.elite);
+    // botín (el élite suelta algo seguro)
     const r = Math.random();
-    if (r < 0.32) pickups.drop(enemy.pos, "ammo");
+    if (enemy.elite) pickups.drop(enemy.pos, r < 0.5 ? "ammo" : "health");
+    else if (r < 0.32) pickups.drop(enemy.pos, "ammo");
     else if (r < 0.52) pickups.drop(enemy.pos, "health");
   } else {
     headshot ? sfx.headshot() : sfx.hit();
@@ -577,6 +579,7 @@ function frame() {
       sky.material.uniforms.uDusk.value = THREE.MathUtils.clamp(S.tod, 0, 1);
       sky.material.uniforms.uNight.value = THREE.MathUtils.clamp(S.tod - 1, 0, 1);
       renderer.toneMappingExposure = 1.0 - THREE.MathUtils.clamp(S.tod - 1, 0, 1) * 0.2;
+      setAmbientTone(S.tod);
     }
 
     // --- mirada ---
@@ -722,6 +725,7 @@ window.__SHOTTER__ = {
     sky.material.uniforms.uDusk.value = THREE.MathUtils.clamp(v, 0, 1);
     sky.material.uniforms.uNight.value = THREE.MathUtils.clamp(v - 1, 0, 1);
     renderer.toneMappingExposure = 1.0 - THREE.MathUtils.clamp(v - 1, 0, 1) * 0.2;
+    setAmbientTone(v);
   },
   spawnWave: (n) => { enemies.spawnWave(n, player.pos); },
   killEnemy: (e) => onFireResult({ enemy: e, damage: 9999, headshot: true, point: e.pos.clone() }),

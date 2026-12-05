@@ -125,11 +125,12 @@ export class HUD {
     this._bannerT = 2.6;
   }
 
-  kill(headshot, streak = 0) {
+  kill(headshot, streak = 0, elite = false) {
     const item = document.createElement("div");
     item.className = "kf-item";
     const extra = streak >= 3 ? ` <b>¡RACHA x${streak}!</b>` : "";
-    item.innerHTML = `<b>TÚ</b> ${headshot ? '<span class="hs">[⊕]</span>' : "→"} ENEMIGO${extra}`;
+    const who = elite ? '<span class="hs">★ ÉLITE</span>' : "ENEMIGO";
+    item.innerHTML = `<b>TÚ</b> ${headshot ? '<span class="hs">[⊕]</span>' : "→"} ${who}${extra}`;
     this.el.killfeed.prepend(item);
     while (this.el.killfeed.children.length > 4) this.el.killfeed.lastChild.remove();
     setTimeout(() => item.remove(), 4200);

@@ -54,6 +54,8 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   al jugador.
 - **Muerte pseudo-rágalido**: el cuerpo se tumba en dirección aleatoria mientras las extremidades
   se relajan, levanta polvo al golpear el suelo y suena un golpe sordo.
+- **Élites dorados** desde la oleada 8: uniforme dorado, 2,4× vida, mejor puntería,
+  botín garantizado y puntos dobles.
 
 ### Presentación
 - Cielo procedural con **nubes FBM animadas** y entorno PBR derivado del cielo (PMREM).
