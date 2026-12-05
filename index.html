@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0e12">
+<link rel="icon" href="data:,">
+<title>SHOTTER — Operación Arena</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- ===================== HUD ===================== -->
+<div id="hud" class="hidden">
+  <div id="crosshair">
+    <div class="ch-line ch-t"></div>
+    <div class="ch-line ch-b"></div>
+    <div class="ch-line ch-l"></div>
+    <div class="ch-line ch-r"></div>
+    <div class="ch-dot"></div>
+    <div id="hitmarker" class="hidden">
+      <div class="hm hm1"></div><div class="hm hm2"></div><div class="hm hm3"></div><div class="hm hm4"></div>
+    </div>
+  </div>
+
+  <div id="radar-wrap"><canvas id="radar" width="140" height="140"></canvas></div>
+
+  <div id="wave-banner" class="hidden"><span id="wave-text"></span></div>
+
+  <div id="killfeed"></div>
+
+  <div id="hud-bottom">
+    <div id="health-wrap">
+      <div id="health-icon">✚</div>
+      <div id="health-bar"><div id="health-fill"></div></div>
+      <div id="health-num">100</div>
+    </div>
+    <div id="ammo-wrap">
+      <div id="ammo-num">30</div>
+      <div id="ammo-reserve">/ 90</div>
+      <div id="weapon-name">AR-15 «VÍBORA»</div>
+      <div id="reload-hint" class="hidden">RECARGANDO</div>
+    </div>
+  </div>
+
+  <div id="score-wrap">
+    <div id="score-label">PUNTOS</div>
+    <div id="score-num">0</div>
+    <div id="kills-num">0 ☠</div>
+  </div>
+
+  <div id="damage-vignette"></div>
+  <div id="lowhp-vignette" class="hidden"></div>
+  <div id="damage-dir"></div>
+  <div id="grenade-count">◉ ×<span id="grenade-num">2</span></div>
+
+  <button id="btn-pause-mobile" class="hidden" aria-label="Pausa">⏸</button>
+</div>
+
+<!-- ===================== Menú principal ===================== -->
+<div id="menu" class="overlay">
+  <div class="menu-inner">
+    <h1 id="title">SHOTTER</h1>
+    <div id="subtitle">OPERACIÓN ARENA</div>
+    <div class="menu-buttons">
+      <button id="btn-play" class="btn btn-primary">JUGAR</button>
+      <button id="btn-settings" class="btn">AJUSTES</button>
+      <button id="btn-help" class="btn">CÓMO JUGAR</button>
+    </div>
+    <div id="menu-footer">Three.js r170 · FPS arcade por oleadas</div>
+  </div>
+</div>
+
+<!-- ===================== Ajustes ===================== -->
+<div id="settings" class="overlay hidden">
+  <div class="panel">
+    <h2>AJUSTES</h2>
+    <div class="settings-grid">
+      <div class="set-row"><label>Calidad gráfica</label>
+        <select id="set-quality">
+          <option value="auto">Automática</option>
+          <option value="low">Baja</option>
+          <option value="medium">Media</option>
+          <option value="high">Alta</option>
+          <option value="extreme">Extrema</option>
+        </select>
+      </div>
+      <div class="set-row"><label>Resolución <span id="val-scale" class="val"></span></label>
+        <input type="range" id="set-scale" min="50" max="150" step="5">
+      </div>
+      <div class="set-row"><label>Sensibilidad <span id="val-sens" class="val"></span></label>
+        <input type="range" id="set-sens" min="20" max="300" step="5">
+      </div>
+      <div class="set-row"><label>Sensibilidad táctil <span id="val-tsens" class="val"></span></label>
+        <input type="range" id="set-tsens" min="20" max="300" step="5">
+      </div>
+      <div class="set-row"><label>Invertir eje Y</label>
+        <input type="checkbox" id="set-inverty">
+      </div>
+      <div class="set-row"><label>Asistencia de apuntado</label>
+        <input type="checkbox" id="set-aimassist">
+      </div>
+      <div class="set-row"><label>Controles zurdos</label>
+        <input type="checkbox" id="set-lefthanded">
+      </div>
+      <div class="set-row"><label>Joystick fijo</label>
+        <input type="checkbox" id="set-fixedjoy">
+      </div>
+      <div class="set-row"><label>Volumen <span id="val-vol" class="val"></span></label>
+        <input type="range" id="set-vol" min="0" max="100" step="5">
+      </div>
+      <div class="set-row"><label>Mostrar HUD</label>
+        <input type="checkbox" id="set-hud">
+      </div>
+    </div>
+    <div class="panel-buttons">
+      <button id="btn-edit-controls" class="btn">✥ MOVER BOTONES TÁCTILES</button>
+      <button id="btn-settings-back" class="btn btn-primary">VOLVER</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== Editor de controles táctiles ===================== -->
+<div id="touch-editor" class="hidden">
+  <div id="touch-editor-hint">Arrastra los botones para moverlos. Toca uno para seleccionarlo y cambiar su tamaño.</div>
+  <div id="touch-editor-panel" class="hidden">
+    <div class="set-row"><label>Tamaño</label><input type="range" id="edit-size" min="40" max="160" step="5"></div>
+    <div class="set-row"><label>Opacidad</label><input type="range" id="edit-opacity" min="20" max="100" step="5"></div>
+    <div class="panel-buttons">
+      <button id="edit-hide" class="btn">OCULTAR</button>
+      <button id="edit-deselect" class="btn">LISTO</button>
+    </div>
+  </div>
+  <button id="touch-editor-save" class="btn btn-primary">GUARDAR Y SALIR</button>
+</div>
+
+<!-- ===================== Ayuda ===================== -->
+<div id="help" class="overlay hidden">
+  <div class="panel">
+    <h2>CÓMO JUGAR</h2>
+    <div class="help-cols">
+      <div>
+        <h3>⌨️ Teclado y ratón</h3>
+        <ul>
+          <li><b>WASD</b> moverse · <b>Shift</b> esprintar</li>
+          <li><b>Ratón</b> apuntar · <b>Clic izq.</b> disparar</li>
+          <li><b>Clic der.</b> apuntar (ADS) · <b>Espacio</b> saltar</li>
+          <li><b>C</b> agacharse · <b>R</b> recargar · <b>Esc</b> pausa</li>
+          <li><b>Q/X</b> o <b>1/2</b> cambiar de arma</li>
+          <li><b>G</b> lanzar granada</li>
+        </ul>
+      </div>
+      <div>
+        <h3>📱 Móvil</h3>
+        <ul>
+          <li>Lado izquierdo: joystick para moverte</li>
+          <li>Lado derecho: desliza para mirar</li>
+          <li>Botones: DISPARAR, ADS, SALTO, RECARGA, AGACHAR, ESPRINT, ARMA, GRENA</li>
+          <li>Personaliza la posición y tamaño en Ajustes → Mover botones</li>
+        </ul>
+      </div>
+    </div>
+    <p class="help-note">Sobrevive a las oleadas. Los disparos a la cabeza hacen el doble de daño.
+    Los enemigos pueden soltar munición y botiquines. ¡Racha de bajas = más puntos!</p>
+    <div class="panel-buttons"><button id="btn-help-back" class="btn btn-primary">VOLVER</button></div>
+  </div>
+</div>
+
+<!-- ===================== Pausa ===================== -->
+<div id="pause" class="overlay hidden">
+  <div class="panel">
+    <h2>PAUSA</h2>
+    <div class="menu-buttons">
+      <button id="btn-resume" class="btn btn-primary">CONTINUAR</button>
+      <button id="btn-pause-settings" class="btn">AJUSTES</button>
+      <button id="btn-quit" class="btn">ABANDONAR</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== Fin de partida ===================== -->
+<div id="gameover" class="overlay hidden">
+  <div class="panel">
+    <h2 id="gameover-title">BAJA EN COMBATE</h2>
+    <div id="gameover-stats"></div>
+    <div class="menu-buttons">
+      <button id="btn-retry" class="btn btn-primary">REINTENTAR</button>
+      <button id="btn-menu" class="btn">MENÚ</button>
+    </div>
+  </div>
+</div>
+
+<div id="loading" class="overlay"><div class="menu-inner"><h1 id="title-sm">SHOTTER</h1><div id="loading-text">Cargando…</div></div></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

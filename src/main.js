@@ -1,0 +1,626 @@
+// SHOTTER — punto de entrada y bucle de juego
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
+import { createSky, buildSkyEnvironment, SUN_DIR } from "./sky.js";
+
+import { settings, loadSettings, saveSettings, resolveQuality, isMobile } from "./settings.js";
+import { createWorld } from "./world.js";
+import { Player } from "./player.js";
+import { WeaponManager } from "./weapons.js";
+import { EnemyManager } from "./enemies.js";
+import { FXManager, DustField } from "./fx.js";
+import { Grenades } from "./grenades.js";
+import { Pickups } from "./pickups.js";
+import { HUD, isTouchDevice } from "./hud.js";
+import { TouchControls } from "./touch.js";
+import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient } from "./audio.js";
+
+// ---------------- estado global ----------------
+const S = {
+  mode: "loading",          // loading | menu | playing | paused | gameover | edit
+  score: 0, kills: 0, streak: 0, streakTimer: 0,
+  wave: 0, waveState: "idle", waveTimer: 0, toSpawn: 0, spawnTimer: 0,
+  fps: 60, fpsAccum: 0, fpsFrames: 0,
+};
+
+loadSettings();
+
+// ---------------- renderer / escena ----------------
+const canvas = document.getElementById("game");
+let quality = resolveQuality();
+const renderer = new THREE.WebGLRenderer({
+  canvas, antialias: quality.antialias, powerPreference: "high-performance", stencil: false,
+});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatio) * (settings.scale / 100));
+renderer.shadowMap.enabled = quality.shadows;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+// entorno PBR derivado del propio cielo: reflejos coherentes con la atmósfera
+scene.environment = buildSkyEnvironment(renderer, 1.0);
+scene.environmentIntensity = 0.5;
+const sky = createSky(scene, renderer, { clouds: 1.0 });
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 1500);
+scene.add(camera);
+
+// pase de gradado de color: viñeta + grano + saturación (estilo cinematográfico)
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 },
+    uResolution: { value: new THREE.Vector2(1, 1) },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform vec2 uResolution;
+    varying vec2 vUv;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      // viñeta suave
+      vec2 p = vUv - 0.5;
+      float vig = 1.0 - dot(p, p) * 0.5;
+      c.rgb *= vig;
+      // grano de película sutil
+      float g = hash(vUv * uResolution + mod(uTime, 100.0));
+      c.rgb += (g - 0.5) * 0.028;
+      // saturación y balance de color (sombras frías, luces cálidas)
+      float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+      c.rgb = mix(vec3(l), c.rgb, 1.1);
+      c.rgb *= mix(vec3(0.97, 0.99, 1.04), vec3(1.04, 1.0, 0.95), smoothstep(0.15, 0.8, l));
+      gl_FragColor = c;
+    }`,
+};
+
+let composer = null, bloomPass = null, smaaPass = null, gradePass = null;
+function buildComposer() {
+  composer?.dispose?.();
+  const samples = quality.antialias ? 4 : 0;
+  const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+    type: THREE.HalfFloatType, samples,
+  });
+  composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  if (quality.bloom) {
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.28, 0.7, 0.88);
+    composer.addPass(bloomPass);
+  } else bloomPass = null;
+  composer.addPass(new OutputPass());
+  if (quality.name !== "low" && quality.name !== "medium") {
+    smaaPass = new SMAAPass(window.innerWidth, window.innerHeight);
+    composer.addPass(smaaPass);
+  } else smaaPass = null;
+  gradePass = new ShaderPass(GradeShader);
+  gradePass.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+  composer.addPass(gradePass);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  composer.setPixelRatio(renderer.getPixelRatio());
+}
+buildComposer();
+
+// ---------------- juego ----------------
+const world = createWorld(scene, quality);
+const fx = new FXManager(scene, quality);
+const player = new Player(camera, world);
+const enemies = new EnemyManager(scene, world, fx);
+const weapons = new WeaponManager(camera, scene, fx, () => enemies.getTargets());
+const pickups = new Pickups(scene);
+const hud = new HUD();
+const dust = new DustField(scene, Math.floor(170 * quality.particles), 32);
+
+const grenades = new Grenades(scene, fx, world.colliders, {
+  onDamage: (pos, radius) => {
+    for (const e of enemies.enemies) {
+      if (!e.alive) continue;
+      const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
+      if (d > radius) continue;
+      const dmg = 150 * (1 - d / radius) + 25;
+      applyHit(e, dmg, false, pos);
+    }
+  },
+  onExplode: (pos) => {
+    const d = player.pos.distanceTo(pos);
+    sfx.boom(d);
+    player.shake = Math.min(1.4, player.shake + Math.max(0, 1 - d / 20) * 0.9);
+  },
+});
+
+const input = {
+  moveX: 0, moveY: 0,
+  lookDX: 0, lookDY: 0,
+  fire: false, ads: false, jump: false, crouch: false,
+  sprint: false, sprintToggle: false, joySprint: false,
+  reload: false,
+};
+
+const touch = new TouchControls(document.body, input, camera);
+
+enemies.onPlayerHit = (dmg, fromPos) => {
+  player.damage(dmg);
+  hud.damageFlash();
+  if (fromPos) hud.damageDir(fromPos, player.pos.x, player.pos.z, player.yaw);
+};
+
+// ---------------- teclado y ratón ----------------
+const keys = new Set();
+let mouseLocked = false;
+
+window.addEventListener("keydown", (e) => {
+  if (e.repeat) return;
+  keys.add(e.code);
+  if (S.mode === "playing") {
+    if (e.code === "KeyR") input.reload = true;
+    if (e.code === "KeyG") input.grenade = true;
+    if (e.code === "KeyQ" || e.code === "KeyX") weapons.cycle();
+    if (e.code === "Digit1") weapons.switchTo(0);
+    if (e.code === "Digit2") weapons.switchTo(1);
+    if (e.code === "Space") { input.jump = true; e.preventDefault(); }
+    if (e.code === "Escape") pauseGame();
+  } else if (S.mode === "paused" && e.code === "Escape") resumeGame();
+});
+window.addEventListener("keyup", (e) => keys.delete(e.code));
+
+canvas.addEventListener("mousedown", (e) => {
+  if (S.mode !== "playing" || !mouseLocked) return;
+  if (e.button === 0) input.fire = true;
+  if (e.button === 2) input.ads = true;
+});
+window.addEventListener("mouseup", (e) => {
+  if (e.button === 0) input.fire = false;
+  if (e.button === 2) input.ads = false;
+});
+window.addEventListener("contextmenu", (e) => e.preventDefault());
+
+window.addEventListener("mousemove", (e) => {
+  if (S.mode !== "playing" || !mouseLocked) return;
+  input.lookDX += e.movementX;
+  input.lookDY += e.movementY;
+});
+
+document.addEventListener("pointerlockchange", () => {
+  mouseLocked = document.pointerLockElement === canvas;
+  if (!mouseLocked && S.mode === "playing" && !isTouchDevice()) pauseGame();
+});
+
+function requestLock() {
+  if (!isTouchDevice()) canvas.requestPointerLock?.();
+}
+
+// ---------------- asistencia de apuntado (rotacional, suave) ----------------
+const _fwd = new THREE.Vector3(), _toE = new THREE.Vector3();
+function applyAimAssist(dt) {
+  if (!settings.aimassist || !(input.ads || input.fire)) return;
+  if (!isTouchDevice()) return;
+  camera.getWorldDirection(_fwd);
+  let best = null, bestAngle = 0.085; // ~5°
+  const eye = player.getEyePos(_toE.clone());
+  for (const e of enemies.enemies) {
+    if (!e.alive) continue;
+    const d = _toE.distanceTo(e.pos);
+    if (d > 70) continue;
+    const ang = _fwd.angleTo(new THREE.Vector3(e.pos.x - eye.x, e.pos.y + 1.3 - eye.y, e.pos.z - eye.z).normalize());
+    if (ang < bestAngle) { bestAngle = ang; best = e; }
+  }
+  if (!best) return;
+  const targetDir = new THREE.Vector3(best.pos.x - eye.x, best.pos.y + 1.35 - eye.y, best.pos.z - eye.z).normalize();
+  const tYaw = Math.atan2(-targetDir.x, -targetDir.z);
+  const tPitch = Math.asin(THREE.MathUtils.clamp(targetDir.y, -1, 1));
+  let dy = tYaw - player.yaw;
+  while (dy > Math.PI) dy -= Math.PI * 2;
+  while (dy < -Math.PI) dy += Math.PI * 2;
+  const k = Math.min(1, dt * 4.2) * (1 - bestAngle / 0.085) * 0.8;
+  player.yaw += dy * k;
+  player.pitch += (tPitch - player.pitch) * k;
+}
+
+// ---------------- oleadas ----------------
+function startWave() {
+  S.wave++;
+  const cap = quality.enemiesCap;
+  S.toSpawn = Math.min(cap, 3 + S.wave * 2);
+  S.spawnTimer = 0.5;
+  S.waveState = "spawning";
+  hud.showWave(S.wave);
+  sfx.wave();
+  // spawn progresivo: marcar cuánta oleada va
+  S.waveTotal = S.toSpawn;
+}
+
+function spawnNext() {
+  const n = 1 + Math.floor(Math.random() * Math.min(3, 1 + S.wave / 3));
+  const count = Math.min(n, S.toSpawn);
+  enemies.spawnWave(count, player.pos);
+  S.toSpawn -= count;
+  if (S.toSpawn <= 0) S.waveState = "fighting";
+}
+
+function updateWaves(dt) {
+  if (S.waveState === "idle") {
+    S.waveTimer -= dt;
+    if (S.waveTimer <= 0) startWave();
+  } else if (S.waveState === "spawning") {
+    S.spawnTimer -= dt;
+    if (S.spawnTimer <= 0) {
+      spawnNext();
+      S.spawnTimer = 1.1;
+    }
+    if (S.waveState === "fighting" && enemies.alive === 0) waveCleared();
+  } else if (S.waveState === "fighting") {
+    if (enemies.alive === 0) waveCleared();
+  }
+}
+
+function waveCleared() {
+  S.waveState = "idle";
+  S.waveTimer = 5;
+  S.score += 200 + S.wave * 100;
+  player.health = Math.min(player.maxHealth, player.health + 35);
+  // suministro entre oleadas: munición y botiquín cerca del jugador
+  const a = Math.random() * Math.PI * 2;
+  pickups.drop(new THREE.Vector3(player.pos.x + Math.cos(a) * 3, 0, player.pos.z + Math.sin(a) * 3), "ammo");
+  pickups.drop(new THREE.Vector3(player.pos.x + Math.cos(a + 2.1) * 3, 0, player.pos.z + Math.sin(a + 2.1) * 3), "health");
+  // +1 granada por oleada
+  if (grenades.count < grenades.maxCount) {
+    grenades.count++;
+    hud.setGrenades(grenades.count);
+  }
+  const el = document.getElementById("wave-text");
+  el.textContent = "ZONA DESPEJADA +" + (200 + S.wave * 100);
+  document.getElementById("wave-banner").classList.remove("hidden");
+  setTimeout(() => document.getElementById("wave-banner").classList.add("hidden"), 2600);
+}
+
+// ---------------- puntuación y daño ----------------
+function applyHit(enemy, damage, headshot, point) {
+  const killed = enemy.takeDamage(damage, point);
+  if (killed) {
+    S.kills++;
+    S.streak++;
+    S.streakTimer = 4;
+    let pts = 100 + (headshot ? 50 : 0);
+    if (S.streak >= 3) pts += S.streak * 25;
+    S.score += pts;
+    sfx.kill();
+    hud.hitmarker(true);
+    hud.kill(headshot, S.streak);
+    // botín
+    const r = Math.random();
+    if (r < 0.32) pickups.drop(enemy.pos, "ammo");
+    else if (r < 0.52) pickups.drop(enemy.pos, "health");
+  } else {
+    headshot ? sfx.headshot() : sfx.hit();
+    hud.hitmarker(false);
+  }
+}
+
+function onFireResult(hit) {
+  applyHit(hit.enemy, hit.damage, hit.headshot, hit.point);
+}
+
+function onPlayerDeath() {
+  sfx.gameover();
+  stopAmbient();
+  setTimeout(() => {
+    S.mode = "gameover";
+    touch.setEnabled(false);
+    hud.show(false);
+    document.exitPointerLock?.();
+    const stats = document.getElementById("gameover-stats");
+    stats.innerHTML =
+      `Puntuación<br><b>${S.score}</b><br><br>` +
+      `Oleadas superadas: <b>${Math.max(0, S.wave - 1)}</b><br>` +
+      `Bajas: <b>${S.kills}</b>`;
+    document.getElementById("gameover").classList.remove("hidden");
+  }, 2300);
+}
+
+// ---------------- controles de estado ----------------
+function startGame() {
+  resumeAudio();
+  S.mode = "playing";
+  S.deathHandled = false;
+  S.score = 0; S.kills = 0; S.streak = 0; S.wave = 0;
+  S.waveState = "idle"; S.waveTimer = 2.5; S.toSpawn = 0;
+  enemies.clear();
+  fx.clear();
+  pickups.clear();
+  grenades.reset();
+  weapons.reset();
+  hud.setWeaponName(weapons.active.def.name);
+  hud.setGrenades(grenades.count);
+  player.reset(world.spawnPoints[0]);
+  camera.fov = 75; camera.updateProjectionMatrix();
+  hideAllOverlays();
+  hud.show(true);
+  startAmbient();
+  requestLock();
+  if (isTouchDevice() || isMobile) touch.setEnabled(true);
+}
+
+function pauseGame() {
+  if (S.mode !== "playing") return;
+  S.mode = "paused";
+  touch.setEnabled(false);
+  document.exitPointerLock?.();
+  document.getElementById("pause").classList.remove("hidden");
+}
+
+function resumeGame() {
+  if (S.mode !== "paused") return;
+  S.mode = "playing";
+  document.getElementById("pause").classList.add("hidden");
+  touch.setEnabled(true);
+  requestLock();
+}
+
+function quitToMenu() {
+  S.mode = "menu";
+  touch.setEnabled(false);
+  hud.show(false);
+  stopAmbient();
+  enemies.clear();
+  pickups.clear();
+  grenades.reset();
+  document.exitPointerLock?.();
+  hideAllOverlays();
+  document.getElementById("menu").classList.remove("hidden");
+}
+
+function hideAllOverlays() {
+  for (const id of ["menu", "settings", "help", "pause", "gameover", "loading"]) {
+    document.getElementById(id).classList.add("hidden");
+  }
+}
+
+// ---------------- menús ----------------
+const $ = (id) => document.getElementById(id);
+
+$("btn-play").addEventListener("click", () => { sfx.click(); startGame(); });
+$("btn-retry").addEventListener("click", () => { sfx.click(); startGame(); });
+$("btn-menu").addEventListener("click", () => { sfx.click(); quitToMenu(); });
+$("btn-resume").addEventListener("click", () => { sfx.click(); resumeGame(); });
+$("btn-quit").addEventListener("click", () => { sfx.click(); quitToMenu(); });
+$("btn-pause-mobile").addEventListener("click", () => pauseGame());
+
+$("btn-settings").addEventListener("click", () => { sfx.click(); hideAllOverlays(); $("settings").classList.remove("hidden"); syncSettingsUI(); });
+$("btn-pause-settings").addEventListener("click", () => { sfx.click(); hideAllOverlays(); $("settings").classList.remove("hidden"); syncSettingsUI(); S._settingsFrom = "pause"; });
+$("btn-settings-back").addEventListener("click", () => {
+  sfx.click();
+  hideAllOverlays();
+  if (S._settingsFrom === "pause") { S._settingsFrom = null; $("pause").classList.remove("hidden"); }
+  else $("menu").classList.remove("hidden");
+});
+$("btn-help").addEventListener("click", () => { sfx.click(); hideAllOverlays(); $("help").classList.remove("hidden"); });
+$("btn-help-back").addEventListener("click", () => { sfx.click(); hideAllOverlays(); $("menu").classList.remove("hidden"); });
+
+// ---------------- ajustes UI ----------------
+function syncSettingsUI() {
+  $("set-quality").value = settings.quality;
+  $("set-scale").value = settings.scale; $("val-scale").textContent = settings.scale + "%";
+  $("set-sens").value = settings.sens; $("val-sens").textContent = settings.sens + "%";
+  $("set-tsens").value = settings.tsens; $("val-tsens").textContent = settings.tsens + "%";
+  $("set-inverty").checked = settings.inverty;
+  $("set-aimassist").checked = settings.aimassist;
+  $("set-lefthanded").checked = settings.lefthanded;
+  $("set-fixedjoy").checked = settings.fixedjoy;
+  $("set-vol").value = settings.vol; $("val-vol").textContent = settings.vol + "%";
+  $("set-hud").checked = settings.hud;
+}
+
+$("set-quality").addEventListener("change", (e) => { settings.quality = e.target.value; saveSettings(); applyQuality(); });
+$("set-scale").addEventListener("input", (e) => { settings.scale = +e.target.value; $("val-scale").textContent = settings.scale + "%"; saveSettings(); applyRendererSize(); });
+$("set-sens").addEventListener("input", (e) => { settings.sens = +e.target.value; $("val-sens").textContent = settings.sens + "%"; saveSettings(); });
+$("set-tsens").addEventListener("input", (e) => { settings.tsens = +e.target.value; $("val-tsens").textContent = settings.tsens + "%"; saveSettings(); });
+$("set-inverty").addEventListener("change", (e) => { settings.inverty = e.target.checked; saveSettings(); });
+$("set-aimassist").addEventListener("change", (e) => { settings.aimassist = e.target.checked; saveSettings(); });
+$("set-lefthanded").addEventListener("change", (e) => { settings.lefthanded = e.target.checked; saveSettings(); touch.refreshLayout(); });
+$("set-fixedjoy").addEventListener("change", (e) => { settings.fixedjoy = e.target.checked; saveSettings(); touch.refreshLayout(); });
+$("set-vol").addEventListener("input", (e) => { settings.vol = +e.target.value; $("val-vol").textContent = settings.vol + "%"; setVolume(settings.vol); saveSettings(); });
+$("set-hud").addEventListener("change", (e) => { settings.hud = e.target.checked; saveSettings(); hud.show(S.mode === "playing"); });
+
+function applyRendererSize() {
+  const pr = Math.min(window.devicePixelRatio || 1, quality.pixelRatio) * (settings.scale / 100);
+  renderer.setPixelRatio(pr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  if (composer) { composer.setPixelRatio(pr); composer.setSize(window.innerWidth, window.innerHeight); }
+}
+
+function applyQuality() {
+  quality = resolveQuality();
+  renderer.shadowMap.enabled = quality.shadows;
+  scene.traverse((o) => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => m && (m.needsUpdate = true)); } });
+  buildComposer();
+  applyRendererSize();
+}
+
+// ---------------- editor táctil ----------------
+$("btn-edit-controls").addEventListener("click", () => {
+  sfx.click();
+  hideAllOverlays();
+  $("touch-editor").classList.remove("hidden");
+  touch.enterEdit();
+  S.mode = "edit";
+});
+$("touch-editor-save").addEventListener("click", () => {
+  sfx.click();
+  touch.save();
+  touch.exitEdit();
+  $("touch-editor").classList.add("hidden");
+  S.mode = "menu";
+  $("menu").classList.remove("hidden");
+});
+
+// ---------------- resize ----------------
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  if (composer) composer.setSize(window.innerWidth, window.innerHeight);
+  if (smaaPass) smaaPass.setSize(window.innerWidth * renderer.getPixelRatio(), window.innerHeight * renderer.getPixelRatio());
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && S.mode === "playing") pauseGame();
+});
+
+// ---------------- bucle principal ----------------
+const clock = new THREE.Clock();
+
+function frame() {
+  requestAnimationFrame(frame);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(0.05, rawDt);
+
+  // FPS (con tiempo real, sin clamp)
+  S.fpsAccum += rawDt; S.fpsFrames++;
+  if (S.fpsAccum >= 0.5) { S.fps = Math.round(S.fpsFrames / S.fpsAccum); S.fpsAccum = 0; S.fpsFrames = 0; }
+
+  if (S.mode === "playing") {
+    // --- entrada combinada teclado + táctil ---
+    const kb = {
+      moveX: (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0),
+      moveY: (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0),
+      sprint: keys.has("ShiftLeft") || keys.has("ShiftRight"),
+      crouch: keys.has("KeyC") || keys.has("ControlLeft"),
+    };
+    input.moveX = THREE.MathUtils.clamp(kb.moveX + input.moveX, -1, 1);
+    input.moveY = THREE.MathUtils.clamp(kb.moveY + input.moveY, -1, 1);
+    input.sprint = kb.sprint || input.sprintToggle || input.joySprint;
+    input.crouch = kb.crouch || input.crouch;
+
+    // --- mirada ---
+    if (input.lookDX || input.lookDY) {
+      player.look(input.lookDX, input.lookDY, settings.sens / 100, settings.inverty);
+      input.lookDX = 0; input.lookDY = 0;
+    }
+    applyAimAssist(dt);
+
+    // --- sistemas ---
+    player.update(dt, input);
+
+    // cambio de arma
+    if (input.wpnSwitch) {
+      input.wpnSwitch = false;
+      weapons.cycle();
+    }
+    const wasActive = weapons.activeIdx;
+    weapons.update(dt, input, player, camera, onFireResult);
+    if (wasActive !== weapons.activeIdx) hud.setWeaponName(weapons.active.def.name);
+
+    // granadas
+    if (input.grenade) {
+      input.grenade = false;
+      if (grenades.canThrow() && player.alive) {
+        const dir = player.getForward();
+        grenades.throwGrenade(player.getEyePos(), dir);
+        hud.setGrenades(grenades.count);
+      } else {
+        sfx.empty();
+      }
+    }
+    grenades.update(dt);
+
+    enemies.update(dt, player, camera);
+    pickups.update(dt, player.pos, (kind) => {
+      if (kind === "ammo") {
+        const w = weapons.active;
+        w.reserve = Math.min(w.def.reserveMax, w.reserve + Math.ceil(w.def.magSize * 0.6));
+      } else {
+        player.health = Math.min(player.maxHealth, player.health + 30);
+      }
+    });
+    fx.update(dt);
+    updateWaves(dt);
+
+    // racha
+    if (S.streakTimer > 0) { S.streakTimer -= dt; if (S.streakTimer <= 0) S.streak = 0; }
+
+    // muerte (cualquier fuente de daño)
+    if (!player.alive && !S.deathHandled) { S.deathHandled = true; onPlayerDeath(); }
+
+    // el sol sigue al jugador (sombras de calidad)
+    world.sun.position.copy(player.pos).addScaledVector(SUN_DIR, 120);
+    world.sun.target.position.copy(player.pos);
+    dust.update(dt, player.pos);
+
+    // polvo levantado al esprintar
+    if (player.onGround && Math.hypot(player.vel.x, player.vel.z) > 5.5) {
+      S.dustT = (S.dustT || 0) - dt;
+      if (S.dustT <= 0) {
+        S.dustT = 0.3;
+        fx.smoke(new THREE.Vector3(player.pos.x, 0.12, player.pos.z), 0.26);
+      }
+    }
+
+    // HUD
+    hud.update(dt, {
+      health: player.health, maxHealth: player.maxHealth,
+      ammo: weapons.active.ammo, reserve: weapons.active.reserve, reloading: weapons.reloading,
+      score: S.score, kills: S.kills,
+      spread: weapons.currentSpread(), ads: weapons.active.adsT > 0.5,
+      px: player.pos.x, pz: player.pos.z, yaw: player.yaw,
+      enemies: enemies.enemies.map((e) => ({ x: e.pos.x, z: e.pos.z, alive: e.alive })),
+    });
+  }
+
+  // render siempre (el menú muestra la escena de fondo)
+  sky.update(dt);
+  if (gradePass) gradePass.uniforms.uTime.value += dt;
+  if (composer) composer.render();
+  else renderer.render(scene, camera);
+}
+
+// ---------------- arranque ----------------
+function boot() {
+  // cámara de menú: vista aérea lenta del mapa
+  camera.position.set(0, 26, 44);
+  camera.lookAt(0, 2, 0);
+  S.mode = "menu";
+  $("loading").classList.add("hidden");
+  frame();
+
+  // menú: órbita suave
+  const menuTick = () => {
+    if (S.mode === "menu") {
+      const t = performance.now() * 0.00006;
+      camera.position.set(Math.sin(t) * 52, 24 + Math.sin(t * 1.7) * 4, Math.cos(t) * 52);
+      camera.lookAt(0, 3, 0);
+    }
+    requestAnimationFrame(menuTick);
+  };
+  menuTick();
+}
+
+boot();
+
+// API para pruebas automatizadas
+window.__SHOTTER__ = {
+  get state() { return { mode: S.mode, fps: S.fps, score: S.score, kills: S.kills, wave: S.wave, alive: enemies.alive, enemiesTotal: enemies.enemies.length, health: player.health }; },
+  start: startGame,
+  pause: pauseGame,
+  resume: resumeGame,
+  quit: quitToMenu,
+  settings,
+  input,
+  quality: () => quality.name,
+  player, enemies, weapons, grenades, pickups, world,
+  get weapon() { return weapons.active; },
+  _S: S,
+  spawnWave: (n) => { enemies.spawnWave(n, player.pos); },
+  killEnemy: (e) => onFireResult({ enemy: e, damage: 9999, headshot: true, point: e.pos.clone() }),
+  errors: [],
+};
+window.addEventListener("error", (e) => window.__SHOTTER__.errors.push(String(e.message)));

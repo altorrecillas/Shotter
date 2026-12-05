@@ -1,0 +1,83 @@
+// Botín: cajas de munición y botiquines que sueltan los enemigos
+import * as THREE from "three";
+import { sfx } from "./audio.js";
+
+let ammoTex = null, healTex = null;
+
+function makePickupTex(kind) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  if (kind === "ammo") {
+    g.fillStyle = "#4a4432";
+    g.fillRect(0, 0, 64, 64);
+    g.fillStyle = "#c9a83c";
+    g.fillRect(6, 26, 52, 12);
+    g.fillStyle = "#2a2618";
+    g.font = "bold 14px sans-serif";
+    g.textAlign = "center";
+    g.fillText("AMMO", 32, 37);
+  } else {
+    g.fillStyle = "#e8e4dc";
+    g.fillRect(0, 0, 64, 64);
+    g.fillStyle = "#c22a2a";
+    g.fillRect(26, 10, 12, 44);
+    g.fillRect(10, 26, 44, 12);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const PICKUP_GEO = new THREE.BoxGeometry(0.45, 0.3, 0.32);
+
+export class Pickups {
+  constructor(scene) {
+    this.scene = scene;
+    this.items = [];
+    ammoTex = ammoTex || makePickupTex("ammo");
+    healTex = healTex || makePickupTex("heal");
+    this.matAmmo = new THREE.MeshStandardMaterial({ map: ammoTex, roughness: 0.6, emissive: 0x332a10, emissiveIntensity: 0.5 });
+    this.matHeal = new THREE.MeshStandardMaterial({ map: healTex, roughness: 0.5, emissive: 0x221010, emissiveIntensity: 0.4 });
+  }
+
+  drop(pos, kind) {
+    if (this.items.length > 8) return;
+    const mesh = new THREE.Mesh(PICKUP_GEO, kind === "ammo" ? this.matAmmo : this.matHeal);
+    mesh.position.set(pos.x, 0.35, pos.z);
+    mesh.castShadow = true;
+    this.scene.add(mesh);
+    this.items.push({ mesh, kind, life: 25, phase: Math.random() * 6 });
+  }
+
+  update(dt, playerPos, onPickup) {
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const it = this.items[i];
+      it.life -= dt;
+      it.phase += dt * 3;
+      it.mesh.rotation.y += dt * 1.5;
+      it.mesh.position.y = 0.35 + Math.sin(it.phase) * 0.08;
+      // parpadeo cuando está a punto de desaparecer
+      it.mesh.visible = it.life > 5 || Math.sin(it.life * 10) > -0.3;
+
+      const dx = it.mesh.position.x - playerPos.x;
+      const dz = it.mesh.position.z - playerPos.z;
+      if (dx * dx + dz * dz < 1.6 && Math.abs(playerPos.y) < 2) {
+        onPickup(it.kind);
+        sfx.pickup();
+        this.scene.remove(it.mesh);
+        this.items.splice(i, 1);
+        continue;
+      }
+      if (it.life <= 0) {
+        this.scene.remove(it.mesh);
+        this.items.splice(i, 1);
+      }
+    }
+  }
+
+  clear() {
+    for (const it of this.items) this.scene.remove(it.mesh);
+    this.items.length = 0;
+  }
+}

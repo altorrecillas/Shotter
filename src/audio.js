@@ -1,0 +1,149 @@
+// Audio procedural con WebAudio (sin archivos externos)
+import { settings } from "./settings.js";
+
+let ctx = null;
+let master = null;
+let noiseBuf = null;
+let ambient = null;
+
+function ensure() {
+  if (ctx) return true;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = settings.vol / 100;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 6;
+    master.connect(comp); comp.connect(ctx.destination);
+    // buffer de ruido reutilizable (2 s)
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return true;
+  } catch { return false; }
+}
+
+export function resumeAudio() {
+  if (!ensure()) return;
+  if (ctx.state === "suspended") ctx.resume();
+}
+
+export function setVolume(v) {
+  settings.vol = v;
+  if (master) master.gain.value = v / 100;
+}
+
+function noise(dur, { gain = 0.5, freq = 2000, type = "lowpass", q = 0.7, decay = null, attack = 0.001 } = {}) {
+  if (!ensure()) return;
+  const t = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  src.loop = true;
+  const f = ctx.createBiquadFilter();
+  f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(gain, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + (decay ?? dur));
+  src.connect(f); f.connect(g); g.connect(master);
+  src.start(t, Math.random() * 1.5);
+  src.stop(t + dur + 0.05);
+}
+
+function tone(freq, dur, { gain = 0.3, type = "sine", slide = null, attack = 0.002 } = {}) {
+  if (!ensure()) return;
+  const t = ctx.currentTime;
+  const o = ctx.createOscillator();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, slide), t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(gain, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+
+export const sfx = {
+  shot() {
+    noise(0.22, { gain: 0.9, freq: 900, decay: 0.16 });
+    noise(0.06, { gain: 0.5, freq: 5200, type: "highpass" });
+    tone(160, 0.09, { gain: 0.5, type: "triangle", slide: 60 });
+  },
+  shotgun() {
+    noise(0.42, { gain: 1.0, freq: 500, decay: 0.34 });
+    noise(0.09, { gain: 0.6, freq: 3200, type: "highpass" });
+    tone(90, 0.22, { gain: 0.7, type: "triangle", slide: 38 });
+  },
+  boom(dist = 0) {
+    const v = Math.max(0.15, 1 - dist * 0.02);
+    noise(1.1, { gain: 1.1 * v, freq: 300, decay: 0.9, attack: 0.004 });
+    noise(0.15, { gain: 0.8 * v, freq: 4000, type: "highpass" });
+    tone(60, 0.7, { gain: 0.9 * v, type: "sine", slide: 24 });
+  },
+  pickup() { tone(880, 0.08, { gain: 0.2, type: "triangle", slide: 1320 }); tone(1320, 0.1, { gain: 0.15, slide: 1760 }); },
+  enemyShot(dist, pan = 0) {
+    if (!ensure()) return;
+    const v = Math.max(0.05, 0.55 - dist * 0.006);
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.value = Math.max(400, 2400 - dist * 30); // lejanía = más grave
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    let out = g;
+    if (ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(p); p.connect(master);
+    } else {
+      g.connect(master);
+    }
+    src.connect(f); f.connect(g);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + 0.3);
+    tone(110, 0.08, { gain: v * 0.6, type: "triangle", slide: 50 });
+  },
+  hit() { tone(1250, 0.05, { gain: 0.28, type: "square", slide: 900 }); },
+  headshot() { tone(1600, 0.06, { gain: 0.32, type: "square", slide: 500 }); tone(2400, 0.08, { gain: 0.2, slide: 1200 }); },
+  kill() { tone(700, 0.1, { gain: 0.3, type: "triangle", slide: 1400 }); tone(1050, 0.14, { gain: 0.22, slide: 2100 }); },
+  impact(dist) { noise(0.08, { gain: Math.min(0.35, 0.3 - dist * 0.004), freq: 1400, decay: 0.06 }); },
+  reloadStart() { noise(0.05, { gain: 0.3, freq: 3000, type: "highpass" }); tone(500, 0.05, { gain: 0.15, type: "square" }); },
+  reloadDone() { noise(0.06, { gain: 0.35, freq: 2200, type: "highpass" }); tone(800, 0.06, { gain: 0.2, type: "square", slide: 1200 }); },
+  empty() { tone(2000, 0.04, { gain: 0.22, type: "square", slide: 1400 }); },
+  hurt() { noise(0.25, { gain: 0.5, freq: 500, decay: 0.2 }); tone(90, 0.25, { gain: 0.4, slide: 45 }); },
+  jump() { noise(0.08, { gain: 0.12, freq: 800 }); },
+  land() { noise(0.12, { gain: 0.25, freq: 400, decay: 0.1 }); },
+  step() { noise(0.05, { gain: 0.07, freq: 600, decay: 0.04 }); },
+  wave() { tone(440, 0.5, { gain: 0.25, type: "sawtooth", slide: 440 }); tone(554, 0.5, { gain: 0.2, slide: 554 }); tone(659, 0.7, { gain: 0.22, slide: 659 }); },
+  click() { tone(900, 0.04, { gain: 0.15, type: "square", slide: 700 }); },
+  gameover() { tone(300, 1.2, { gain: 0.3, type: "sawtooth", slide: 60 }); },
+};
+
+export function startAmbient() {
+  if (!ensure() || ambient) return;
+  // viento: ruido filtrado con modulación lenta
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf; src.loop = true;
+  const f = ctx.createBiquadFilter();
+  f.type = "bandpass"; f.frequency.value = 300; f.Q.value = 0.4;
+  const g = ctx.createGain(); g.gain.value = 0.05;
+  const lfo = ctx.createOscillator(); lfo.frequency.value = 0.13;
+  const lfoG = ctx.createGain(); lfoG.gain.value = 120;
+  lfo.connect(lfoG); lfoG.connect(f.frequency);
+  src.connect(f); f.connect(g); g.connect(master);
+  src.start(); lfo.start();
+  ambient = { src, lfo, g };
+}
+
+export function stopAmbient() {
+  if (!ambient) return;
+  try { ambient.src.stop(); ambient.lfo.stop(); } catch { /* ya parado */ }
+  ambient = null;
+}

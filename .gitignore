@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# capturadas locales / temporales
+shots/
+*.log
+
+# editores / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# artefactos sueltos de ejecuciones
+/[0-9][0-9]*/

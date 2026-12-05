@@ -1,0 +1,382 @@
+// Efectos visuales: chispas, decals, trazadoras, humo, casquillos
+import * as THREE from "three";
+
+function softCircleTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.4, "rgba(255,255,255,0.55)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  return t;
+}
+
+function bulletHoleTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  g.clearRect(0, 0, 64, 64);
+  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, "rgba(10,8,6,0.95)");
+  grad.addColorStop(0.35, "rgba(30,25,20,0.8)");
+  grad.addColorStop(0.7, "rgba(90,80,65,0.35)");
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = grad;
+  g.beginPath(); g.arc(32, 32, 30, 0, Math.PI * 2); g.fill();
+  return new THREE.CanvasTexture(c);
+}
+
+export class DustField {
+  // polvo/las partículas ambientales flotando alrededor del jugador
+  constructor(scene, count = 160, radius = 30) {
+    this.count = count;
+    this.radius = radius;
+    this.center = new THREE.Vector3();
+    this.pos = new Float32Array(count * 3);
+    this.vel = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) this._respawn(i, true);
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute("position", new THREE.BufferAttribute(this.pos, 3));
+    this.mat = new THREE.PointsMaterial({
+      color: 0xd8cfae, size: 0.06, transparent: true, opacity: 0.5,
+      depthWrite: false, sizeAttenuation: true,
+    });
+    this.points = new THREE.Points(this.geo, this.mat);
+    this.points.frustumCulled = false;
+    scene.add(this.points);
+  }
+
+  _respawn(i, anywhere = false) {
+    const r = this.radius;
+    const a = Math.random() * Math.PI * 2;
+    const d = anywhere ? Math.random() * r : r * (0.7 + Math.random() * 0.3);
+    this.pos[i * 3] = this.center.x + Math.cos(a) * d;
+    this.pos[i * 3 + 1] = 0.2 + Math.random() * 7;
+    this.pos[i * 3 + 2] = this.center.z + Math.sin(a) * d;
+    this.vel[i * 3] = (Math.random() - 0.5) * 0.3;
+    this.vel[i * 3 + 1] = 0.05 + Math.random() * 0.12;
+    this.vel[i * 3 + 2] = (Math.random() - 0.5) * 0.3;
+  }
+
+  update(dt, playerPos) {
+    this.center.lerp(playerPos, Math.min(1, dt * 2));
+    const r2 = this.radius * this.radius;
+    for (let i = 0; i < this.count; i++) {
+      this.pos[i * 3] += this.vel[i * 3] * dt;
+      this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
+      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+      const dx = this.pos[i * 3] - this.center.x;
+      const dz = this.pos[i * 3 + 2] - this.center.z;
+      if (dx * dx + dz * dz > r2 || this.pos[i * 3 + 1] > 8) this._respawn(i);
+    }
+    this.geo.attributes.position.needsUpdate = true;
+  }
+
+  dispose(scene) {
+    scene.remove(this.points);
+    this.geo.dispose();
+    this.mat.dispose();
+  }
+}
+
+export class FXManager {
+  constructor(scene, quality) {
+    this.scene = scene;
+    this.quality = quality;
+    this.softTex = softCircleTexture();
+    this.holeTex = bulletHoleTexture();
+
+    // --- chispas (Points) ---
+    this.maxSparks = Math.floor(300 * quality.particles);
+    this.sparkPos = new Float32Array(this.maxSparks * 3);
+    this.sparkVel = new Float32Array(this.maxSparks * 3);
+    this.sparkLife = new Float32Array(this.maxSparks);
+    this.sparkGeo = new THREE.BufferGeometry();
+    this.sparkGeo.setAttribute("position", new THREE.BufferAttribute(this.sparkPos, 3));
+    const sparkMat = new THREE.PointsMaterial({
+      color: 0xffc860, size: 0.09, map: this.softTex, transparent: true,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    this.sparks = new THREE.Points(this.sparkGeo, sparkMat);
+    this.sparks.frustumCulled = false;
+    scene.add(this.sparks);
+    this.sparkCursor = 0;
+
+    // --- humo / puffs (sprites) ---
+    this.puffs = [];
+    this.puffPool = [];
+
+    // --- trazadoras ---
+    this.tracers = [];
+    const tracerGeo = new THREE.CylinderGeometry(0.02, 0.02, 1, 4, 1, true);
+    tracerGeo.translate(0, 0.5, 0);
+    tracerGeo.rotateX(Math.PI / 2); // a lo largo de +Z
+    for (let i = 0; i < 24; i++) {
+      const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({
+        color: 0xffd980, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      m.visible = false;
+      m.frustumCulled = false;
+      scene.add(m);
+      this.tracers.push({ mesh: m, life: 0 });
+    }
+    this.tracerCursor = 0;
+
+    // --- decals ---
+    this.decals = [];
+    this.decalPool = [];
+    this.decalGeo = new THREE.PlaneGeometry(0.22, 0.22);
+
+    // --- casquillos ---
+    this.shells = [];
+    this.shellGeo = new THREE.CylinderGeometry(0.012, 0.015, 0.055, 6);
+    this.shellMat = new THREE.MeshStandardMaterial({ color: 0xb8923e, metalness: 0.85, roughness: 0.35 });
+  }
+
+  impact(point, normal, kind = "world") {
+    const n = Math.floor((kind === "flesh" ? 10 : 14) * this.quality.particles);
+    const col = kind === "flesh" ? 0xff5030 : 0xffc860;
+    this._emitSparks(point, normal, n, col);
+    if (kind !== "flesh") {
+      this._addDecal(point, normal);
+      this._puff(point, 0.35, 0.5, 0xb0a890, 0.45);
+    } else {
+      this._puff(point, 0.3, 0.4, 0x992211, 0.5);
+    }
+  }
+
+  _emitSparks(point, normal, count, color) {
+    this.sparks.material.color.setHex(color);
+    for (let i = 0; i < count; i++) {
+      const idx = this.sparkCursor;
+      this.sparkCursor = (this.sparkCursor + 1) % this.maxSparks;
+      this.sparkPos[idx * 3] = point.x;
+      this.sparkPos[idx * 3 + 1] = point.y;
+      this.sparkPos[idx * 3 + 2] = point.z;
+      const sp = 2 + Math.random() * 5;
+      this.sparkVel[idx * 3] = (normal.x + (Math.random() - 0.5) * 1.4) * sp;
+      this.sparkVel[idx * 3 + 1] = (normal.y + (Math.random() - 0.5) * 1.4 + 0.4) * sp;
+      this.sparkVel[idx * 3 + 2] = (normal.z + (Math.random() - 0.5) * 1.4) * sp;
+      this.sparkLife[idx] = 0.35 + Math.random() * 0.3;
+    }
+    this.sparkGeo.attributes.position.needsUpdate = true;
+  }
+
+  _addDecal(point, normal) {
+    let d = this.decalPool.pop();
+    if (!d) {
+      d = new THREE.Mesh(this.decalGeo, new THREE.MeshBasicMaterial({
+        map: this.holeTex, transparent: true, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -4,
+      }));
+    }
+    d.position.copy(point).addScaledVector(normal, 0.015);
+    d.lookAt(point.x + normal.x, point.y + normal.y, point.z + normal.z);
+    d.rotateZ(Math.random() * Math.PI);
+    d.visible = true;
+    this.scene.add(d);
+    this.decals.push({ mesh: d, life: 12 });
+    if (this.decals.length > 60) {
+      const old = this.decals.shift();
+      old.mesh.visible = false;
+      this.scene.remove(old.mesh);
+      this.decalPool.push(old.mesh);
+    }
+  }
+
+  _puff(point, size, life, color, opacity) {
+    let s = this.puffPool.pop();
+    if (!s) {
+      s = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.softTex, transparent: true, depthWrite: false, opacity: 0,
+      }));
+    }
+    s.material.color.setHex(color);
+    s.material.opacity = opacity;
+    s.position.copy(point);
+    s.scale.setScalar(size);
+    s.visible = true;
+    this.scene.add(s);
+    this.puffs.push({ sprite: s, life, maxLife: life, size, opacity });
+  }
+
+  smoke(pos, size = 0.5) {
+    this._puff(pos, size, 1.4, 0x9a948a, 0.3);
+    this._puff(pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.1, 0.05, (Math.random() - 0.5) * 0.1)), size * 0.7, 1.0, 0xb5aea2, 0.25);
+  }
+
+  explosion(pos) {
+    // bola de fuego: sprite aditivo que crece y se apaga
+    let fb = this._fireball;
+    if (!fb) {
+      fb = this._fireball = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.softTex, color: 0xffa030, transparent: true,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      this.scene.add(fb);
+    }
+    fb.position.copy(pos).add(new THREE.Vector3(0, 0.4, 0));
+    fb.visible = true;
+    this._fbT = 0.4;
+    this._fbMax = 6.5;
+
+    // onda de choque: anillo que se expande por el suelo
+    let ring = this._ring;
+    if (!ring) {
+      ring = this._ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.4, 0.55, 32),
+        new THREE.MeshBasicMaterial({ color: 0xffd090, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      this.scene.add(ring);
+    }
+    ring.position.copy(pos);
+    ring.position.y = 0.15;
+    ring.visible = true;
+    this._ringT = 0.45;
+
+    // humo y chispas
+    for (let i = 0; i < 6; i++) {
+      const off = new THREE.Vector3((Math.random() - 0.5) * 2.4, Math.random() * 1.2, (Math.random() - 0.5) * 2.4);
+      this._puff(pos.clone().add(off), 1 + Math.random(), 1.6 + Math.random(), i % 2 ? 0x555049 : 0x2e2b27, 0.55);
+    }
+    this._emitSparks(pos, new THREE.Vector3(0, 1, 0), Math.floor(40 * this.quality.particles), 0xffb040);
+  }
+
+  updateFxExtras(dt) {
+    if (this._fbT > 0) {
+      this._fbT -= dt;
+      const k = 1 - Math.max(0, this._fbT) / 0.4;
+      this._fireball.scale.setScalar(this._fbMax * (0.3 + k * 0.9));
+      this._fireball.material.opacity = 1 - k;
+      if (this._fbT <= 0) this._fireball.visible = false;
+    }
+    if (this._ringT > 0) {
+      this._ringT -= dt;
+      const k = 1 - Math.max(0, this._ringT) / 0.45;
+      this._ring.scale.setScalar(1 + k * 11);
+      this._ring.material.opacity = 0.7 * (1 - k);
+      if (this._ringT <= 0) this._ring.visible = false;
+    }
+  }
+
+  tracer(from, to, color = 0xffd980) {
+    const t = this.tracers[this.tracerCursor];
+    this.tracerCursor = (this.tracerCursor + 1) % this.tracers.length;
+    const m = t.mesh;
+    m.position.copy(from);
+    const dir = to.clone().sub(from);
+    const len = dir.length();
+    m.lookAt(to);
+    m.scale.set(1, 1, len);
+    m.material.color.setHex(color);
+    m.material.opacity = 0.9;
+    m.visible = true;
+    t.life = 0.07;
+  }
+
+  shell(pos, rightVec) {
+    if (this.shells.length > 26) {
+      const old = this.shells.shift();
+      this.scene.remove(old.mesh);
+    }
+    const m = new THREE.Mesh(this.shellGeo, this.shellMat);
+    m.position.copy(pos);
+    m.castShadow = false;
+    this.scene.add(m);
+    this.shells.push({
+      mesh: m, life: 2.2,
+      vel: new THREE.Vector3(
+        rightVec.x * (1.6 + Math.random()) + (Math.random() - 0.5),
+        1.6 + Math.random() * 1.2,
+        rightVec.z * (1.6 + Math.random()) + (Math.random() - 0.5)),
+      rot: new THREE.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8),
+      landed: false,
+    });
+  }
+
+  update(dt) {
+    this.updateFxExtras(dt);
+    // chispas
+    let anySpark = false;
+    for (let i = 0; i < this.maxSparks; i++) {
+      if (this.sparkLife[i] <= 0) continue;
+      anySpark = true;
+      this.sparkLife[i] -= dt;
+      this.sparkVel[i * 3 + 1] -= 12 * dt;
+      this.sparkPos[i * 3] += this.sparkVel[i * 3] * dt;
+      this.sparkPos[i * 3 + 1] += this.sparkVel[i * 3 + 1] * dt;
+      this.sparkPos[i * 3 + 2] += this.sparkVel[i * 3 + 2] * dt;
+      if (this.sparkPos[i * 3 + 1] < 0.02) {
+        this.sparkPos[i * 3 + 1] = 0.02;
+        this.sparkVel[i * 3 + 1] *= -0.3;
+      }
+      if (this.sparkLife[i] <= 0) this.sparkPos[i * 3 + 1] = -1000;
+    }
+    if (anySpark) this.sparkGeo.attributes.position.needsUpdate = true;
+
+    // puffs
+    for (let i = this.puffs.length - 1; i >= 0; i--) {
+      const p = this.puffs[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.sprite.visible = false;
+        this.scene.remove(p.sprite);
+        this.puffPool.push(p.sprite);
+        this.puffs.splice(i, 1);
+        continue;
+      }
+      const k = p.life / p.maxLife;
+      p.sprite.material.opacity = p.opacity * k;
+      p.sprite.scale.setScalar(p.size * (1 + (1 - k) * 1.6));
+      p.sprite.position.y += dt * 0.5;
+    }
+
+    // trazadoras
+    for (const t of this.tracers) {
+      if (t.life <= 0) continue;
+      t.life -= dt;
+      t.mesh.material.opacity = Math.max(0, t.life / 0.07) * 0.9;
+      if (t.life <= 0) t.mesh.visible = false;
+    }
+
+    // casquillos
+    for (let i = this.shells.length - 1; i >= 0; i--) {
+      const s = this.shells[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        this.scene.remove(s.mesh);
+        this.shells.splice(i, 1);
+        continue;
+      }
+      if (!s.landed) {
+        s.vel.y -= 14 * dt;
+        s.mesh.position.addScaledVector(s.vel, dt);
+        s.mesh.rotation.x += s.rot.x * dt;
+        s.mesh.rotation.y += s.rot.y * dt;
+        s.mesh.rotation.z += s.rot.z * dt;
+        if (s.mesh.position.y < 0.03) {
+          s.mesh.position.y = 0.03;
+          s.vel.y *= -0.35;
+          s.vel.x *= 0.6; s.vel.z *= 0.6;
+          if (Math.abs(s.vel.y) < 0.4) s.landed = true;
+        }
+      }
+    }
+  }
+
+  clear() {
+    for (const d of this.decals) { this.scene.remove(d.mesh); this.decalPool.push(d.mesh); }
+    this.decals.length = 0;
+    for (const p of this.puffs) { this.scene.remove(p.sprite); this.puffPool.push(p.sprite); }
+    this.puffs.length = 0;
+    for (const s of this.shells) this.scene.remove(s.mesh);
+    this.shells.length = 0;
+    for (let i = 0; i < this.maxSparks; i++) { this.sparkLife[i] = 0; this.sparkPos[i * 3 + 1] = -1000; }
+    this.sparkGeo.attributes.position.needsUpdate = true;
+  }
+}

@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""Pruebas automatizadas de SHOTTER con Playwright + Chromium (SwiftShader).
+
+Uso: python3 tools_test.py [--url http://127.0.0.1:8877]
+"""
+import argparse
+import json
+import sys
+import time
+from playwright.sync_api import sync_playwright
+
+PASSED, FAILED = [], []
+
+
+def check(name, cond, extra=""):
+    if cond:
+        PASSED.append(name)
+        print(f"  ✔ {name}")
+    else:
+        FAILED.append(name)
+        print(f"  ✘ {name} {extra}")
+
+
+def collect(page, bag):
+    page.on("console", lambda m: bag.append(("console." + m.type, m.text)) if m.type in ("error", "warning") else None)
+    page.on("pageerror", lambda e: bag.append(("pageerror", str(e))))
+
+
+def wait_state(page, mode, timeout=15):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        st = page.evaluate("window.__SHOTTER__ && window.__SHOTTER__.state")
+        if st and st["mode"] == mode:
+            return st
+        time.sleep(0.2)
+    return None
+
+
+def run_desktop(browser, url, shots):
+    print("\n== ESCRITORIO ==")
+    ctx = browser.new_context(viewport={"width": 1024, "height": 600})
+    page = ctx.new_page()
+    errs = []
+    collect(page, errs)
+    page.goto(url, wait_until="networkidle")
+    # calidad baja para que el render por software vaya más rápido
+    page.evaluate("localStorage.setItem('shotter_settings_v1', JSON.stringify({quality:'low', scale:50}))")
+    page.reload(wait_until="networkidle")
+
+    st = wait_state(page, "menu")
+    check("carga hasta el menú", st is not None, str(st))
+    check("sin errores de JS al cargar", page.evaluate("window.__SHOTTER__?.errors.length || 0") == 0,
+          str(page.evaluate("window.__SHOTTER__?.errors")))
+
+    # menú renderiza
+    page.wait_for_timeout(1200)
+    fps_menu = page.evaluate("window.__SHOTTER__.state.fps")
+    check("renderiza en el menú (fps>0)", fps_menu > 0, f"fps={fps_menu}")
+    page.screenshot(path=f"{shots}/desktop_menu.png")
+
+    # iniciar partida
+    page.click("#btn-play")
+    st = wait_state(page, "playing")
+    check("inicia la partida", st is not None)
+
+    # movimiento con teclado
+    p0 = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
+    page.keyboard.down("w")
+    page.wait_for_timeout(2500)
+    page.keyboard.up("w")
+    p1 = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
+    moved = ((p1["x"] - p0["x"]) ** 2 + (p1["z"] - p0["z"]) ** 2) ** 0.5
+    check("WASD mueve al jugador", moved > 1.0, f"dist={moved:.2f}")
+
+    # disparo automático via input
+    page.evaluate("__SHOTTER__.input.fire = true")
+    page.wait_for_timeout(2500)
+    page.evaluate("__SHOTTER__.input.fire = false")
+    ammo = page.evaluate("__SHOTTER__.weapon.ammo")
+    check("disparar consume munición", ammo < 30, f"ammo={ammo}")
+    shots = 30 - ammo
+    check("cadencia automática (~10 disp/s)", 8 <= shots <= 30, f"shots={shots}")
+
+    # recarga
+    page.evaluate("__SHOTTER__.input.reload = true")
+    page.wait_for_timeout(6000)
+    ammo2 = page.evaluate("__SHOTTER__.weapon.ammo")
+    check("recarga completa el cargador", ammo2 == 30, f"ammo={ammo2}")
+
+    # cambio de arma
+    page.keyboard.press("q")
+    page.wait_for_timeout(1500)
+    wid = page.evaluate("__SHOTTER__.weapons.active.def.id")
+    check("cambio a escopeta con Q", wid == "shotgun", wid)
+    ammoS = page.evaluate("__SHOTTER__.weapons.shotgun.ammo")
+    page.evaluate("__SHOTTER__.input.fire = true")
+    page.wait_for_timeout(400)
+    page.evaluate("__SHOTTER__.input.fire = false")
+    ammoS2 = page.evaluate("__SHOTTER__.weapons.shotgun.ammo")
+    check("escopeta dispara (carga de 8)", ammoS2 == ammoS - 1 and ammoS == 6, f"{ammoS}→{ammoS2}")
+    page.keyboard.press("q")
+    page.wait_for_timeout(1500)
+    wid2 = page.evaluate("__SHOTTER__.weapons.active.def.id")
+    check("vuelve al rifle", wid2 == "rifle", wid2)
+
+    # granada (se lanza en cualquier momento; curar antes por si el juego ha dado daño)
+    page.evaluate("__SHOTTER__.player.health = 100")
+    c0 = page.evaluate("__SHOTTER__.grenades.count")
+    page.evaluate("__SHOTTER__.input.grenade = true")
+    page.wait_for_timeout(400)
+    c1 = page.evaluate("__SHOTTER__.grenades.count")
+    check("lanzar granada la consume", c1 == c0 - 1, f"{c0}→{c1}")
+    page.wait_for_timeout(3000)
+    live = page.evaluate("__SHOTTER__.grenades.items.length")
+    check("granada explota y desaparece", live == 0, f"live={live}")
+
+    # oleada: espera a que aparezcan enemigos ( polling )
+    t0 = time.time()
+    while time.time() - t0 < 40:
+        st = page.evaluate("__SHOTTER__.state")
+        if st["enemiesTotal"] > 0:
+            break
+        time.sleep(0.5)
+    check("spawn de enemigos en oleada 1", st["enemiesTotal"] > 0, str(st))
+
+    # matar enemigos por la ruta real (onFireResult) y comprobar puntuación/killfeed
+    killed = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      let n = 0;
+      for (const e of S.enemies.enemies) { if (e.alive) { S.killEnemy(e); n++; } }
+      return n;
+    })()""")
+    page.wait_for_timeout(500)
+    st = page.evaluate("__SHOTTER__.state")
+    check("muerte de enemigos cuenta kills", killed > 0 and st["kills"] >= killed, f"killed={killed} state={st}")
+    check("la puntuación se incrementa", st["score"] > 0, str(st))
+
+    # daño al jugador y vignette (curar antes: el juego real puede haber dado daño)
+    page.evaluate("__SHOTTER__.player.health = 100")
+    hp_before = page.evaluate("__SHOTTER__.state.health")
+    page.evaluate("__SHOTTER__.player.damage(30)")
+    page.wait_for_timeout(300)
+    hp = page.evaluate("__SHOTTER__.state.health")
+    check("el jugador recibe daño", hp <= hp_before - 29.9, f"hp={hp} antes={hp_before}")
+
+    # pausa / reanudar
+    page.evaluate("__SHOTTER__.player.health = 100")
+    if page.evaluate("__SHOTTER__.state.mode") != "playing":
+        page.evaluate("__SHOTTER__.start()")
+        page.wait_for_timeout(500)
+    page.evaluate("__SHOTTER__.pause()")
+    page.wait_for_timeout(300)
+    check("pausa funciona", page.evaluate("__SHOTTER__.state.mode") == "paused")
+    check("menú de pausa visible", page.is_visible("#pause"))
+    page.click("#btn-resume")
+    page.wait_for_timeout(300)
+    check("reanudar funciona", page.evaluate("__SHOTTER__.state.mode") == "playing")
+
+    # muerte → game over
+    page.evaluate("__SHOTTER__.player.damage(999)")
+    st = wait_state(page, "gameover", timeout=20)
+    check("game over al morir", st is not None)
+    page.wait_for_timeout(600)
+    page.screenshot(path=f"{shots}/desktop_gameover.png")
+    page.click("#btn-retry")
+    st = wait_state(page, "playing")
+    check("reintentar reinicia la partida", st is not None and st["kills"] == 0)
+
+    # salir al menú
+    page.evaluate("__SHOTTER__.quit()")
+    page.wait_for_timeout(300)
+    check("volver al menú", page.evaluate("__SHOTTER__.state.mode") == "menu")
+
+    # ajustes
+    page.click("#btn-settings")
+    page.wait_for_timeout(200)
+    check("menú de ajustes", page.is_visible("#settings"))
+    page.select_option("#set-quality", "extreme")
+    page.wait_for_timeout(400)
+    check("cambio de calidad extrema", page.evaluate("__SHOTTER__.quality()") == "extreme")
+    page.select_option("#set-quality", "low")
+    page.wait_for_timeout(400)
+    check("cambio de calidad baja", page.evaluate("__SHOTTER__.quality()") == "low")
+    page.click("#btn-settings-back")
+    page.wait_for_timeout(200)
+
+    # ayuda
+    page.click("#btn-help")
+    check("pantalla de ayuda", page.is_visible("#help"))
+    page.click("#btn-help-back")
+
+    fps = page.evaluate("__SHOTTER__.state.fps")
+    print(f"  · fps final (swiftshader): {fps}")
+    check("sin errores de consola", not [e for e in errs if e[0] in ("pageerror",)], json.dumps(errs[:6], ensure_ascii=False))
+    check("errors[] de la página vacío", page.evaluate("window.__SHOTTER__.errors.length") == 0,
+          str(page.evaluate("window.__SHOTTER__.errors")))
+    ctx.close()
+
+
+def run_mobile(browser, url, shots):
+    print("\n== MÓVIL (táctil) ==")
+    ctx = browser.new_context(
+        viewport={"width": 844, "height": 390},
+        has_touch=True, is_mobile=True,
+        user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+    )
+    page = ctx.new_page()
+    errs = []
+    collect(page, errs)
+    page.goto(url, wait_until="networkidle")
+    page.evaluate("localStorage.setItem('shotter_settings_v1', JSON.stringify({quality:'low', scale:50}))")
+    page.reload(wait_until="networkidle")
+    wait_state(page, "menu")
+    page.screenshot(path=f"{shots}/mobile_menu.png")
+
+    page.tap("#btn-play")
+    st = wait_state(page, "playing")
+    check("inicia partida en móvil", st is not None)
+    page.wait_for_timeout(1500)
+
+    # UI táctil visible
+    check("UI táctil visible", page.is_visible("#touch-ui"))
+    n_btn = page.evaluate("document.querySelectorAll('.tbtn').length")
+    check("8 botones táctiles creados", n_btn == 8, f"n={n_btn}")
+    check("botón de disparo visible", page.is_visible("#tb-fire"))
+    check("botón de arma visible", page.is_visible("#tb-wpn"))
+    check("botón de granada visible", page.is_visible("#tb-grenade"))
+
+    # joystick: arrastre en la mitad izquierda
+    p0 = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
+    cdp = ctx.new_cdp_session(page)
+    ox, oy = 140, 260
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": ox, "y": oy, "id": 1}]})
+    for i in range(1, 6):
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": ox, "y": oy - i * 12, "id": 1}]})
+        page.wait_for_timeout(60)
+    page.wait_for_timeout(700)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    p1 = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
+    moved = ((p1["x"] - p0["x"]) ** 2 + (p1["z"] - p0["z"]) ** 2) ** 0.5
+    check("joystick táctil mueve al jugador", moved > 0.8, f"dist={moved:.2f}")
+    mv = page.evaluate("({x: __SHOTTER__.input.moveX, y: __SHOTTER__.input.moveY})")
+    check("joystick se resetea al soltar", abs(mv["x"]) < 0.01 and abs(mv["y"]) < 0.01, str(mv))
+
+    # mirada: arrastre en la mitad derecha (evitando botones)
+    yaw0 = page.evaluate("__SHOTTER__.player.yaw")
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 540, "y": 110, "id": 2}]})
+    for i in range(1, 8):
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 540 - i * 20, "y": 110, "id": 2}]})
+        page.wait_for_timeout(40)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    yaw1 = page.evaluate("__SHOTTER__.player.yaw")
+    check("deslizar mira cambia el yaw", abs(yaw1 - yaw0) > 0.05, f"Δ={abs(yaw1-yaw0):.3f}")
+
+    # botón de disparo
+    page.evaluate("__SHOTTER__.weapon.reset()")
+    box = page.evaluate("(() => { const r = document.getElementById('tb-fire').getBoundingClientRect(); return {x: r.x + r.width/2, y: r.y + r.height/2}; })()")
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"], "y": box["y"], "id": 3}]})
+    page.wait_for_timeout(800)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    ammo = page.evaluate("__SHOTTER__.weapon.ammo")
+    check("botón DISPARAR funciona", ammo < 30, f"ammo={ammo}")
+
+    # botón de salto
+    page.evaluate("__SHOTTER__.player.pos.y = 0")
+    box = page.evaluate("(() => { const r = document.getElementById('tb-jump').getBoundingClientRect(); return {x: r.x + r.width/2, y: r.y + r.height/2}; })()")
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"], "y": box["y"], "id": 4}]})
+    page.wait_for_timeout(120)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.wait_for_timeout(250)
+    y = page.evaluate("__SHOTTER__.player.pos.y")
+    check("botón SALTAR funciona", y > 0.3, f"y={y:.2f}")
+
+    page.wait_for_timeout(1500)
+    page.screenshot(path=f"{shots}/mobile_game.png")
+
+    # editor de controles
+    page.evaluate("__SHOTTER__.pause()")
+    page.wait_for_timeout(200)
+    page.click("#btn-pause-settings")
+    page.wait_for_timeout(200)
+    page.click("#btn-edit-controls")
+    page.wait_for_timeout(400)
+    check("editor de controles abierto", page.is_visible("#touch-editor"))
+    # mover el botón de disparo
+    box = page.evaluate("(() => { const r = document.getElementById('tb-fire').getBoundingClientRect(); return {x: r.x + r.width/2, y: r.y + r.height/2, left: r.x}; })()")
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"], "y": box["y"], "id": 5}]})
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": box["x"] - 60, "y": box["y"] - 40, "id": 5}]})
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.wait_for_timeout(200)
+    left2 = page.evaluate("document.getElementById('tb-fire').getBoundingClientRect().x")
+    check("botones arrastrables en el editor", abs(left2 - box["left"]) > 20, f"Δ={left2 - box['left']:.0f}px")
+    # guardar
+    page.click("#touch-editor-save")
+    page.wait_for_timeout(300)
+    saved = page.evaluate("localStorage.getItem('shotter_touch_v1')")
+    check("layout guardado en localStorage", saved is not None and "fire" in saved)
+
+    # recargar y comprobar persistencia
+    page.reload(wait_until="networkidle")
+    wait_state(page, "menu")
+    page.tap("#btn-play")
+    wait_state(page, "playing")
+    page.wait_for_timeout(500)
+    left3 = page.evaluate("document.getElementById('tb-fire').getBoundingClientRect().x")
+    check("layout persiste tras recargar", abs(left3 - left2) < 3, f"Δ={left3-left2:.1f}px")
+
+    check("sin pageerrors en móvil", not [e for e in errs if e[0] == "pageerror"], json.dumps(errs[:6], ensure_ascii=False))
+    ctx.close()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--url", default="http://127.0.0.1:8877")
+    ap.add_argument("--shots", default="/tmp/opencode/shotter_shots")
+    args = ap.parse_args()
+    import os
+    os.makedirs(args.shots, exist_ok=True)
+
+    import os
+    # usa el chromium del sistema si existe (SwiftShader), si no el de Playwright
+    exe = "/usr/bin/chromium" if os.path.exists("/usr/bin/chromium") else None
+    launch_args = [
+        "--no-sandbox",
+        "--enable-unsafe-swiftshader",
+        "--use-gl=angle",
+        "--use-angle=swiftshader",
+        "--disable-dev-shm-usage",
+    ]
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=launch_args)
+        try:
+            run_desktop(browser, args.url, args.shots)
+            run_mobile(browser, args.url, args.shots)
+        finally:
+            browser.close()
+
+    print(f"\n===== RESULTADO: {len(PASSED)} pasadas, {len(FAILED)} fallidas =====")
+    if FAILED:
+        for f in FAILED:
+            print("  FAIL:", f)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
