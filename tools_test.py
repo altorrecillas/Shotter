@@ -139,6 +139,23 @@ def run_desktop(browser, url, shots):
     wid2 = page.evaluate("__SHOTTER__.weapons.active.def.id")
     check("vuelve al rifle", wid2 == "rifle", wid2)
 
+    # barriles explosivos: existen y revientan en cadena al dispararles
+    nb = page.evaluate("__SHOTTER__.world.barrels.length")
+    check("barriles explosivos en el mapa", nb >= 10, f"barrels={nb}")
+    ensure_playing(page)
+    page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      S.player.pos.set(14.5, 0, -20.0);
+      S.player.yaw = Math.PI / 2;
+      S.player.pitch = -Math.atan2(1.15, 3.6);
+    })()""")
+    page.wait_for_timeout(700)
+    page.evaluate("__SHOTTER__.input.fire = true")
+    page.wait_for_timeout(2000)
+    page.evaluate("__SHOTTER__.input.fire = false")
+    dead = page.evaluate("__SHOTTER__.world.barrels.filter(b => b.dead).length")
+    check("barril revienta y detona en cadena", dead >= 2, f"dead={dead}")
+
     # granada (asegurar que seguimos jugando: los enemigos reales pueden matar al jugador)
     ensure_playing(page)
     c0 = page.evaluate("__SHOTTER__.grenades.count")
