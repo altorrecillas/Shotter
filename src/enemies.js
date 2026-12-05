@@ -589,6 +589,9 @@ class Enemy {
       const dmg = (7 + rng() * 7 + this.manager.wave * 0.5) * this.T.dmg * this.diff.dmg;
       this.manager.onPlayerHit(dmg, this.pos.clone());
     } else {
+      // la bala silba al pasar rozando la cabeza (muy cerca del jugador)
+      const missD = closest.distanceTo(eye);
+      if (missD < 3.2) sfx.whiz(pan);
       // si el tiro da en un barril, también lo daña (las bandas se cruzan a balazos)
       const ud0 = hits.length ? hits[0].object.userData : null;
       if (ud0 && ud0.barrel && !ud0.barrel.dead && this.manager.onBarrelHit) {

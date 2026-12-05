@@ -111,6 +111,29 @@ export const sfx = {
     tone(110, 0.08, { gain: v * 0.6, type: "triangle", slide: 50 });
   },
   hit() { tone(1250, 0.05, { gain: 0.28, type: "square", slide: 900 }); },
+  // la bala pasa rozando: silbido agudo que barre hacia abajo, con panorámica
+  whiz(pan = 0) {
+    if (!ensure()) return;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = "bandpass"; f.Q.value = 6;
+    f.frequency.setValueAtTime(3800, t);
+    f.frequency.exponentialRampToValueAtTime(700, t + 0.22);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+    src.connect(f); f.connect(g);
+    if (ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(p); p.connect(master);
+    } else g.connect(master);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + 0.3);
+  },
   headshot() { tone(1600, 0.06, { gain: 0.32, type: "square", slide: 500 }); tone(2400, 0.08, { gain: 0.2, slide: 1200 }); },
   kill() { tone(700, 0.1, { gain: 0.3, type: "triangle", slide: 1400 }); tone(1050, 0.14, { gain: 0.22, slide: 2100 }); },
   impact(dist) { noise(0.08, { gain: Math.min(0.35, 0.3 - dist * 0.004), freq: 1400, decay: 0.06 }); },
