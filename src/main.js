@@ -135,6 +135,8 @@ const fx = new FXManager(scene, quality);
 const player = new Player(camera, world);
 const enemies = new EnemyManager(scene, world, fx);
 const weapons = new WeaponManager(camera, scene, fx, () => enemies.getTargets());
+// los disparos también dañan barriles
+for (const w of weapons.list) w.onBarrelHit = (b, dmg) => damageBarrel(b, dmg);
 const melee = new Melee(camera, fx);
 const pickups = new Pickups(scene);
 const hud = new HUD();
@@ -155,6 +157,10 @@ const grenades = new Grenades(scene, fx, world.colliders, {
     sfx.boom(d);
     player.shake = Math.min(1.4, player.shake + Math.max(0, 1 - d / 20) * 0.9);
     fx.scorch(pos); // quemadura + brasa residual en el suelo
+    // las granadas también vuelan barriles (y en cadena)
+    for (const b of world.barrels) {
+      if (!b.dead && b.pos.distanceTo(pos) < 6.5) explodeBarrel(b);
+    }
   },
 });
 
@@ -328,6 +334,49 @@ function waveCleared() {
 }
 
 // ---------------- puntuación y daño ----------------
+// barriles explosivos: un disparo concentrado los revienta y la detonación
+// daña enemigos, deja quemadura y arrastra a los barriles cercanos (cadena)
+function damageBarrel(b, dmg) {
+  if (b.dead) return;
+  b.hp -= dmg;
+  if (b.hp <= 0) explodeBarrel(b);
+}
+
+function explodeBarrel(b) {
+  if (b.dead) return;
+  b.dead = true;
+  const d = player.pos.distanceTo(b.pos);
+  sfx.boom(d);
+  player.shake = Math.min(1.4, player.shake + Math.max(0, 1 - d / 18) * 0.8);
+  fx.explosion(b.pos);
+  fx.scorch(b.pos);
+  // el cuerpo del barrile sale volando (visual): lo ocultamos y quitamos colisión
+  b.mesh.visible = false;
+  const ci = world.colliders.indexOf(b.collider);
+  if (ci >= 0) world.colliders.splice(ci, 1);
+  // daño a enemigos en radio
+  const R = 6;
+  for (const e of enemies.enemies) {
+    if (!e.alive) continue;
+    const dist = e.pos.distanceTo(b.pos);
+    if (dist < R) {
+      const dmg = 160 * (1 - dist / R) + 40;
+      applyHit(e, dmg, false, e.pos.clone().add(new THREE.Vector3(0, 1, 0)));
+    }
+  }
+  // y al jugador si está demasiado cerca (como una granada)
+  if (!godMode && player.alive && d < R) {
+    const dmg = 90 * (1 - d / R) + 20;
+    player.damage(dmg);
+    hud.damageFlash();
+    hud.damageDir(b.pos, player.pos.x, player.pos.z, player.yaw);
+  }
+  // cadena: otros barriles cerca revientan también
+  for (const o of world.barrels) {
+    if (!o.dead && o !== b && o.pos.distanceTo(b.pos) < 7) explodeBarrel(o);
+  }
+}
+
 function applyHit(enemy, damage, headshot, point) {
   const killed = enemy.takeDamage(damage, point);
   // impacto visual en el enemigo (chispas rojas + mancha), como en los FPS
@@ -394,6 +443,13 @@ function startGame() {
   S.deathHandled = false;
   S.score = 0; S.kills = 0; S.streak = 0; S.wave = 0;
   S.tod = 0; S.todTarget = 0; S.slowT = 0;
+  // barriles restablecidos entre partidas
+  for (const b of world.barrels) {
+    if (b.dead) {
+      b.dead = false; b.hp = 34; b.mesh.visible = true;
+      world.colliders.push(b.collider);
+    }
+  }
   S.waveState = "idle"; S.waveTimer = 2.5; S.toSpawn = 0;
   enemies.clear();
   fx.clear();

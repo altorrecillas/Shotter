@@ -43,6 +43,8 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **Recarga con carga eyeectada**: el cargador vacío cae al suelo con física, rebota y queda;
   la carga nueva aparece a mitad de la animación.
 - **Botín** con cajas y botiquines modelados en 3D; suministro garantizado entre oleadas.
+- **Barriles explosivos** por el mapa: un par de disparos los revienta, dañan a
+  enemigos y jugador, dejan quemadura y **detonan a los barriles vecinos** (efecto cadena).
 
 ### Enemigos (3 clases)
 - Soldados **modelados en Blender** (casco, antifaz, chaleco, mochila, rifle) con pivotes animables.

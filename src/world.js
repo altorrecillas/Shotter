@@ -1113,6 +1113,48 @@ export function createWorld(scene, quality) {
     scene.add(shrubs);
   }
 
+  // ===== barriles explosivos (reactivos a disparos y granadas) =====
+  world.barrels = [];
+  {
+    const barrelTex = canvasTexture(128, (g, s) => {
+      g.fillStyle = "#8a2418";
+      g.fillRect(0, 0, s, s);
+      // bandas oxidadas y franja de aviso
+      g.fillStyle = "#5e1a10";
+      g.fillRect(0, s * 0.12, s, s * 0.06);
+      g.fillRect(0, s * 0.82, s, s * 0.06);
+      g.fillStyle = "#d8b020";
+      g.fillRect(0, s * 0.44, s, s * 0.12);
+      g.fillStyle = "#1a1a1a";
+      for (let i = 0; i < 4; i++) g.fillRect(i * s / 4 + s * 0.05, s * 0.46, s * 0.08, s * 0.08);
+      // arañazos
+      for (let i = 0; i < 26; i++) {
+        g.fillStyle = `rgba(30,16,10,${0.2 + Math.random() * 0.3})`;
+        g.fillRect(Math.random() * s, Math.random() * s, 2 + Math.random() * 5, 1 + Math.random() * 3);
+      }
+    });
+    const barrelMat = new THREE.MeshStandardMaterial({ map: barrelTex, roughness: 0.65, metalness: 0.35 });
+    const barrelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.95, 14);
+    const spots = [
+      [10.9, -20], [10.9, -21.2], [-10.9, 15], [-10.9, 16.3],
+      [10.9, 30], [-10.9, -34], [20, 10.9], [21.3, 10.9],
+      [-24, -10.9], [35, -10.9], [-38, 10.9], [10.9, 44], [-30, 24],
+    ];
+    for (const [x, z] of spots) {
+      const mesh = new THREE.Mesh(barrelGeo, barrelMat);
+      mesh.position.set(x, 0.475, z);
+      mesh.rotation.y = rng() * Math.PI;
+      mesh.castShadow = S; mesh.receiveShadow = S;
+      scene.add(mesh);
+      world.rayTargets.push(mesh);
+      const col = { minX: x - 0.34, maxX: x + 0.34, minZ: z - 0.34, maxZ: z + 0.34, top: 0.95 };
+      world.colliders.push(col);
+      const b = { mesh, collider: col, hp: 34, dead: false, pos: new THREE.Vector3(x, 0.5, z) };
+      mesh.userData.barrel = b;
+      world.barrels.push(b);
+    }
+  }
+
   // ===== escombros y piedras (instanciado) =====
   const rockGeo = new THREE.DodecahedronGeometry(0.22, 0);
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8272, roughness: 1 });

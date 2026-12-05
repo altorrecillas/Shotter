@@ -731,6 +731,8 @@ export class Weapon {
           cur.damage += dmg;
           cur.headshot = cur.headshot || isHead;
           dmgByEnemy.set(ud.enemy, cur);
+        } else if (ud.barrel && !ud.barrel.dead && this.onBarrelHit) {
+          this.onBarrelHit(ud.barrel, this.def.damage, endPoint.clone());
         }
         this.fx.impact(endPoint, normal, ud.enemy ? "flesh" : "world");
       }
