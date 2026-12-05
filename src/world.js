@@ -182,6 +182,38 @@ function makeSidewalkTexture() {
   }, 1);
 }
 
+// relieve de estuco para fachadas: grano fino con manchas
+function makeFacadeNormal() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#808080";
+  g.fillRect(0, 0, 256, 256);
+  noiseOn(g, 256, 0.45, 70, 190, 0.9);
+  for (let i = 0; i < 30; i++) {
+    g.fillStyle = `rgba(${Math.random() > 0.5 ? "200,200,200" : "60,60,60"},0.12)`;
+    g.fillRect(Math.random() * 256, Math.random() * 256, 8 + Math.random() * 30, 8 + Math.random() * 30);
+  }
+  return c;
+}
+
+// relieve del suelo de tierra
+function makeGroundNormal() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#808080";
+  g.fillRect(0, 0, 256, 256);
+  noiseOn(g, 256, 0.5, 60, 200, 0.9);
+  for (let i = 0; i < 40; i++) {  // piedritas
+    g.fillStyle = "rgba(230,230,230,0.35)";
+    g.beginPath();
+    g.arc(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2.5, 0, Math.PI * 2);
+    g.fill();
+  }
+  return c;
+}
+
 function makeFacadeTexture(base, opts = {}) {
   // dos lienzos a la vez: el de color y uno emissive con las ventanas
   // encendidas (se activan de noche con emissiveIntensity)

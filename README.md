@@ -63,6 +63,9 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **Ventanas que se encienden** al caer la tarde, **luna con halo y crateres**, farolas con
   **cono de luz volumétrica** de noche, mapas de normales procedurales en asfalto y aceras,
   aberración cromática sutil y curva de contraste en el post-procesado.
+- **Ventanas que se encienden** al caer la tarde, **luna con halo y crateres**, farolas con
+  **cono de luz volumétrica** de noche, mapas de normales procedurales en asfalto y aceras,
+  aberración cromática sutil y curva de contraste en el post-procesado.
 - Cielo procedural con **nubes FBM animadas** y entorno PBR derivado del cielo (PMREM).
 - Mapa detallado: aceras, pasos de peatones, sumideros, farolas **con cables tendidos**, palmeras,
   coches, sacos de arena, contenedores, conos, hidrantes, bolsas, manchas de aceite, vallas, cajas
