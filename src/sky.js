@@ -84,12 +84,14 @@ void main() {
     col += vec3(0.3, 0.4, 0.65) * pow(md, 24.0) * 0.10 * uNight;   // resplandor amplio
   }
 
-  // estrellas: rejilla de hash que parpadea suave
-  if (uNight > 0.02 && h > 0.0) {
-    vec2 sp = floor(dir.xz / (dir.y + 0.25) * 140.0);
+  // estrellas: rejilla fina de hash que parpadea suave (celdas pequeñas para
+  // que no se vean como bloques cerca del horizonte)
+  if (uNight > 0.02 && h > 0.05) {
+    vec2 sp = floor(dir.xz / (dir.y + 0.30) * 340.0);
     float sh = hash(sp);
-    float star = step(0.9975, sh) * (0.4 + 0.6 * sin(uTime * 2.0 + sh * 40.0));
-    col += vec3(0.8, 0.85, 1.0) * star * uNight * smoothstep(0.02, 0.25, h) * 0.7;
+    float tw = 0.35 + 0.65 * sin(uTime * 2.0 + sh * 40.0);
+    float star = step(0.9990, sh) * tw;
+    col += vec3(0.8, 0.85, 1.0) * star * uNight * smoothstep(0.05, 0.30, h) * 0.8;
   }
 
   // nubes: proyección plano-círculo con FBM y deriva

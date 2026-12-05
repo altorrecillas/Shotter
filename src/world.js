@@ -592,6 +592,30 @@ export function createWorld(scene, quality) {
   ];
   inner.forEach(([x, z, w, d, h], i) => addBuilding(x, z, w, d, h, i + 3));
 
+  // ===== horizonte lejano: siluetas de la gran ciudad al fondo =====
+  {
+    const skyMat = new THREE.MeshBasicMaterial({ color: 0x8fa3b8, fog: false });
+    world.skylineMat = skyMat;
+    const skyGeo = new THREE.BoxGeometry(1, 1, 1);
+    const skyline = new THREE.InstancedMesh(skyGeo, skyMat, 64);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+    const sc = new THREE.Vector3(), ps = new THREE.Vector3(), eu = new THREE.Euler();
+    for (let i = 0; i < 64; i++) {
+      const a = (i / 64) * Math.PI * 2 + rng() * 0.08;
+      const rad = 190 + rng() * 90;
+      const w = 18 + rng() * 42, h = 16 + rng() * 58, d = 18 + rng() * 42;
+      eu.set(0, rng() * Math.PI, 0);
+      q.setFromEuler(eu);
+      ps.set(Math.cos(a) * rad, h / 2 - 2, Math.sin(a) * rad);
+      sc.set(w, h, d);
+      m4.compose(ps, q, sc);
+      skyline.setMatrixAt(i, m4);
+    }
+    skyline.instanceMatrix.needsUpdate = true;
+    skyline.frustumCulled = false;
+    scene.add(skyline);
+  }
+
   // ===== tienda entrable (interior accesible con luz cálida) =====
   // centro (-15,-24), 8 x 6, puerta al este mirando al centro del mapa
   {
@@ -935,6 +959,9 @@ export function createWorld(scene, quality) {
     lampConeMat.opacity = night * 0.055; // cono de luz de farola
     // las ventanas de los edificios se encienden al caer la tarde
     for (const m of world.facadeMats) m.emissiveIntensity = Math.max(0, k - 0.4) * 0.9;
+    // el horizonte lejano se tiñe con la hora
+    tmpC.set(0x8fa3b8).lerp(new THREE.Color(0x5a4a55), Math.min(1, k)).lerp(new THREE.Color(0x0a0e1a), night);
+    world.skylineMat.color.copy(tmpC);
   };
 
   // ===== cables tendidos entre farolas (profundidad urbana) =====

@@ -143,6 +143,10 @@ await Promise.race([
 const world = createWorld(scene, quality);
 const fx = new FXManager(scene, quality);
 const player = new Player(camera, world);
+player.onStep = (pos, sprint) => {
+  // polvo bajo los pies al esprintar (toque de peso)
+  if (sprint) fx._puff(pos.clone().add(new THREE.Vector3(0, 0.08, 0)), 0.3, 0.5, 0x9a8f7a, 0.22);
+};
 const enemies = new EnemyManager(scene, world, fx);
 const weapons = new WeaponManager(camera, scene, fx, () => enemies.getTargets());
 // los disparos también dañan barriles
