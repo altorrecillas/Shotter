@@ -38,6 +38,10 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - Headshots ×2.2, **vida autorregenerante**, caída de daño con la distancia, dispersión dinámica, **ADS con mira de punto rojo
   y zoom de FOV**, recoil con recuperación, casquillos con física, **impactos de sangre** y
   **balanceo del arma con la mirada**.
+- **Cuerpo a cuerpo** (`V`/`F` o botón CUCHILLO en móvil): tajada animada con alcance real,
+  muerte instantánea y decal de sangre.
+- **Recarga con carga eyeectada**: el cargador vacío cae al suelo con física, rebota y queda;
+  la carga nueva aparece a mitad de la animación.
 - **Botín** con cajas y botiquines modelados en 3D; suministro garantizado entre oleadas.
 
 ### Enemigos (3 clases)
@@ -45,13 +49,18 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **Rifle**: equilibrado, avanza y hostiga en strafe.
 - **Agresivo** (rojo): rápido, baja vida, entra a quemarropa con ráfagas largas.
 - **Tirador** (verde): lento, precisión alta, dispara a 80 m, daño pesado.
-- Línea de visión real contra el escenario, barras de vida, animación de marcha, **muertes con
-  caída en dirección aleatoria**, sombra de contacto.
+- Línea de visión real contra el escenario, barras de vida, animación de marcha, **camuflaje que
+  cambia por oleada**, retroceso de arma en las ráfagas, sacudida al impactar y cabeza que sigue
+  al jugador.
+- **Muerte pseudo-rágalido**: el cuerpo se tumba en dirección aleatoria mientras las extremidades
+  se relajan, levanta polvo al golpear el suelo y suena un golpe sordo.
 
 ### Presentación
 - Cielo procedural con **nubes FBM animadas** y entorno PBR derivado del cielo (PMREM).
-- Mapa detallado: aceras, pasos de peatones, sumideros, farolas, palmeras, coches, sacos de arena,
-  contenedores, vallas, cajas estenciladas, edificios con cornisa, toldos, marquesinas y antenas.
+- Mapa detallado: aceras, pasos de peatones, sumideros, farolas **con cables tendidos**, palmeras,
+  coches, sacos de arena, contenedores, conos, hidrantes, bolsas, manchas de aceite, vallas, cajas
+  estenciladas, **carteles y propaganda en fachadas**, edificios con cornisa, toldos, marquesinas y
+  antenas, y una **tienda entrable** con interior de yeso, luz cálida y estantería.
 - Post-procesado: bloom, MSAA 4×, SMAA y **gradado cinematográfico** (viñeta + grano + split-toning).
 - Polvo ambiental, polvo al esprintar, humo de disparo, trazadoras, decals, hitmarkers.
 - **Audio 100% procedural** (WebAudio) con **panorama espacial**: los disparos enemigos se mueven
