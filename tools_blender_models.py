@@ -417,6 +417,13 @@ def build_soldier():
     # hombreras
     for s in (-1, 1):
         body.append(box("pad", (0.14, 0.10, 0.20), (s * 0.27, 1.44, 0), VEST, bevel=0.02))
+    # radio con antena en la mochila
+    body.append(box("radio", (0.07, 0.12, 0.05), (0.11, 1.30, 0.24), DARK, bevel=0.008))
+    body.append(cyl("antenna", 0.006, 0.30, (0.11, 1.50, 0.24), DARK, bevel=0))
+    # cantimplora en el cinturón
+    body.append(box("canteen", (0.10, 0.12, 0.06), (-0.17, 0.90, 0.10), GEAR, bevel=0.02))
+    # hebilla del chaleco
+    body.append(box("buckle", (0.06, 0.05, 0.03), (0, 1.20, -0.15), DARK, bevel=0.006))
     bodyM = join(body, "body")
 
     # --- cabeza ---
@@ -439,6 +446,8 @@ def build_soldier():
         a = []
         a.append(box("up", (0.115, 0.30, 0.13), (s * 0.30, 1.26, 0), CLOTH, bevel=0.02))
         a.append(box("fo", (0.10, 0.26, 0.11), (s * 0.30, 0.98, -0.02), CLOTH, bevel=0.02))
+        # codera
+        a.append(box("elbow", (0.105, 0.08, 0.05), (s * 0.30, 1.115, -0.055), DARK, bevel=0.012))
         a.append(box("glove", (0.09, 0.10, 0.10), (s * 0.30, 0.83, -0.03), DARK, bevel=0.02))
         m = join(a, name + "mesh")
         p = pivot(name, (s * 0.30, 1.40, 0))
