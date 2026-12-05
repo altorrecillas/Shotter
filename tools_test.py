@@ -113,31 +113,44 @@ def run_desktop(browser, url, shots):
     ammo2 = page.evaluate("__SHOTTER__.weapon.ammo")
     check("recarga completa el cargador", ammo2 == 30, f"ammo={ammo2}")
 
-    # cambio de arma (ciclo rifle → escopeta → SMG → rifle)
+    # cambio de arma (ciclo rifle → escopeta → SMG → rifle), con polling:
+    # el render por software va lento y las esperas fijas se quedan cortas
+    def wait_weapon(page, want, timeout=8.0):
+        # espera a que el arma activa SEA la pedida y la animación de cambio
+        # termine (durante la animación el juego limpia input.fire cada frame)
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if page.evaluate(
+                f"__SHOTTER__.weapons.active.def.id === '{want}' && __SHOTTER__.weapons.switchT <= 0"
+            ):
+                return True
+            time.sleep(0.3)
+        return False
+
     page.keyboard.press("q")
-    page.wait_for_timeout(1500)
-    wid = page.evaluate("__SHOTTER__.weapons.active.def.id")
-    check("cambio a escopeta con Q", wid == "shotgun", wid)
+    check("cambio a escopeta con Q", wait_weapon(page, "shotgun"))
     ammoS = page.evaluate("__SHOTTER__.weapons.shotgun.ammo")
     page.evaluate("__SHOTTER__.input.fire = true")
-    page.wait_for_timeout(400)
+    for _ in range(30):  # esperar el primer disparo (el software render va lento)
+        if page.evaluate("__SHOTTER__.weapons.shotgun.ammo") < ammoS:
+            break
+        time.sleep(0.1)
     page.evaluate("__SHOTTER__.input.fire = false")
     ammoS2 = page.evaluate("__SHOTTER__.weapons.shotgun.ammo")
     check("escopeta dispara (carga de 8)", ammoS2 == ammoS - 1 and ammoS == 6, f"{ammoS}→{ammoS2}")
     page.keyboard.press("q")
-    page.wait_for_timeout(1500)
-    wid3 = page.evaluate("__SHOTTER__.weapons.active.def.id")
-    check("cambio a SMG con Q", wid3 == "smg", wid3)
+    check("cambio a SMG con Q", wait_weapon(page, "smg"))
     ammoM = page.evaluate("__SHOTTER__.weapons.smg.ammo")
     page.evaluate("__SHOTTER__.input.fire = true")
-    page.wait_for_timeout(400)
+    for _ in range(30):
+        if page.evaluate("__SHOTTER__.weapons.smg.ammo") < ammoM:
+            break
+        time.sleep(0.1)
     page.evaluate("__SHOTTER__.input.fire = false")
     ammoM2 = page.evaluate("__SHOTTER__.weapons.smg.ammo")
     check("SMG dispara (carga de 26)", ammoM == 26 and ammoM2 < ammoM, f"{ammoM}→{ammoM2}")
     page.keyboard.press("q")
-    page.wait_for_timeout(1500)
-    wid2 = page.evaluate("__SHOTTER__.weapons.active.def.id")
-    check("vuelve al rifle", wid2 == "rifle", wid2)
+    check("vuelve al rifle", wait_weapon(page, "rifle"))
 
     # barriles explosivos: existen y revientan en cadena al dispararles
     nb = page.evaluate("__SHOTTER__.world.barrels.length")

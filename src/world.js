@@ -893,6 +893,10 @@ export function createWorld(scene, quality) {
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.5, 8), concreteMat);
     base.position.y = 0.25;
     g.add(base);
+    // el cono solo se dibuja de noche (ahorra relleno aditivo de más)
+    let coneMesh = null;
+    g.traverse((o) => { if (o.isMesh && o.geometry === lampConeGeo) coneMesh = o; });
+    world.lampCones = (world.lampCones || []).concat(coneMesh ? [coneMesh] : []);
     g.position.set(x, 0, z);
     g.rotation.y = rotY;
     scene.add(g);
@@ -957,6 +961,8 @@ export function createWorld(scene, quality) {
     lampHeadMat.emissiveIntensity = 0.4 + night * 2.6;
     glowMat.opacity = night * 0.6;
     lampConeMat.opacity = night * 0.055; // cono de luz de farola
+    for (const c of world.lampCones) c.visible = night > 0.01;
+    for (const s of world.lampGlows) s.visible = night > 0.01;
     // las ventanas de los edificios se encienden al caer la tarde
     for (const m of world.facadeMats) m.emissiveIntensity = Math.max(0, k - 0.4) * 0.9;
     // el horizonte lejano se tiñe con la hora
