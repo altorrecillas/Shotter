@@ -121,6 +121,12 @@ export const sfx = {
   hurt() { noise(0.25, { gain: 0.5, freq: 500, decay: 0.2 }); tone(90, 0.25, { gain: 0.4, slide: 45 }); },
   jump() { noise(0.08, { gain: 0.12, freq: 800 }); },
   land() { noise(0.12, { gain: 0.25, freq: 400, decay: 0.1 }); },
+  bodyFall(dist) {
+    const v = Math.min(0.4, 0.34 - dist * 0.004);
+    if (v <= 0.02) return;
+    noise(0.14, { gain: v * 0.8, freq: 300, decay: 0.12 });
+    tone(75, 0.16, { gain: v, type: "triangle", slide: 42 });
+  },
   step() { noise(0.05, { gain: 0.07, freq: 600, decay: 0.04 }); },
   wave() { tone(440, 0.5, { gain: 0.25, type: "sawtooth", slide: 440 }); tone(554, 0.5, { gain: 0.2, slide: 554 }); tone(659, 0.7, { gain: 0.22, slide: 659 }); },
   click() { tone(900, 0.04, { gain: 0.15, type: "square", slide: 700 }); },

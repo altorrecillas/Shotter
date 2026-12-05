@@ -326,6 +326,13 @@ class Enemy {
       this.deathYaw = this.group.rotation.y;
       this.fallAxis = new THREE.Vector3(rng() - 0.5, 0, rng() - 0.5).normalize();
       this.fallSign = rng() > 0.5 ? 1 : -1;
+      // pose flácida: cada extremidad se relaja hacia un ángulo aleatorio
+      this.slump = {};
+      for (const k of ["armL", "armR", "legL", "legR"]) {
+        const p = this.parts[k];
+        if (p) this.slump[k] = { x0: p.rotation.x, z0: p.rotation.z, x: p.rotation.x + (rng() - 0.5) * 1.1, z: p.rotation.z + (rng() - 0.5) * 1.7 };
+      }
+      this.dustDone = false;
       this.bar.bg.visible = false;
       this.bar.fg.visible = false;
       this.parts.blob.visible = false; // la sombra no debe tumbarse con el cuerpo
@@ -344,6 +351,22 @@ class Enemy {
       const qFall = new THREE.Quaternion().setFromAxisAngle(this.fallAxis, this.fallSign * e * Math.PI / 2);
       this.group.quaternion.copy(qYaw).multiply(qFall);
       this.group.position.y = -e * 0.1;
+      // extremidades se relajan siguiendo la caída (pseudo-rágalido)
+      if (this.slump) {
+        for (const k in this.slump) {
+          const s = this.slump[k], p = this.parts[k];
+          p.rotation.x = s.x0 + (s.x - s.x0) * e;
+          p.rotation.z = s.z0 + (s.z - s.z0) * e;
+        }
+      }
+      // al golpear el suelo: polvo y golpe sordo
+      if (!this.dustDone && e > 0.9) {
+        this.dustDone = true;
+        const p = this.pos;
+        this.manager.fx.smoke(new THREE.Vector3(p.x + (rng() - 0.5) * 0.5, 0.12, p.z + (rng() - 0.5) * 0.5), 0.55);
+        this.manager.fx.smoke(new THREE.Vector3(p.x + (rng() - 0.5) * 0.7, 0.1, p.z + (rng() - 0.5) * 0.7), 0.4);
+        sfx.bodyFall(p.distanceTo(camera.position));
+      }
       if (this.dying > 2.6) {
         // hundirse y desaparecer
         const k = Math.min(1, (this.dying - 2.6) / 1.2);
