@@ -236,7 +236,12 @@ function buildEnemyMeshGLB(color) {
     if (!m) {
       m = src.clone();
       owned.set(src, m);
+      // el uniforme base se tiñe con el color del enemigo; los parches de
+      // camuflaje (cloth2/cloth3) reciben variantes claras/oscuras del mismo
+      // color, así el soldado nunca se ve de un solo bloque pastoso
       if (m.name === "cloth") m.color.set(color);
+      else if (m.name === "cloth2") m.color.set(color).lerp(new THREE.Color(0xffffff), 0.38);
+      else if (m.name === "cloth3") m.color.set(color).multiplyScalar(0.5);
     }
     o.material = m;
   });

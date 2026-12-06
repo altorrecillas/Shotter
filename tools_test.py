@@ -246,6 +246,19 @@ def run_desktop(browser, url, shots):
     })()""")
     check("el jefe lleva marcador visible tras muros",
           boss_marker and boss_marker["depthTest"] == False and boss_marker["order"] == 999, str(boss_marker))
+
+    # los soldados llevan camuflaje por capas (materiales cloth2/cloth3 teñidos)
+    camo_ok = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      S.spawnWave(2);
+      const e = S.enemies.enemies.find(x => x.alive && !x.boss);
+      if (!e) return null;
+      const names = new Set();
+      e.group.traverse(o => { if (o.isMesh && o.material) names.add(o.material.name); });
+      return { has2: names.has("cloth2"), has3: names.has("cloth3"), hasCloth: names.has("cloth") };
+    })()""")
+    check("los soldados llevan camuflaje por capas",
+          camo_ok and camo_ok["has2"] and camo_ok["has3"] and camo_ok["hasCloth"], str(camo_ok))
     page.wait_for_timeout(500)
     bar_shown = page.evaluate("!document.getElementById('boss-wrap').classList.contains('hidden')")
     check("la barra del jefe aparece en el HUD", bar_shown)

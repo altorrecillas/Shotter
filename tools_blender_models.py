@@ -54,7 +54,7 @@ MATS = {
     "red":      mat("red",      (0.72, 0.08, 0.08), 0.05, 0.45),
     "white":    mat("white",    (0.85, 0.85, 0.82), 0.02, 0.40),
     "yellow":   mat("yellow",   (0.78, 0.62, 0.15), 0.10, 0.55),
-    "lens":     mat("lens",     (0.05, 0.10, 0.16), 0.20, 0.08),
+    "lens":     mat("lens",     (0.05, 0.10, 0.16), 0.20, 0.24),
     # cristal transparente de las mirillas: al apuntar se ve el objetivo a través
     "rdglass":  mat("rdglass",  (0.75, 0.85, 0.95), 0.0, 0.05, alpha=0.06),
 }
@@ -418,14 +418,27 @@ def parent_keep(child, par):
     child.matrix_parent_inverse = par.matrix_world.inverted()
 
 def build_soldier():
-    CLOTH = mat("cloth", (0.30, 0.34, 0.26), 0.0, 0.85)
-    VEST = MATS["dark"]
+    # paleta de nivel dios: base teñible por enemigo ("cloth") + dos tonos de
+    # camuflaje ("cloth2" claro, "cloth3" oscuro) que el juego tiñe como
+    # variantes del mismo color — el uniforme deja de verse pastoso
+    CLOTH = mat("cloth", (0.24, 0.27, 0.21), 0.0, 0.85)
+    CAMO_A = mat("cloth2", (0.34, 0.36, 0.27), 0.0, 0.85)
+    CAMO_B = mat("cloth3", (0.13, 0.15, 0.11), 0.0, 0.88)
+    VEST = mat("vplate", (0.085, 0.09, 0.10), 0.15, 0.62)
     GEAR = MATS["olive"]
     DARK = MATS["black"]
+    TAN = MATS["tan"]
     SKIN = mat("skin", (0.55, 0.42, 0.32), 0.0, 0.7)
     LENS = MATS["lens"]
     RUBBER = mat("rubber", (0.055, 0.055, 0.06), 0.0, 0.92)
     METAL = mat("vmetal", (0.35, 0.37, 0.40), 0.85, 0.30)
+    LED = mat("vled", (0.4, 0.02, 0.02), 0.0, 0.4)
+    try:
+        bsdf = LED.node_tree.nodes.get("Principled BSDF")
+        bsdf.inputs["Emission Color"].default_value = (1.0, 0.08, 0.05, 1.0)
+        bsdf.inputs["Emission Strength"].default_value = 4.0
+    except Exception:
+        pass
     RX = (radians(90), 0, 0)
 
     # --- torso (estático): anatomía básica + chaleco táctico con equipo ---
@@ -435,60 +448,127 @@ def build_soldier():
     body.append(box("chest", (0.46, 0.22, 0.28), (0, 1.34, 0), CLOTH, bevel=0.05))
     body.append(box("traps", (0.30, 0.09, 0.22), (0, 1.45, 0.01), CLOTH, bevel=0.035))
     body.append(box("collar", (0.18, 0.07, 0.18), (0, 1.49, 0), CLOTH, bevel=0.02))
+    # capucha enrollada detrás del cuello (silueta definida por detrás)
+    body.append(sphere("hoodroll", 0.09, (0, 1.47, 0.14), CAMO_B, scale=(1.7, 0.7, 1.0)))
     # placas del chaleco (delante/detrás) y tirantes de hombro
     body.append(box("vestF", (0.42, 0.38, 0.07), (0, 1.24, -0.15), VEST, bevel=0.02))
     body.append(box("vestB", (0.42, 0.38, 0.07), (0, 1.24, 0.15), VEST, bevel=0.02))
+    # costuras horizontales del portaplacas: tres tramos separados por líneas
+    # oscuras (efecto de placas modulares, como un Crye JPC)
+    for yy in (1.125, 1.355):
+        body.append(box("vestcutF", (0.425, 0.014, 0.072), (0, yy, -0.15), DARK, bevel=0))
+        body.append(box("vestcutB", (0.425, 0.014, 0.072), (0, yy, 0.15), DARK, bevel=0))
+    # webbing MOLLE: tres filas de tiras en el peto y la espalda
+    for i in range(3):
+        yy = 1.16 + i * 0.075
+        body.append(box("molleF%d" % i, (0.36, 0.018, 0.012), (0, yy, -0.188), CAMO_B, bevel=0))
+        body.append(box("molleB%d" % i, (0.36, 0.018, 0.012), (0, yy, 0.188), CAMO_B, bevel=0))
     for s in (-1, 1):
         body.append(box("vestSh", (0.10, 0.055, 0.28), (s * 0.15, 1.445, 0), VEST, bevel=0.02))
-    # tres bolsas de cargador con solapa
+        # cierre rápido del tirante (hebilla de plástico)
+        body.append(box("vestClip", (0.045, 0.02, 0.035), (s * 0.15, 1.42, -0.145), DARK, bevel=0.005))
+    # tres bolsas de cargador con solapa y hebilla
     for i, x in enumerate((-0.125, 0.0, 0.125)):
         body.append(box("pouch%d" % i, (0.10, 0.13, 0.055), (x, 1.12, -0.20), GEAR, bevel=0.01))
         body.append(box("pouchflap%d" % i, (0.104, 0.045, 0.06), (x, 1.175, -0.20), DARK, bevel=0.008))
+        body.append(box("pouchbuck%d" % i, (0.02, 0.03, 0.012), (x, 1.15, -0.232), TAN, bevel=0.003))
+        # cargadores asomando por arriba
+        body.append(box("magtop%d" % i, (0.06, 0.02, 0.035), (x, 1.195, -0.20), DARK, bevel=0.004))
+    # bolsa de granadas en el pecho izquierdo
+    body.append(box("nadepouch", (0.075, 0.09, 0.05), (0.155, 1.32, -0.19), GEAR, bevel=0.01))
+    body.append(cyl("nadetop0", 0.014, 0.03, (0.14, 1.375, -0.19), DARK, bevel=0))
+    body.append(cyl("nadetop1", 0.014, 0.03, (0.17, 1.375, -0.19), DARK, bevel=0))
     # bolsas laterales + bolsa admin con bolígrafo
     for s in (-1, 1):
         body.append(box("sidepouch", (0.055, 0.13, 0.10), (s * 0.235, 1.12, 0.02), GEAR, bevel=0.012))
+        body.append(box("sideflap", (0.058, 0.04, 0.104), (s * 0.235, 1.17, 0.02), DARK, bevel=0.008))
     body.append(box("admin", (0.15, 0.10, 0.045), (0, 1.34, -0.20), DARK, bevel=0.01))
     body.append(cyl("pen", 0.006, 0.09, (0.05, 1.36, -0.225), METAL, bevel=0))
     # cinturón con hebilla, cantimplora, radio con antena y LED
     body.append(box("belt", (0.40, 0.07, 0.27), (0, 0.87, 0), DARK, bevel=0.012))
     body.append(box("buckle", (0.055, 0.05, 0.025), (0, 0.87, -0.14), METAL, bevel=0.005))
+    for x in (-0.09, 0.09):
+        body.append(box("beltkeep", (0.02, 0.085, 0.28), (x, 0.87, 0), GEAR, bevel=0.004))
     body.append(box("canteen", (0.10, 0.13, 0.065), (-0.18, 0.80, 0.09), GEAR, bevel=0.02))
     body.append(cyl("canteencap", 0.014, 0.03, (-0.18, 0.875, 0.09), DARK, bevel=0))
     body.append(box("radio", (0.075, 0.14, 0.055), (0.13, 1.30, 0.235), DARK, bevel=0.01))
     body.append(cyl("radioant", 0.006, 0.34, (0.115, 1.55, 0.235), DARK, bevel=0))
+    body.append(box("radioked", (0.012, 0.012, 0.008), (0.155, 1.36, 0.265), LED, bevel=0))
+    # botiquín IFAK con cruz blanca en la cadera derecha
+    body.append(box("ifak", (0.11, 0.10, 0.06), (0.17, 0.79, -0.09), TAN, bevel=0.015))
+    body.append(box("ifakc1", (0.055, 0.016, 0.012), (0.17, 0.79, -0.125), MATS["white"], bevel=0))
+    body.append(box("ifakc2", (0.016, 0.055, 0.012), (0.17, 0.79, -0.125), MATS["white"], bevel=0))
     # mochila con rollo y correas de compresión
     body.append(box("pack", (0.28, 0.34, 0.15), (0, 1.26, 0.235), GEAR, bevel=0.03))
+    body.append(box("packlid", (0.29, 0.12, 0.155), (0, 1.40, 0.235), CAMO_B, bevel=0.02))
     body.append(cyl("packroll", 0.055, 0.26, (0, 1.47, 0.235), DARK, rot=(0, 0, radians(90))))
     for s in (-1, 1):
         body.append(box("packstrap", (0.03, 0.30, 0.012), (s * 0.09, 1.26, 0.315), DARK, bevel=0))
+        body.append(box("packbuck", (0.04, 0.025, 0.016), (s * 0.09, 1.22, 0.318), TAN, bevel=0.003))
     # bandolera diagonal, hombreras y parches de unidad
     body.append(box("strap", (0.075, 0.55, 0.31), (-0.05, 1.24, 0), GEAR, rot=(0, 0, 0.5), bevel=0.01))
     for s in (-1, 1):
         body.append(box("pad", (0.15, 0.10, 0.22), (s * 0.285, 1.46, 0), VEST, bevel=0.025))
-        body.append(box("patch", (0.012, 0.075, 0.075), (s * 0.232, 1.30, -0.04), MATS["red"], bevel=0.004))
+        # parche de unidad con borde oscuro (legible de lejos)
+        body.append(box("patchrim", (0.014, 0.09, 0.09), (s * 0.230, 1.30, -0.04), DARK, bevel=0.004))
+        body.append(box("patch", (0.016, 0.07, 0.07), (s * 0.232, 1.30, -0.04), MATS["red"], bevel=0.004))
+    # parches de camuflaje sobre la tela (se tiñen como variantes del uniforme)
+    camo_spots = [
+        ((0.13, 1.40, -0.135), CAMO_A, (0.10, 0.06, 0.014)),
+        ((-0.16, 1.44, -0.10), CAMO_B, (0.08, 0.05, 0.014)),
+        ((0.09, 0.95, -0.112), CAMO_A, (0.09, 0.07, 0.014)),
+        ((-0.11, 0.92, -0.112), CAMO_B, (0.07, 0.06, 0.014)),
+        ((0.204, 1.22, 0.09), CAMO_A, (0.014, 0.09, 0.08)),
+        ((-0.204, 1.16, -0.08), CAMO_B, (0.014, 0.08, 0.08)),
+        ((0.05, 1.475, -0.09), CAMO_A, (0.10, 0.014, 0.05)),
+        ((-0.07, 0.885, -0.13), CAMO_A, (0.08, 0.014, 0.014)),
+    ]
+    for i, (loc, m, sz) in enumerate(camo_spots):
+        body.append(box("camo%d" % i, sz, loc, m, bevel=0))
     bodyM = join(body, "body")
 
-    # --- cabeza: cráneo, pasamontañas, gafas con correa ---
+    # --- cabeza: cráneo, pasamontañas, gafas con correa y headset con micro ---
     head = []
     head.append(cyl("neck", 0.058, 0.14, (0, 1.52, 0), SKIN, verts=10, bevel=0))
     head.append(sphere("skull", 0.10, (0, 1.645, 0), SKIN, scale=(0.95, 1.02, 1.0)))
     head.append(box("mask", (0.16, 0.10, 0.16), (0, 1.585, -0.015), DARK, bevel=0.03))
+    head.append(box("chin", (0.11, 0.055, 0.13), (0, 1.535, -0.02), DARK, bevel=0.02))
     head.append(box("nosebridge", (0.05, 0.045, 0.045), (0, 1.635, -0.085), DARK, bevel=0.012))
     head.append(box("goggleframe", (0.20, 0.062, 0.035), (0, 1.685, -0.062), DARK, bevel=0.012))
     head.append(box("goggle", (0.175, 0.045, 0.03), (0, 1.685, -0.082), LENS, bevel=0.01))
     head.append(box("gogglestrap", (0.19, 0.028, 0.20), (0, 1.685, 0.015), DARK, bevel=0))
+    # auriculares: copa sobre cada oreja + brazo del micrófono hacia la boca
+    for s in (-1, 1):
+        head.append(cyl("earcup", 0.036, 0.032, (s * 0.108, 1.665, 0.012), DARK,
+                        rot=(0, 0, radians(90)), verts=12, bevel=0.004))
+        head.append(cyl("earcuppad", 0.030, 0.012, (s * 0.092, 1.665, 0.012), RUBBER,
+                        rot=(0, 0, radians(90)), verts=12, bevel=0))
+    head.append(cyl("micboom", 0.005, 0.09, (-0.075, 1.615, -0.045), DARK,
+                    rot=(radians(55), 0, radians(-30)), bevel=0))
+    head.append(sphere("mictip", 0.011, (-0.045, 1.585, -0.075), RUBBER))
     headM = join(head, "head")
 
     # --- casco balístico: cúpula, raíles laterales, shroud NVG y correas ---
     hel = []
     hel.append(sphere("dome", 0.128, (0, 1.72, 0.01), VEST, scale=(1.0, 0.80, 1.08)))
     hel.append(box("rearbrim", (0.24, 0.03, 0.10), (0, 1.685, 0.10), VEST, bevel=0.01))
+    # líneas de panel del casco (costuras oscuras que lo definen)
+    for x in (-0.055, 0.055):
+        hel.append(box("heline", (0.010, 0.016, 0.24), (x, 1.802, 0.005), DARK, bevel=0))
+    hel.append(box("hecross", (0.22, 0.014, 0.012), (0, 1.80, 0.06), DARK, bevel=0))
     for s in (-1, 1):
         hel.append(box("rail", (0.016, 0.028, 0.17), (s * 0.118, 1.72, -0.005), DARK, bevel=0.004))
+        # tornillos de los raíles
+        for zz in (-0.06, 0.0, 0.06):
+            hel.append(cyl("railscrew", 0.005, 0.02, (s * 0.12, 1.72, zz), METAL,
+                           rot=(0, 0, radians(90)), verts=8, bevel=0))
         hel.append(box("chinstrap", (0.013, 0.10, 0.013), (s * 0.095, 1.635, -0.035), DARK, bevel=0))
     hel.append(box("shroud", (0.06, 0.055, 0.025), (0, 1.76, -0.118), DARK, bevel=0.006))
     hel.append(box("nvgfold", (0.045, 0.03, 0.075), (0, 1.795, -0.085), DARK, bevel=0.008))
     hel.append(box("velcro", (0.055, 0.012, 0.035), (0, 1.815, 0.02), GEAR, bevel=0.004))
+    # bolsa contrapeso trasera y estrobo IR (toques que "definen" el perfil)
+    hel.append(box("rearpouch", (0.13, 0.065, 0.055), (0, 1.70, 0.135), CAMO_B, bevel=0.012))
+    hel.append(box("irstrobe", (0.018, 0.028, 0.018), (-0.125, 1.75, 0.055), TAN, bevel=0.004))
     hel.append(box("bucklean", (0.03, 0.02, 0.02), (0, 1.585, -0.07), DARK, bevel=0.004))
     helM = join(hel, "helmet")
 
@@ -497,14 +577,27 @@ def build_soldier():
         up = []
         up.append(box("deltoid", (0.135, 0.15, 0.155), (s * 0.30, 1.355, 0), CLOTH, bevel=0.04))
         up.append(box("up", (0.105, 0.26, 0.125), (s * 0.30, 1.20, 0), CLOTH, bevel=0.03))
+        # bípite marcado y parche de camuflaje en la manga
+        up.append(box("bicep", (0.115, 0.13, 0.135), (s * 0.302, 1.27, -0.008), CLOTH, bevel=0.035))
+        up.append(box("camoarm", (0.02, 0.07, 0.09), (s * 0.352, 1.19, -0.02),
+                      CAMO_A if s > 0 else CAMO_B, bevel=0))
+        # parche rectangular de rango en el brazo derecho
+        if s > 0:
+            up.append(box("rankpatch", (0.014, 0.045, 0.055), (0.356, 1.30, 0.01), DARK, bevel=0.003))
         upM = join(up, name + "mesh")
         p = pivot(name, (s * 0.30, 1.42, 0))
         parent_keep(upM, p)
         fore = []
         fore.append(box("elbow", (0.10, 0.075, 0.10), (s * 0.30, 1.055, -0.01), DARK, bevel=0.02))
+        # codera con capucha de goma dura
+        fore.append(box("elbowcap", (0.075, 0.055, 0.03), (s * 0.30, 1.06, -0.062), RUBBER, bevel=0.012))
         fore.append(box("fo", (0.09, 0.22, 0.105), (s * 0.30, 0.93, -0.005), CLOTH, bevel=0.025))
+        # correa tan del antebrazo y protector de tacón de mano
+        fore.append(box("forestap", (0.096, 0.022, 0.111), (s * 0.30, 0.985, -0.005), TAN, bevel=0.004))
         fore.append(box("wrist", (0.095, 0.05, 0.11), (s * 0.30, 0.83, -0.005), DARK, bevel=0.012))
         fore.append(box("glove", (0.085, 0.095, 0.09), (s * 0.30, 0.765, -0.015), DARK, bevel=0.02))
+        # nudillos reforzados
+        fore.append(box("knuckles", (0.07, 0.02, 0.05), (s * 0.30, 0.795, -0.052), RUBBER, bevel=0.006))
         fore.append(box("thumb", (0.028, 0.05, 0.03), (s * 0.262, 0.79, -0.05), DARK, bevel=0.008))
         foreM = join(fore, name + "fore")
         e = pivot(name.replace("arm", "elbow"), (s * 0.30, 1.06, 0))
@@ -518,16 +611,33 @@ def build_soldier():
         th.append(box("thigh", (0.155, 0.40, 0.17), (s * 0.13, 0.66, 0), VEST, bevel=0.035))
         th.append(box("cargop", (0.05, 0.13, 0.115), (s * 0.215, 0.62, -0.01), VEST, bevel=0.012))
         th.append(box("cargoflap", (0.052, 0.04, 0.117), (s * 0.215, 0.675, -0.01), DARK, bevel=0.008))
+        # correa del muslo con hebillas y parche de camuflaje
+        th.append(box("thighstrap", (0.162, 0.028, 0.177), (s * 0.13, 0.545, 0), DARK, bevel=0.005))
+        th.append(box("strapbuck", (0.025, 0.032, 0.02), (s * 0.13, 0.545, -0.088), TAN, bevel=0.003))
+        th.append(box("camothigh", (0.014, 0.09, 0.09), (s * 0.205, 0.70, 0.03),
+                      CAMO_B if s > 0 else CAMO_A, bevel=0))
         thM = join(th, name + "mesh")
         p = pivot(name, (s * 0.13, 0.88, 0))
         parent_keep(thM, p)
         sh = []
         sh.append(box("kneepad", (0.125, 0.10, 0.065), (s * 0.13, 0.46, -0.075), DARK, bevel=0.02))
+        # capucha tan sobre la rodillera (contrastón que define la pierna)
+        sh.append(box("keenvelope", (0.10, 0.045, 0.02), (s * 0.13, 0.495, -0.105), TAN, bevel=0.008))
         sh.append(box("shin", (0.125, 0.34, 0.135), (s * 0.13, 0.27, 0), VEST, bevel=0.03))
+        # gemelo marcado y parche de camuflaje en la espinilla
+        sh.append(box("calf", (0.132, 0.15, 0.148), (s * 0.13, 0.315, 0.008), VEST, bevel=0.03))
+        sh.append(box("camoshin", (0.014, 0.07, 0.07), (s * 0.062, 0.22, -0.055),
+                      CAMO_A if s > 0 else CAMO_B, bevel=0))
         sh.append(box("ankle", (0.105, 0.09, 0.115), (s * 0.13, 0.13, 0), VEST, bevel=0.02))
         sh.append(box("boot", (0.135, 0.105, 0.235), (s * 0.13, 0.062, -0.03), DARK, bevel=0.022))
         sh.append(box("toe", (0.128, 0.065, 0.075), (s * 0.13, 0.05, -0.135), DARK, bevel=0.018))
         sh.append(box("sole", (0.145, 0.035, 0.26), (s * 0.13, 0.02, -0.035), RUBBER, bevel=0.008))
+        # lengüeta, cordones y talonera de la bota
+        sh.append(box("boottongue", (0.06, 0.075, 0.018), (s * 0.13, 0.105, -0.128), RUBBER, bevel=0.005))
+        for i in range(2):
+            sh.append(box("bootlace%d" % i, (0.062, 0.012, 0.012), (s * 0.13, 0.085 - i * 0.03, -0.132),
+                          TAN, bevel=0))
+        sh.append(box("heeltab", (0.03, 0.025, 0.012), (s * 0.13, 0.115, 0.075), TAN, bevel=0.003))
         shM = join(sh, name + "shin")
         k = pivot(name.replace("leg", "knee"), (s * 0.13, 0.46, 0))
         parent_keep(shM, k)
