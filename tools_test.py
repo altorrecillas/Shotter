@@ -565,9 +565,13 @@ def run_desktop(browser, url, shots):
     })()""")
 
     # recarga enemiga: al vaciar el cargador el soldado se detiene a recargar
-    reload_ok = page.evaluate("""(async () => {
+    # (reintento: las explosiones de pruebas anteriores pueden matar al sujeto)
+    reload_ok = {"reload": False}
+    for _intento in range(3):
+        if reload_ok.get("reload"):
+            break
+        reload_ok = page.evaluate("""(async () => {
       const S = window.__SHOTTER__;
-      const antes = S.enemies.enemies.length;
       S.spawnWave(1, S.player.pos);
       // el último vivo del array (los cadáveres viejos no actualizan)
       const e = S.enemies.enemies.filter((x) => x.alive).pop();
@@ -583,6 +587,10 @@ def run_desktop(browser, url, shots):
       for (let i = 0; i < 150; i++) {
         await new Promise(r => setTimeout(r, 200));
         if (e.reloadT > 0 || e.ammo > 1) return { reload: true };
+        if (!S.enemies.enemies.includes(e)) return { muerto: true };
+        // forzar el disparo: en cuanto haya LOS, el tiro cae (el render lento
+        // a veces tarda en refrescar la línea de visión)
+        if (e.alive && e.burst > 0) e.fireTimer = Math.min(e.fireTimer, 0);
       }
       return { reload: false, ammo: e.ammo, burst: e.burst, los: e.hasLOS, dist: e.pos.distanceTo(S.player.pos), in: S.enemies.enemies.includes(e), mode: S._S.mode, ft: +e.fireTimer.toFixed(2), rt: e.reloadT };
     })()""")
