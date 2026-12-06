@@ -1,6 +1,6 @@
 # SHOTTER DE BARRIO — Operación Arena
 
-![CI](https://img.shields.io/badge/tests-79%2F79%20passing-brightgreen)
+![CI](https://img.shields.io/badge/tests-81%2F81%20passing-brightgreen)
 ![Three.js](https://img.shields.io/badge/three.js-r170-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -30,9 +30,9 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 ## Características
 
 ### Combate
-- **Tres armas** con modelos 3D en primera persona: rifle AR-15 «Víbora» (automático, 30+100),
-  escopeta M-870 «Demónio» (8 perdigones, letal de cerca) y SMG «Vespa» (26+90, cadencia
-  brutal). Cambio con animación (`Q`/`X`/`1`/`2`/`3` o botón ARMA en móvil).
+- **Cuatro armas** con modelos 3D en primera persona: rifle AR-15 «Víbora» (automático, 30+100),
+  escopeta M-870 «Demónio» (8 perdigones, letal de cerca), SMG «Vespa» (26+90, cadencia
+  brutal) y el francotirador SR-9 «Cuévano» (cerrojo de 5, daño 95 y headshot ×3). Cambio con animación (`Q`/`X`/`1`/`2`/`3` o botón ARMA en móvil).
 - **Granadas de fragmentación** (`G` o botón GRENA): física con rebotes, mecha de 1.6 s, daño por
   área con caída, bola de fuego, onda de choque, luz dinámica y sacudida de cámara. +1 por oleada.
 - Headshots ×2.2, **vida autorregenerante**, caída de daño con la distancia, dispersión dinámica, **ADS con mira de punto rojo
@@ -176,7 +176,7 @@ Genera `rifle.glb`, `shotgun.glb`, `grenade.glb`, `ammo.glb`, `medkit.glb` y `so
 | Disparar / Apuntar | Clic izq. / Clic der. |
 | Saltar / Agacharse | Espacio / C o Ctrl |
 | Recargar | R |
-| Cambiar arma | Q, X, 1, 2, 3 |
+| Cambiar arma | Q, X, 1, 2, 3, 4 |
 | Granada | G |
 | Cuchillo | V o F |
 | Inspeccionar arma | I |
@@ -187,7 +187,7 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **79 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **81 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **carrera (XP y rango)**, daño, pausa, game over, ajustes, calidad, y en móvil emulado:
 los 8 botones, joystick, mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
@@ -198,7 +198,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **79/79 en verde**, 0 errores de consola.
+Estado: **81/81 en verde**, 0 errores de consola.
 
 ## Estructura
 

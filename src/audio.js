@@ -77,6 +77,15 @@ export const sfx = {
     noise(0.09, { gain: 0.6, freq: 3200, type: "highpass" });
     tone(90, 0.22, { gain: 0.7, type: "triangle", slide: 38 });
   },
+  // disparo del francotirador: chasquido seco y grave, con cola metálica
+  sniper() {
+    noise(0.3, { gain: 1.0, freq: 700, decay: 0.24, attack: 0.002 });
+    noise(0.07, { gain: 0.6, freq: 6000, type: "highpass" });
+    tone(120, 0.3, { gain: 0.8, type: "triangle", slide: 30 });
+    // el cerrojo se manipula tras el disparo
+    setTimeout(() => { noise(0.05, { gain: 0.2, freq: 2500, type: "bandpass", q: 2, decay: 0.04 }); }, 380);
+    setTimeout(() => { noise(0.05, { gain: 0.22, freq: 1800, type: "bandpass", q: 2, decay: 0.05 }); }, 560);
+  },
   boom(dist = 0) {
     const v = Math.max(0.15, 1 - dist * 0.02);
     noise(1.1, { gain: 1.1 * v, freq: 300, decay: 0.9, attack: 0.004 });

@@ -63,6 +63,25 @@ export const WEAPON_DEFS = {
     pellets: 1,
     startReserve: 90,
   },
+  sniper: {
+    id: "sniper",
+    name: "SR-9 «CUÉVANO»",
+    magSize: 5,
+    reserveMax: 40,
+    damage: 95,
+    headMult: 3.0,
+    fireDelay: 1.05,       // cerrojo: cadencia muy lenta
+    reloadTime: 2.6,
+    spreadHip: 0.05,
+    spreadAds: 0.0006,
+    spreadMove: 0.03,
+    range: 400,
+    recoilPitch: 0.05,
+    recoilYaw: 0.01,
+    kickback: 0.16,
+    pellets: 1,
+    startReserve: 20,
+  },
 };
 
 // guante táctico compartido: palma, nudillos, dos falanges por dedo y pulgar.
@@ -790,7 +809,9 @@ export class Weapon {
     this.kick = 1;
     this.flashT = 0.045;
     this.inspectT = 0; // disparar cancela la inspección
-    if (this.def.id === "shotgun") sfx.shotgun(); else sfx.shot();
+    if (this.def.id === "shotgun") sfx.shotgun();
+    else if (this.def.id === "sniper") sfx.sniper();
+    else sfx.shot();
 
     const spread = THREE.MathUtils.lerp(this.def.spreadHip, this.def.spreadAds, this.adsT)
       + Math.min(this.def.spreadMove, Math.hypot(player.vel.x, player.vel.z) * 0.003)
@@ -881,12 +902,14 @@ export class WeaponManager {
     this.rifle = new Weapon(camera, scene, fx, getTargets, WEAPON_DEFS.rifle);
     this.shotgun = new Weapon(camera, scene, fx, getTargets, WEAPON_DEFS.shotgun);
     this.smg = new Weapon(camera, scene, fx, getTargets, WEAPON_DEFS.smg);
-    this.list = [this.rifle, this.shotgun, this.smg];
+    this.sniper = new Weapon(camera, scene, fx, getTargets, WEAPON_DEFS.sniper);
+    this.list = [this.rifle, this.shotgun, this.smg, this.sniper];
     this.activeIdx = 0;
     this.switchT = 0;
     this.pendingIdx = 0;
     this.shotgun.setVisible(false);
     this.smg.setVisible(false);
+    this.sniper.setVisible(false);
   }
 
   get active() { return this.list[this.activeIdx]; }

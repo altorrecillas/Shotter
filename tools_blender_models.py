@@ -383,6 +383,69 @@ def build_smg():
     return [join(rest, "smg")] + mag_parts
 
 
+def build_sniper():
+    """SR-9 «CUÉVANO»: cerrojo con mira telescópica grande, cañón pesado
+    y bipode plegado. Convención: cañón hacia -Z, +Y arriba, en metros."""
+    G, D, B, T = MATS["gunmetal"], MATS["dark"], MATS["black"], MATS["tan"]
+    RX = (0, 0, 0)
+    parts = []
+    # receptor macizo
+    parts.append(box("lower", (0.06, 0.09, 0.38), (0, 0, 0), G, bevel=0.006))
+    parts.append(box("upper", (0.054, 0.05, 0.34), (0, 0.055, -0.03), G, bevel=0.005))
+    parts.append(box("railbase", (0.042, 0.010, 0.30), (0, 0.086, -0.06), D))
+    for i in range(9):
+        parts.append(box("notch%d" % i, (0.046, 0.008, 0.014), (0, 0.093, 0.06 - i * 0.030), D, bevel=0.001))
+    # empuñadura pistol + guardamanto
+    parts.append(box("grip", (0.034, 0.105, 0.046), (0, -0.088, 0.08), B, rot=(radians(-18), 0, 0), bevel=0.008))
+    parts.append(box("tguard", (0.008, 0.008, 0.075), (0, -0.052, 0.01), D))
+    parts.append(box("trig", (0.008, 0.030, 0.010), (0, -0.038, -0.005), D, rot=(radians(15), 0, 0)))
+    # cargador corto en caja (separa para la animación de recarga)
+    parts.append(box("mag1", (0.038, 0.085, 0.068), (0, -0.085, -0.055), D, bevel=0.005))
+    parts.append(box("magbase", (0.042, 0.012, 0.072), (0, -0.13, -0.055), B))
+    # cerrojo: vástago a la derecha con perilla esférica
+    parts.append(cyl("boltbody", 0.011, 0.10, (0.032, 0.045, 0.075), G, rot=(0, radians(90), 0), bevel=0.001))
+    parts.append(cyl("bolthandle", 0.0075, 0.085, (0.075, 0.03, 0.09), G, rot=(radians(-35), 0, 0), bevel=0.001))
+    parts.append(sphere("boltknob", 0.016, (0.089, 0.005, 0.105), B))
+    # mano ochavada larga con ranuras
+    parts.append(cyl("handguard", 0.037, 0.44, (0, 0.032, -0.40), T, rot=RX, verts=8, bevel=0.003))
+    for i in range(5):
+        parts.append(box("vent%d" % i, (0.08, 0.014, 0.045), (0, 0.032, -0.24 - i * 0.06), B, bevel=0.002))
+    # cañón pesado + freno de boca grande
+    parts.append(cyl("barrel", 0.0145, 0.46, (0, 0.032, -0.83), G, rot=RX, bevel=0.001))
+    parts.append(cyl("brake", 0.025, 0.13, (0, 0.032, -1.10), D, rot=RX, bevel=0.002))
+    parts.append(cyl("brakecrown", 0.027, 0.016, (0, 0.032, -1.17), G, rot=RX))
+    for s in (1, -1):
+        for i in range(3):
+            parts.append(box("port", (0.007, 0.02, 0.018), (s * 0.022, 0.032, -1.07 - i * 0.03), B, bevel=0.001))
+    # bipode plegado bajo la mano
+    parts.append(box("bipodmount", (0.03, 0.02, 0.04), (0, -0.005, -0.30), D, bevel=0.003))
+    for s in (1, -1):
+        parts.append(cyl("bipodleg", 0.006, 0.26, (s * 0.022, -0.028, -0.42), B, rot=RX, bevel=0))
+    # mira telescópica: tubo, campana, ocular, torretas y anillas
+    parts.append(cyl("scope_tube", 0.021, 0.30, (0, 0.125, -0.10), D, rot=RX, bevel=0.001))
+    parts.append(cyl("scope_bell", 0.031, 0.10, (0, 0.125, -0.29), D, rot=RX, bevel=0.002))
+    parts.append(cyl("scope_eye", 0.027, 0.08, (0, 0.125, 0.08), D, rot=RX, bevel=0.002))
+    parts.append(cyl("turret_up", 0.015, 0.034, (0, 0.158, -0.10), D, bevel=0.001))
+    parts.append(cyl("turret_side", 0.014, 0.03, (0.03, 0.125, -0.10), D, rot=(0, radians(90), 0), bevel=0.001))
+    for zz in (-0.20, -0.01):
+        parts.append(box("ring%d" % int(zz * 100), (0.032, 0.045, 0.022), (0, 0.085, zz), B, bevel=0.003))
+    # cristales (delantero grande y ocular)
+    parts.append(cyl("scope_lensF", 0.027, 0.004, (0, 0.125, -0.338), MATS["rdglass"], rot=RX, bevel=0))
+    parts.append(cyl("scope_lensB", 0.022, 0.004, (0, 0.125, 0.118), MATS["rdglass"], rot=RX, bevel=0))
+    # culata de precisión: tubo, caja con hueco, reposabrazos y monopod
+    parts.append(cyl("buffertube", 0.022, 0.14, (0, 0.04, 0.24), D, rot=RX))
+    parts.append(box("stockbody", (0.046, 0.09, 0.20), (0, 0.015, 0.30), T, bevel=0.008))
+    parts.append(box("stockhole", (0.052, 0.036, 0.09), (0, 0.025, 0.30), B, bevel=0.006))
+    parts.append(box("cheek", (0.042, 0.03, 0.11), (0, 0.075, 0.29), T, bevel=0.006))
+    parts.append(box("buttpad", (0.048, 0.105, 0.024), (0, 0.015, 0.405), B, bevel=0.006))
+    parts.append(cyl("monopod", 0.007, 0.05, (0, -0.045, 0.36), G, bevel=0.001))
+    # el cargador va separado (el viewmodel lo eyeecta al recargar)
+    sep = ("mag1", "magbase")
+    mag_parts = [m for m in parts if m.name in sep]
+    rest = [m for m in parts if m.name not in sep]
+    return [join(rest, "sniper")] + mag_parts
+
+
 def main():
     clear_scene()
     preview = os.environ.get("SHOTTER_MODEL_PREVIEW") == "1"
@@ -390,6 +453,7 @@ def main():
         ("rifle", build_rifle, "rifle.glb"),
         ("shotgun", build_shotgun, "shotgun.glb"),
         ("smg", build_smg, "smg.glb"),
+        ("sniper", build_sniper, "sniper.glb"),
         ("grenade", build_grenade, "grenade.glb"),
         ("ammo", build_ammo, "ammo.glb"),
         ("medkit", build_medkit, "medkit.glb"),
