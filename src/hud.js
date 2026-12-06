@@ -28,6 +28,7 @@ export class HUD {
       xpFill: document.getElementById("xp-fill"),
       compass: document.getElementById("compass"),
       pointsPop: document.getElementById("points-pop"),
+      scopeVig: document.getElementById("scope-vig"),
     };
     this.radarCtx = this.el.radar.getContext("2d");
     this._hitT = 0;
@@ -45,7 +46,7 @@ export class HUD {
     // cruz de puntería: separación según spread
     const spreadPx = 4 + state.spread * 900 * (state.ads ? 0.5 : 1);
     this.el.crosshair.style.setProperty("--spread", spreadPx.toFixed(1) + "px");
-    this.el.crosshair.style.opacity = state.ads ? 0.35 : 1;
+    this.el.crosshair.style.opacity = this._scopeOn ? 0 : state.ads ? 0.35 : 1;
 
     // vida
     const hp = Math.max(0, Math.round(state.health));
@@ -223,6 +224,13 @@ export class HUD {
     if (rapid > 0) parts.push(`⚡ CADENCIA ${Math.ceil(rapid)}s`);
     el.textContent = parts.join("  ·  ");
     el.classList.remove("hidden");
+  }
+
+  // ocultación de mira: solo el SR-9 apuntando del todo y sin recargar
+  setScope(on) {
+    if (this._scopeOn === on) return;
+    this._scopeOn = on;
+    this.el.scopeVig.classList.toggle("hidden", !on);
   }
 
   // puntos flotantes junto a la mira: suben y se desvanecen (+150 dorado)

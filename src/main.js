@@ -1133,6 +1133,8 @@ function frame() {
     const bossAlive = enemies.enemies.find((e) => e.boss && e.alive);
     if (bossAlive) hud.setBoss(bossAlive.hp / bossAlive.maxHp, bossAlive.enraged);
     else hud.hideBoss();
+    // ocultación de mira telescópica del francotirador
+    hud.setScope(weapons.active.def.id === "sniper" && weapons.active.adsT > 0.75 && !weapons.reloading);
   }
 
   // render siempre (el menú muestra la escena de fondo)

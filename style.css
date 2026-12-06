@@ -196,6 +196,25 @@ body {
   to   { opacity: 0; translate: -50% -36px; }
 }
 
+/* ocultación de mira telescópica del SR-9: círculo negro con retícula fina */
+#scope-vig {
+  position: fixed; inset: 0; pointer-events: none; z-index: 26;
+  background: radial-gradient(circle at 50% 50%,
+    rgba(0,0,0,0) 0, rgba(0,0,0,0) 32vmin,
+    rgba(2,4,6,.55) 32.8vmin, rgba(0,0,0,.96) 34vmin);
+}
+#scope-vig::before, #scope-vig::after {
+  content: ""; position: absolute; background: rgba(8,10,12,.8);
+}
+#scope-vig::before {
+  left: 50%; top: calc(50% - 32vmin); width: 1px; height: 64vmin;
+  transform: translateX(-.5px);
+}
+#scope-vig::after {
+  top: 50%; left: calc(50% - 32vmin); height: 1px; width: 64vmin;
+  transform: translateY(-.5px);
+}
+
 /* ---------- Overlays / menús ---------- */
 .overlay {
   position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
