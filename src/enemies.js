@@ -10,6 +10,26 @@ import { resolveDifficulty } from "./settings.js";
 const rng = mulberry32(20240);
 const UP = new THREE.Vector3(0, 1, 0);
 
+// cono de linterna compartido (haz aditivo, mismo estilo que los de farola)
+let _flashGeo = null, _flashMat = null;
+function _flashConeGeo() {
+  if (!_flashGeo) {
+    // ápice arriba (+Y), base abajo: al girar -90° en X el ápice mira a -Z
+    _flashGeo = new THREE.ConeGeometry(1.35, 10, 14, 1, true);
+  }
+  return _flashGeo;
+}
+function _flashConeMat() {
+  if (!_flashMat) {
+    _flashMat = new THREE.MeshBasicMaterial({
+      color: 0xd8e8ff, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+      side: THREE.DoubleSide, fog: true,
+    });
+  }
+  return _flashMat;
+}
+
 const BODY_COLORS = [0x5d6b80, 0x77604c, 0x566a51, 0x755366, 0x5f5a54];
 // paletas de camuflaje por oleada (los soldados "rifle" evolucionan visualmente)
 const CAMO = [
@@ -390,6 +410,16 @@ class Enemy {
       }
     }
 
+    // linterna nocturna: cono aditivo fijo al pecho (sólo se ve de noche).
+    // Geometría y material compartidos: el haz se ve aunque el foco real
+    // lo lleven sólo los tres enemigos más cercanos (los gestiona el manager)
+    this.flashCone = new THREE.Mesh(_flashConeGeo(), _flashConeMat());
+    this.flashCone.position.set(0.22, 1.15, -5.1); // ápice en la mano, base a 10 m
+    this.flashCone.rotation.x = -Math.PI / 2; // el ápice queda en la mano
+    this.flashCone.visible = false;
+    this.flashCone.renderOrder = 5;
+    this.group.add(this.flashCone);
+
     const bar = makeHealthBar();
     this.bar = bar;
     bar.bg.visible = false;
@@ -427,6 +457,7 @@ class Enemy {
       this.dustDone = false;
       this.bar.bg.visible = false;
       this.bar.fg.visible = false;
+      if (this.flashCone) this.flashCone.visible = false; // la linterna cae con el cuerpo
       this.parts.blob.visible = false; // la sombra no debe tumbarse con el cuerpo
       // el COLOSUS al caer: onda de choque final y nube de polvo rojo
       if (this.boss && this.manager.fx) {
@@ -850,14 +881,28 @@ export class EnemyManager {
     // recorte nocturno: 0 = día. De noche los materiales del uniforme reciben
     // un emisivo tenue con su propio color para que no desaparezcan en negro
     this._nightK = 0;
+
+    // foco real de linterna: tres focos fijos que el manager asigna a los
+    // enemigos vivos más cercanos. Contante siempre (nunca se crean ni se
+    // destruyen luces) para no re-compilar shaders a mitad de partida
+    this._flights = [];
+    for (let i = 0; i < 3; i++) {
+      const s = new THREE.SpotLight(0xd8e8ff, 0, 38, 0.34, 0.5, 1.4);
+      s.castShadow = false;
+      this.scene.add(s);
+      this.scene.add(s.target);
+      this._flights.push(s);
+    }
   }
 
   setNight(k) {
     this._nightK = THREE.MathUtils.clamp(k, 0, 1);
+    _flashConeMat().opacity = this._nightK * 0.14;
     for (const e of this.enemies) this._applyNight(e);
   }
 
   _applyNight(e) {
+    if (e.flashCone) e.flashCone.visible = this._nightK > 0.3 && e.alive;
     if (!e._nights) {
       e._nights = [];
       e.group.traverse((o) => {
@@ -1007,6 +1052,31 @@ export class EnemyManager {
         this.enemies[i].dispose();
         this.enemies.splice(i, 1);
       }
+    }
+    // asignación de las linternas: los 3 vivos más cercanos alumbran de verdad
+    const nk = this._nightK;
+    if (nk > 0.3) {
+      const near = [];
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const d = e.pos.distanceTo(player.pos);
+        if (d < 34) near.push({ e, d });
+      }
+      near.sort((a, b) => a.d - b.d);
+      for (let i = 0; i < this._flights.length; i++) {
+        const s = this._flights[i];
+        const it = near[i];
+        if (it) {
+          const ry = it.e.group.rotation.y;
+          s.position.set(it.e.pos.x, 1.25, it.e.pos.z);
+          s.target.position.set(
+            it.e.pos.x - Math.sin(ry) * 12, 0.2, it.e.pos.z - Math.cos(ry) * 12
+          );
+          s.intensity = nk * 260;
+        } else s.intensity = 0;
+      }
+    } else {
+      for (const s of this._flights) s.intensity = 0;
     }
   }
 
