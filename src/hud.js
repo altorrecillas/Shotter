@@ -24,6 +24,7 @@ export class HUD {
       damageDir: document.getElementById("damage-dir"),
       grenadeNum: document.getElementById("grenade-num"),
       pauseMobile: document.getElementById("btn-pause-mobile"),
+      boardMobile: document.getElementById("btn-board-mobile"),
       rankLine: document.getElementById("rank-line"),
       xpFill: document.getElementById("xp-fill"),
       compass: document.getElementById("compass"),
@@ -40,6 +41,7 @@ export class HUD {
   show(on) {
     this.el.hud.classList.toggle("hidden", !on || !settings.hud);
     this.el.pauseMobile.classList.toggle("hidden", !(on && isTouchDevice()));
+    this.el.boardMobile.classList.toggle("hidden", !(on && isTouchDevice()));
   }
 
   update(dt, state) {

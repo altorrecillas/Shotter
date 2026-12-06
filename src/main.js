@@ -878,6 +878,7 @@ function startGame() {
 function pauseGame() {
   if (S.mode !== "playing") return;
   S.mode = "paused";
+  S._boardOn = false; showScoreboard(false); // el marcador no pisa la pausa
   clearHeldInputs(); // nada debe seguir pulsado al pausar
   touch.setEnabled(false);
   document.exitPointerLock?.();
@@ -921,6 +922,7 @@ function quitToMenu() {
 }
 
 function hideAllOverlays() {
+  S._boardOn = false; // al cerrar todo, el marcador táctil queda reseteado
   for (const id of ["menu", "settings", "help", "pause", "gameover", "loading", "scoreboard"]) {
     document.getElementById(id).classList.add("hidden");
   }
@@ -935,6 +937,11 @@ $("btn-menu").addEventListener("click", () => { sfx.click(); quitToMenu(); });
 $("btn-resume").addEventListener("click", () => { sfx.click(); resumeGame(); });
 $("btn-quit").addEventListener("click", () => { sfx.click(); quitToMenu(); });
 $("btn-pause-mobile").addEventListener("click", () => pauseGame());
+// el marcador táctil: pulsar muestra, volver a pulsar esconde
+$("btn-board-mobile").addEventListener("click", () => {
+  S._boardOn = !S._boardOn;
+  showScoreboard(S._boardOn);
+});
 
 $("btn-settings").addEventListener("click", () => { sfx.click(); hideAllOverlays(); $("settings").classList.remove("hidden"); syncSettingsUI(); });
 $("btn-pause-settings").addEventListener("click", () => { sfx.click(); hideAllOverlays(); $("settings").classList.remove("hidden"); syncSettingsUI(); S._settingsFrom = "pause"; });
