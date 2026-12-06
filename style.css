@@ -160,6 +160,13 @@ body {
   background: rgba(12,18,24,.94); border: 1px solid rgba(255,255,255,.14); border-radius: 10px;
   padding: 28px 34px; width: min(620px, 92vw); max-height: 88vh; overflow-y: auto;
   box-shadow: 0 20px 60px rgba(0,0,0,.6);
+  position: relative;
+}
+/* número de versión en la esquina inferior del panel */
+#app-version {
+  position: absolute; right: 14px; bottom: 10px;
+  font-size: 11px; letter-spacing: .18em; color: #9fb4c8; opacity: .55;
+  pointer-events: none; user-select: none;
 }
 .panel h2 { letter-spacing: .3em; font-size: 22px; margin-bottom: 20px; color: #ffd766; text-align: center; }
 .panel-buttons { display: flex; gap: 12px; justify-content: center; margin-top: 22px; flex-wrap: wrap; }

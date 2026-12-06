@@ -194,7 +194,9 @@ function buildEnemyMeshGLB(color) {
     torso: realMesh(byName("body"), "cloth"), vest: byName("body"),
     head: realMesh(byName("head"), "skin"), helmet: byName("helmet"),
     armL: byName("armL"), armR: byName("armR"),
+    elbowL: byName("elbowL"), elbowR: byName("elbowR"),
     legL: byName("legL"), legR: byName("legR"),
+    kneeL: byName("kneeL"), kneeR: byName("kneeR"),
     gun: byName("gun"),
   };
 
@@ -355,7 +357,7 @@ class Enemy {
       this.fallSign = rng() > 0.5 ? 1 : -1;
       // pose flácida: cada extremidad se relaja hacia un ángulo aleatorio
       this.slump = {};
-      for (const k of ["armL", "armR", "legL", "legR"]) {
+      for (const k of ["armL", "armR", "elbowL", "elbowR", "legL", "legR", "kneeL", "kneeR"]) {
         const p = this.parts[k];
         if (p) this.slump[k] = { x0: p.rotation.x, z0: p.rotation.z, x: p.rotation.x + (rng() - 0.5) * 1.1, z: p.rotation.z + (rng() - 0.5) * 1.7 };
       }
@@ -471,20 +473,38 @@ class Enemy {
     while (dy < -Math.PI) dy += Math.PI * 2;
     this.group.rotation.y += dy * Math.min(1, dt * 6);
 
-    // --- animación de marcha ---
+    // --- animación de marcha (articulada: rodillas y codos) ---
     const moving = move.lengthSq() > 0.01;
     this.walkPhase += dt * sp * (moving ? 2.4 : 0.4);
-    const sw = Math.sin(this.walkPhase) * (moving ? 0.55 : 0.08);
-    this.parts.legL.rotation.x = sw;
-    this.parts.legR.rotation.x = -sw;
-    // balanceo del torso y rebote del cuerpo al caminar
-    const mv = moving ? 1 : 0.25;
-    this.parts.torso.rotation.z = Math.sin(this.walkPhase * 0.5) * 0.06 * mv;
-    this.group.position.y = Math.abs(Math.sin(this.walkPhase)) * 0.035 * mv;
-    // retroceso del arma en las ráfagas
+    const mv = moving ? 1 : 0.22;
+    const ph = this.walkPhase;
+    const sw = Math.sin(ph);
+    // piernas: el muslo oscila y la rodilla flexa en la fase de recojo
+    this.parts.legL.rotation.x = sw * 0.5 * mv;
+    this.parts.legR.rotation.x = -sw * 0.5 * mv;
+    const kneeFlexL = Math.max(0, Math.sin(ph - 1.35));
+    const kneeFlexR = Math.max(0, Math.sin(ph + Math.PI - 1.35));
+    if (this.parts.kneeL) {
+      this.parts.kneeL.rotation.x = -(0.08 + kneeFlexL * 0.9) * mv;
+      this.parts.kneeR.rotation.x = -(0.08 + kneeFlexR * 0.9) * mv;
+    }
+    // contracción del torso, balanceo y rebote al caminar
+    this.parts.torso.rotation.z = Math.sin(ph * 0.5) * 0.05 * mv;
+    this.parts.torso.rotation.y = sw * 0.07 * mv;
+    this.group.position.y = Math.abs(Math.sin(ph)) * 0.03 * mv;
+    // los brazos sujetan el fusil delante del pecho; el derecho dispara
+    // (el retroceso sube el cañón) y la respiración mueve el apoyo izquierdo
     this.armKick = Math.max(0, (this.armKick || 0) - dt * 9);
-    this.parts.armL.rotation.x = -sw * 0.7 - 0.5 + this.armKick * 0.22;
-    this.parts.armR.rotation.x = sw * 0.3 - 0.9 + this.armKick * 0.4;
+    const breathe = Math.sin(performance.now() * 0.0016) * 0.02;
+    // pose de "listo": codos pegados al cuerpo, manos juntas sobre el guardamanos
+    this.parts.armL.rotation.x = 0.95 - sw * 0.06 * mv + breathe + this.armKick * 0.10;
+    this.parts.armR.rotation.x = 0.85 + this.armKick * 0.35;
+    this.parts.armL.rotation.z = 0.5;
+    this.parts.armR.rotation.z = -0.3;
+    if (this.parts.elbowL) {
+      this.parts.elbowL.rotation.x = 0.55 + breathe;
+      this.parts.elbowR.rotation.x = 0.85 + this.armKick * 0.25;
+    }
     // sacudida al recibir daño
     if (this.flinchT > 0) this.flinchT -= dt;
     const fl = this.flinchT > 0 ? this.flinchT / 0.18 : 0;
@@ -551,7 +571,7 @@ class Enemy {
   }
 
   _shootAt(player, camera, dist) {
-    const muzzleLocal = new THREE.Vector3(0.18, 1.18, -0.7);
+    const muzzleLocal = new THREE.Vector3(0.12, 1.18, -0.85);
     const muzzle = muzzleLocal.clone().applyMatrix4(this.group.matrixWorld);
     this.parts.flash.material.opacity = 1;
     this.armKick = 1; // sube el cañón con el disparo

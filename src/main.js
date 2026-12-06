@@ -9,7 +9,7 @@ import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { createSky, buildSkyEnvironment, SUN_DIR } from "./sky.js";
 
-import { settings, loadSettings, saveSettings, resolveQuality, resolveDifficulty, isMobile } from "./settings.js";
+import { settings, loadSettings, saveSettings, resolveQuality, resolveDifficulty, isMobile, VERSION } from "./settings.js";
 import { createWorld } from "./world.js";
 import { Player } from "./player.js";
 import { WeaponManager } from "./weapons.js";
@@ -603,6 +603,8 @@ $("btn-help").addEventListener("click", () => { sfx.click(); hideAllOverlays(); 
 $("btn-help-back").addEventListener("click", () => { sfx.click(); hideAllOverlays(); $("menu").classList.remove("hidden"); });
 
 // ---------------- ajustes UI ----------------
+$("app-version").textContent = "v" + VERSION;
+
 function syncSettingsUI() {
   $("set-difficulty").value = settings.difficulty;
   $("set-quality").value = settings.quality;
