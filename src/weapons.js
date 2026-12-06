@@ -571,6 +571,12 @@ export class Weapon {
       this.hipPos = new THREE.Vector3(0.15, -0.15, -0.26);
       this.adsPos = glb ? new THREE.Vector3(0, -0.112, -0.30)
                         : new THREE.Vector3(0, -0.075, -0.20);
+    } else if (def.id === "lmg") {
+      // la M-249 es larga y pesada: algo más lejos y baja; su rd_dot queda
+      // a y=+0.162 del origen
+      this.hipPos = new THREE.Vector3(0.17, -0.19, -0.42);
+      this.adsPos = glb ? new THREE.Vector3(0, -0.156, -0.30)
+                        : new THREE.Vector3(0, -0.092, -0.26);
     } else {
       // con el GLB la mira de punto rojo queda a y=+0.148 del origen
       this.hipPos = new THREE.Vector3(0.16, -0.17, -0.34);
