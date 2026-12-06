@@ -51,13 +51,26 @@ export class Pickups {
     // si falta, la caja texturizada procedural
     let mesh;
     if (kind === "dmg2" || kind === "rapid") {
-      // cristal emisivo: daño x2 (rojo) o cadencia rápida (cian)
+      // cristal emisivo: daño x2 (rojo) o cadencia rápida (cian), con haz de
+      // luz vertical para verlos desde lejos sobre los tejados
       const col = kind === "dmg2" ? 0xff4030 : 0x30c8ff;
-      mesh = new THREE.Mesh(kind === "dmg2" ? BUFF_OCTA : BUFF_ICO,
+      const grp = new THREE.Group();
+      const crys = new THREE.Mesh(kind === "dmg2" ? BUFF_OCTA : BUFF_ICO,
         new THREE.MeshStandardMaterial({
           color: col, emissive: col, emissiveIntensity: 1.7,
           roughness: 0.25, metalness: 0.55,
         }));
+      crys.scale.setScalar(1.4);
+      crys.position.y = 0.45;
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.14, 3.2, 8, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: col, transparent: true, opacity: 0.16,
+          side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+        }));
+      beam.position.y = 1.6;
+      grp.add(crys, beam);
+      mesh = grp;
     } else {
       const glb = cloneModel(kind === "ammo" ? "ammo" : "medkit", 1.35);
       if (glb) {
