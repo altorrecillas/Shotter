@@ -453,6 +453,27 @@ def run_desktop(browser, url, shots):
     check("la brújula se dibuja y gira con el jugador",
           comp.get("skip") or comp["diff"] > 200, str(comp))
 
+    # el búnker abre su puerta acorazada por proximidad
+    bunk = page.evaluate("""(async () => {
+      const S = window.__SHOTTER__;
+      const b = S.world.bunker;
+      if (!b) return { skip: true };
+      S.player.pos.set(b.pos.x + 1, 0, b.pos.z);
+      for (let i = 0; i < 40; i++) {
+        await new Promise(r => setTimeout(r, 120));
+        if (b.angle < -1.5) break;
+      }
+      const open = b.angle;
+      S.player.pos.set(b.pos.x + 30, 0, b.pos.z);
+      for (let i = 0; i < 60; i++) {
+        await new Promise(r => setTimeout(r, 120));
+        if (b.angle > -0.2) break;
+      }
+      return { open, closed: b.angle };
+    })()""")
+    check("el búnker abre la puerta por proximidad y la cierra al alejarse",
+          bunk.get("skip") or (bunk["open"] < -1.5 and bunk["closed"] > -0.2), str(bunk))
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;

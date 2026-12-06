@@ -1746,6 +1746,125 @@ export function createWorld(scene, quality) {
     };
   }
 
+  // ===== helicóptero de refuerzo (sobrevuelo en las oleadas de jefe) =====
+  world.heli = null;
+  world.flyHeli = () => {
+    if (world.heli) return false;
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2c332a, roughness: 0.6, metalness: 0.3 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x101820, roughness: 0.15, metalness: 0.6 });
+    // fuselaje, morro y cabina
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.7, 4.6), bodyMat);
+    g.add(body);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), bodyMat);
+    nose.scale.set(1, 0.9, 1.3);
+    nose.position.set(0, -0.15, -2.6);
+    g.add(nose);
+    const cock = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 1.2), glassMat);
+    cock.position.set(0, 0.35, -2.2);
+    g.add(cock);
+    // motoorreductores y tubo de cola
+    const eng = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.6, 1.6), bodyMat);
+    eng.position.set(0, 1.0, 0.4);
+    g.add(eng);
+    const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.4, 4.4, 8), bodyMat);
+    boom.rotation.x = Math.PI / 2;
+    boom.position.set(0, 0.35, 4.2);
+    g.add(boom);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.3, 0.8), bodyMat);
+    fin.position.set(0, 0.9, 6.2);
+    g.add(fin);
+    // patinos
+    for (const sx of [-0.8, 0.8]) {
+      const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.4, 6), metalDark);
+      skid.rotation.x = Math.PI / 2;
+      skid.position.set(sx, -1.25, -0.3);
+      g.add(skid);
+      for (const sz of [-1, 0.6]) {
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 5), metalDark);
+        strut.position.set(sx, -0.9, sz);
+        strut.rotation.z = sx > 0 ? -0.25 : 0.25;
+        g.add(strut);
+      }
+    }
+    // rotor principal: dos palas + disco difuso que sugiere velocidad
+    const rotor = new THREE.Group();
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.5 });
+    for (let i = 0; i < 2; i++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.05, 0.4), bladeMat);
+      blade.rotation.y = i * Math.PI / 2;
+      rotor.add(blade);
+    }
+    rotor.position.set(0, 1.45, 0);
+    g.add(rotor);
+    const blur = new THREE.Mesh(new THREE.CircleGeometry(3.7, 24),
+      new THREE.MeshBasicMaterial({ color: 0x9aa4ac, transparent: true, opacity: 0.10, side: THREE.DoubleSide, depthWrite: false }));
+    blur.rotation.x = -Math.PI / 2;
+    blur.position.set(0, 1.46, 0);
+    g.add(blur);
+    // rotor de cola
+    const tail = new THREE.Group();
+    for (let i = 0; i < 2; i++) {
+      const tb = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.1, 0.14), bladeMat);
+      tb.rotation.x = i * Math.PI / 2;
+      tail.add(tb);
+    }
+    tail.position.set(0.12, 0.9, 6.2);
+    g.add(tail);
+    // foco de búsqueda con cono visible (sólo se nota de noche)
+    const hl = new THREE.SpotLight(0xe8f2ff, 0, 90, 0.16, 0.4, 1.2);
+    hl.position.set(0, -1.0, -1.6);
+    const ht = new THREE.Object3D();
+    scene.add(hl, ht);
+    hl.target = ht;
+    const hcone = new THREE.Mesh(new THREE.ConeGeometry(4.5, 40, 14, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xdfeaff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide,
+      }));
+    scene.add(hcone);
+    scene.add(g);
+    // ruta: cruza el mapa a ~45 m por un azimuth al azar
+    const a = rng() * Math.PI * 2;
+    const from = new THREE.Vector3(Math.cos(a) * 140, 44 + rng() * 12, Math.sin(a) * 140);
+    const to = new THREE.Vector3(-Math.cos(a) * 140, 44 + rng() * 12, -Math.sin(a) * 140);
+    g.position.copy(from);
+    world.heli = { g, rotor, tail, hl, ht, hcone, from, to, t: 0, dur: 16 };
+    return true;
+  };
+  world.updateHeli = (dt, pp) => {
+    const h = world.heli;
+    if (!h) return;
+    h.t += dt;
+    const k = Math.min(1, h.t / h.dur);
+    h.g.position.lerpVectors(h.from, h.to, k);
+    h.g.position.y += Math.sin(h.t * 1.3) * 0.6;         // vaivén suave
+    // morro hacia la ruta
+    h.g.rotation.y = Math.atan2(h.to.x - h.from.x, h.to.z - h.from.z) + Math.PI;
+    h.g.rotation.z = Math.sin(h.t * 0.9) * 0.05;
+    h.rotor.rotation.y += dt * 38;
+    h.tail.rotation.x += dt * 45;
+    // el foco barre el suelo en diagonal; el cono sólo se ve de noche
+    const sweep = Math.sin(h.t * 0.5) * 18;
+    h.ht.position.set(h.g.position.x + sweep, 0, h.g.position.z + 6);
+    const nk = world.todK || 0;
+    h.hl.intensity = nk * 900;
+    h.hcone.material.opacity = nk * 0.05;
+    // el cono cuelga del fuselaje hasta el punto de impacto
+    const mid = h.hcone.position;
+    mid.set(
+      (h.g.position.x + h.ht.position.x) / 2, h.g.position.y / 2,
+      (h.g.position.z + h.ht.position.z) / 2
+    );
+    h.hcone.scale.set(1, h.g.position.y / 40, 1);
+    h.hcone.lookAt(h.ht.position);
+    h.hcone.rotateX(-Math.PI / 2); // el ápice queda arriba, en el fuselaje
+    if (h.t >= h.dur) {
+      scene.remove(h.g, h.hl, h.hl.target, h.hcone);
+      world.heli = null;
+    }
+  };
+
   // ===== vapor de arquetas y conductos (atmósfera de ciudad) =====
   {
     const steamTex = (() => {

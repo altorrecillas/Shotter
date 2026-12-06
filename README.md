@@ -1,6 +1,6 @@
 # SHOTTER DE BARRIO — Operación Arena
 
-![CI](https://img.shields.io/badge/tests-77%2F77%20passing-brightgreen)
+![CI](https://img.shields.io/badge/tests-78%2F78%20passing-brightgreen)
 ![Three.js](https://img.shields.io/badge/three.js-r170-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -185,7 +185,7 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **77 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **78 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **carrera (XP y rango)**, daño, pausa, game over, ajustes, calidad, y en móvil emulado:
 los 8 botones, joystick, mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
@@ -196,7 +196,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **77/77 en verde**, 0 errores de consola.
+Estado: **78/78 en verde**, 0 errores de consola.
 
 ## Estructura
 

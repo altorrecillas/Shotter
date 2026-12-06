@@ -402,6 +402,10 @@ function startWave() {
     enemies.spawnBoss(player.pos, S.wave);
     hud.showBanner("⚠ OLEADA DE JEFE ⚠");
     sfx.bossroar();
+    // refuerzo aéreo: un helicóptero cruza el mapa avisando con el rotor
+    setTimeout(() => {
+      if (S.mode === "playing" && world.flyHeli()) sfx.heli(16);
+    }, 4000);
   }
   // spawn progresivo: marcar cuánta oleada va
   S.waveTotal = S.toSpawn;
@@ -1011,6 +1015,7 @@ function frame() {
     world.updateSteam(gdt);
     world.updateFlicker(gdt);
     world.updateBunker(gdt, player.pos);
+    world.updateHeli(gdt, player.pos);
 
     // balizas rojas de las antenas: parpadeo lento (más visible de noche)
     {

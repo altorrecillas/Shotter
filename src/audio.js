@@ -181,6 +181,32 @@ export const sfx = {
     noise(0.6, { gain: 0.3, freq: 260, decay: 0.45 });
     setTimeout(() => tone(58, 0.8, { gain: 0.45, type: "sawtooth", slide: 40 }), 280);
   },
+  // rotor a distancia: ruido grave batido por una LFO (el "chop" del helicóptero)
+  heli(dur = 16) {
+    if (!ensure()) return;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = "lowpass"; f.frequency.value = 320;
+    const chop = ctx.createGain();          // modulación del rotor
+    chop.gain.value = 0.5;
+    const lfo = ctx.createOscillator();
+    lfo.type = "square"; lfo.frequency.value = 13;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = 0.5;
+    lfo.connect(lfoG); lfoG.connect(chop.gain);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.22, t + 2.5);          // se acerca
+    g.gain.setValueAtTime(0.22, t + dur - 4);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);        // se aleja
+    src.connect(f); f.connect(chop); chop.connect(g); g.connect(master);
+    src.start(t); src.stop(t + dur + 0.2);
+    lfo.start(t); lfo.stop(t + dur + 0.2);
+    // golpe de aire por debajo del grave
+    tone(52, dur, { gain: 0.10, type: "sine", slide: 44 });
+  },
 };
 
 export function startAmbient() {
