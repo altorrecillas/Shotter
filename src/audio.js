@@ -181,6 +181,17 @@ export const sfx = {
     noise(0.6, { gain: 0.3, freq: 260, decay: 0.45 });
     setTimeout(() => tone(58, 0.8, { gain: 0.45, type: "sawtooth", slide: 40 }), 280);
   },
+  // gruñido bajo del perro al entrar (sierra grave con temblor)
+  dog() {
+    tone(150, 0.4, { gain: 0.22, type: "sawtooth", slide: 85 });
+    noise(0.35, { gain: 0.12, freq: 450, decay: 0.3 });
+  },
+  // mordisco: chapoteo seco de mandíbula + golpe grave
+  dogBite() {
+    noise(0.07, { gain: 0.5, freq: 1100, decay: 0.06 });
+    tone(300, 0.09, { gain: 0.32, type: "square", slide: 130 });
+    tone(70, 0.14, { gain: 0.3, type: "triangle", slide: 45 });
+  },
   // rotor a distancia: ruido grave batido por una LFO (el "chop" del helicóptero)
   heli(dur = 16) {
     if (!ensure()) return;

@@ -457,6 +457,7 @@ class Enemy {
     // perro: temporizadores de mordisco y embestida
     this.biteT = 1.2;
     this.lungeT = 0;
+    if (this.dog) sfx.dog(); // avisa de que entra un perro
     this.hitFlash = 0;
     this.showBarT = 0;
     this.flinchT = 0;
@@ -643,7 +644,7 @@ class Enemy {
         this.lungeT = 0.32;
         const dmg = (7 + rng() * 5 + this.manager.wave * 0.6) * this.diff.dmg;
         this.manager.onPlayerHit(Math.round(dmg), this.pos.clone());
-        sfx.knifeHit();
+        sfx.dogBite();
       }
     } else if (this.coverT > 0 && this.coverPoint) {
       // repliegue: corre al punto de cobertura y espera allí
@@ -1065,6 +1066,11 @@ export class EnemyManager {
       const elite = (w >= 8 || (WO && WO.elite)) &&
         rng() < (WO && WO.elite ? WO.elite : Math.min(0.22, 0.10 + w * 0.01));
       this.enemies.push(new Enemy(this, pos, w, type, elite));
+      // manada: desde la oleada 8 los perros llegan en pares
+      if (type === "dog" && w >= 8 && rng() < 0.5) {
+        const pos2 = pos.clone().add(new THREE.Vector3((rng() - 0.5) * 4, 0, (rng() - 0.5) * 4));
+        this.enemies.push(new Enemy(this, pos2, w, "dog"));
+      }
       // polvo de aparición: no surgen de la nada, llegan por la calle
       for (let k = 0; k < 3; k++) {
         this.fx.smoke(new THREE.Vector3(
