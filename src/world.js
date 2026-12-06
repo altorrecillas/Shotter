@@ -2036,6 +2036,100 @@ export function createWorld(scene, quality) {
         s.mat.opacity = 0.17 + THREE.MathUtils.clamp((world.todK || 0) - 1, 0, 1) * 0.10;
       }
     };
+
+    // ===== coche de patrulla accidentado en la avenida =====
+    // narrativa del lugar: choca contra el bordillo, capó doblado y el
+    // rotador sigue intermitente (rojo/azul) sobre el tejado
+    {
+      const paint = new THREE.MeshStandardMaterial({ color: 0xd8dbde, roughness: 0.45, metalness: 0.35 });
+      const paintDark = new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.5, metalness: 0.4 });
+      const glassM = new THREE.MeshStandardMaterial({ color: 0x10151c, roughness: 0.15, metalness: 0.6 });
+      const rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.9 });
+      const g = new THREE.Group();
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.5, 1.85), paintDark);
+      lower.position.y = 0.55; lower.castShadow = S; lower.receiveShadow = S;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.42, 1.8), paint);
+      body.position.y = 0.97; body.castShadow = S;
+      // franja azul de patrulla en los flancos
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.12, 0.16, 1.82), paintDark);
+      stripe.position.y = 0.85;
+      // cabina acristalada ( parabrisas reventado: cristal oscuro inclinado )
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.55, 1.6), glassM);
+      cabin.position.set(-0.25, 1.42, 0); cabin.castShadow = S;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 1.5), paint);
+      roof.position.set(-0.3, 1.72, 0);
+      // capó doblado hacia arriba por el golpe
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.06, 1.7), paint);
+      hood.position.set(1.5, 1.12, 0.05); hood.rotation.z = -0.38; hood.castShadow = S;
+      // paragolpes torcido
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 1.8), metalDark);
+      bumper.position.set(2.18, 0.5, 0); bumper.rotation.z = 0.15; bumper.rotation.y = 0.06;
+      // ruedas: la delantera derecha desinflada (achatada)
+      for (const [wx, wz] of [[1.45, 0.88], [1.45, -0.88], [-1.45, 0.88], [-1.45, -0.88]]) {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.24, 12), rubber);
+        w.rotation.x = Math.PI / 2;
+        w.position.set(wx, wx > 0 && wz > 0 ? 0.26 : 0.33, wz);
+        if (wx > 0 && wz > 0) w.scale.y = 0.72;
+        w.castShadow = S;
+        g.add(w);
+      }
+      // rotador: base + domos rojo y azul emisivos
+      const barBase = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 1.0), metalDark);
+      barBase.position.set(-0.3, 1.8, 0);
+      const redMat = new THREE.MeshStandardMaterial({
+        color: 0x5a0d0d, emissive: 0xff2222, emissiveIntensity: 0.15, roughness: 0.3,
+      });
+      const blueMat = new THREE.MeshStandardMaterial({
+        color: 0x0d1a5a, emissive: 0x3355ff, emissiveIntensity: 0.15, roughness: 0.3,
+      });
+      const domeR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.4), redMat);
+      domeR.position.set(-0.3, 1.92, 0.28);
+      const domeB = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.4), blueMat);
+      domeB.position.set(-0.3, 1.92, -0.28);
+      const light = new THREE.PointLight(0xff2828, 0.2, 16, 1.8);
+      light.position.set(-0.3, 2.3, 0);
+      g.add(lower, body, stripe, cabin, roof, hood, bumper, barBase, domeR, domeB, light);
+      const PX = -24, PZ = 1.5, pa = 0.55;
+      g.position.set(PX, 0, PZ);
+      g.rotation.y = pa;
+      g.rotation.z = 0.02;                 // apoyado en el bordillo
+      scene.add(g);
+      // collider AABB del rectángulo rotado
+      const ew = Math.abs(Math.cos(pa)) * 4.3 + Math.abs(Math.sin(pa)) * 1.85;
+      const ed = Math.abs(Math.sin(pa)) * 4.3 + Math.abs(Math.cos(pa)) * 1.85;
+      collider(PX, PZ, ew, ed, 1.6);
+      ao(PX, PZ, 2.8);
+      // humo del motor: columna propia reutilizando el sistema de vapor
+      const N = 8;
+      const sgeo = new THREE.BufferGeometry();
+      const spos = new Float32Array(N * 3);
+      const sseed = [];
+      for (let i = 0; i < N; i++) sseed.push(Math.random());
+      sgeo.setAttribute("position", new THREE.BufferAttribute(spos, 3));
+      const smat = new THREE.PointsMaterial({
+        map: steamTex, size: 1.2, transparent: true, opacity: 0.2,
+        depthWrite: false, color: 0x8f979c, sizeAttenuation: true,
+      });
+      const spts = new THREE.Points(sgeo, smat);
+      spts.frustumCulled = false;
+      scene.add(spts);
+      // el capó está en el extremo delantero del coche rotado
+      world.steam.push({
+        pos: spos, geo: sgeo, seed: sseed, pts: spts, mat: smat,
+        x: PX + Math.cos(pa) * 1.5, z: PZ - Math.sin(pa) * 1.5, t: Math.random() * 4,
+      });
+      world.police = { redMat, blueMat, light, t: 0 };
+      world.updatePolice = (dt) => {
+        const p = world.police;
+        p.t += dt;
+        const phase = Math.floor(p.t * 2.2) % 2 === 0;  // rojo y azul se turnan
+        const on = (p.t * 9) % 1 < 0.55;                // estrobo dentro del turno
+        p.redMat.emissiveIntensity = phase && on ? 2.6 : 0.12;
+        p.blueMat.emissiveIntensity = !phase && on ? 2.6 : 0.12;
+        p.light.color.setHex(phase ? 0xff2828 : 0x3355ff);
+        p.light.intensity = on ? 2.4 : 0.12;
+      };
+    }
   }
 
   // ===== ciclo de hora del día (día → atardecer → noche) =====
