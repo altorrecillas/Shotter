@@ -170,6 +170,34 @@ export class FXManager {
       polygonOffset: true, polygonOffsetFactor: -4,
     });
     this.scorchGeo = new THREE.PlaneGeometry(1, 1);
+
+    // mancha de sangre: queda en el suelo donde cae cada enemigo
+    this.bloodTex = (() => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 128;
+      const g = c.getContext("2d");
+      const grad = g.createRadialGradient(64, 64, 4, 64, 64, 60);
+      grad.addColorStop(0, "rgba(96,8,8,0.85)");
+      grad.addColorStop(0.55, "rgba(70,6,6,0.55)");
+      grad.addColorStop(1, "rgba(50,4,4,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 26; i++) {  // salpicaduras
+        const a = Math.random() * Math.PI * 2, r = 26 + Math.random() * 34;
+        g.fillStyle = `rgba(84,7,7,${0.3 + Math.random() * 0.4})`;
+        g.beginPath();
+        g.arc(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 1.5 + Math.random() * 3.5, 0, Math.PI * 2);
+        g.fill();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    this.bloodMat = new THREE.MeshBasicMaterial({
+      map: this.bloodTex, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -4,
+    });
+    this.stains = [];
   }
 
   impact(point, normal, kind = "world") {

@@ -25,13 +25,22 @@ def clear_scene():
             if b.users == 0:
                 block.remove(b)
 
-def mat(name, color, metallic=0.0, roughness=0.5):
+def mat(name, color, metallic=0.0, roughness=0.5, alpha=1.0):
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.use_nodes = True
     bsdf = m.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = (*color, 1.0)
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Roughness"].default_value = roughness
+    if alpha < 1.0:
+        bsdf.inputs["Alpha"].default_value = alpha
+        try:
+            m.surface_render_method = "BLENDED"
+        except Exception:
+            try:
+                m.blend_method = "BLEND"
+            except Exception:
+                pass
     return m
 
 MATS = {
@@ -46,6 +55,8 @@ MATS = {
     "white":    mat("white",    (0.85, 0.85, 0.82), 0.02, 0.40),
     "yellow":   mat("yellow",   (0.78, 0.62, 0.15), 0.10, 0.55),
     "lens":     mat("lens",     (0.05, 0.10, 0.16), 0.20, 0.08),
+    # cristal transparente de las mirillas: al apuntar se ve el objetivo a través
+    "rdglass":  mat("rdglass",  (0.75, 0.85, 0.95), 0.0, 0.05, alpha=0.06),
 }
 
 def box(name, size, loc, m, rot=(0, 0, 0), bevel=0.004):
@@ -229,11 +240,15 @@ def build_rifle():
     parts.append(box("buttpad", (0.046, 0.10, 0.024), (0, 0.018, 0.335), B, bevel=0.006))
     # carga
     parts.append(box("charger", (0.050, 0.016, 0.030), (0, 0.058, 0.115), B, bevel=0.003))
-    # mira de punto rojo
+    # mira de punto rojo: marco con hueco (tubo abierto) y cristal transparente,
+    # para que al apuntar se vea el objetivo a través de la mirilla
     parts.append(box("rd_base", (0.040, 0.014, 0.085), (0, 0.100, -0.075), D, bevel=0.003))
     parts.append(box("rd_riser", (0.030, 0.022, 0.050), (0, 0.116, -0.075), D, bevel=0.003))
-    parts.append(cyl("rd_shroud", 0.024, 0.075, (0, 0.148, -0.075), B, rot=RX, bevel=0.002))
-    parts.append(cyl("rd_lens", 0.019, 0.004, (0, 0.148, -0.108), MATS["lens"], rot=RX, bevel=0))
+    parts.append(box("rd_top", (0.068, 0.012, 0.075), (0, 0.176, -0.075), B, bevel=0.002))
+    parts.append(box("rd_bot", (0.068, 0.012, 0.075), (0, 0.120, -0.075), B, bevel=0.002))
+    for s in (1, -1):
+        parts.append(box("rd_side", (0.012, 0.068, 0.075), (s * 0.028, 0.148, -0.075), B, bevel=0.002))
+    parts.append(cyl("rd_lens", 0.019, 0.004, (0, 0.148, -0.108), MATS["rdglass"], rot=RX, bevel=0))
     parts.append(sphere("rd_dot", 0.0035, (0, 0.148, -0.104), MATS["red"]))
     # empuñadura vertical delantera
     parts.append(box("fgrip", (0.030, 0.085, 0.038), (0, -0.030, -0.335), B, rot=(radians(-8), 0, 0), bevel=0.007))
@@ -348,10 +363,13 @@ def build_smg():
     # culata plegable fina
     parts.append(cyl("buffertube", 0.016, 0.12, (0, 0.04, 0.17), D, rot=RX))
     parts.append(box("stockpad", (0.036, 0.07, 0.02), (0, 0.03, 0.235), B, bevel=0.005))
-    # mira de punto rojo compacta
+    # mira de punto rojo compacta: marco con hueco y cristal transparente
     parts.append(box("rd_base", (0.032, 0.012, 0.06), (0, 0.086, 0.02), D, bevel=0.002))
-    parts.append(cyl("rd_shroud", 0.018, 0.055, (0, 0.112, 0.02), B, rot=RX, bevel=0.002))
-    parts.append(cyl("rd_lens", 0.014, 0.004, (0, 0.112, -0.005), MATS["lens"], rot=RX, bevel=0))
+    parts.append(box("rd_top", (0.054, 0.010, 0.055), (0, 0.134, 0.02), B, bevel=0.002))
+    parts.append(box("rd_bot", (0.054, 0.010, 0.055), (0, 0.090, 0.02), B, bevel=0.002))
+    for s in (1, -1):
+        parts.append(box("rd_side", (0.010, 0.054, 0.055), (s * 0.022, 0.112, 0.02), B, bevel=0.002))
+    parts.append(cyl("rd_lens", 0.014, 0.004, (0, 0.112, -0.005), MATS["rdglass"], rot=RX, bevel=0))
     parts.append(sphere("rd_dot", 0.003, (0, 0.112, -0.002), MATS["red"]))
     # eyector
     parts.append(box("port", (0.006, 0.022, 0.06), (0.026, 0.02, -0.02), B, bevel=0.001))
