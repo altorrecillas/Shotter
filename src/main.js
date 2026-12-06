@@ -22,7 +22,7 @@ import { Grenades } from "./grenades.js";
 import { Pickups } from "./pickups.js";
 import { HUD, isTouchDevice } from "./hud.js";
 import { TouchControls } from "./touch.js";
-import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone, setRain, thunder, setCombatIntensity, musicLevel } from "./audio.js";
+import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone, setRain, setSandAudio, thunder, setCombatIntensity, musicLevel } from "./audio.js";
 
 // ---------------- estado global ----------------
 const S = {
@@ -418,6 +418,7 @@ function startWave() {
   world.setRain(rainOn);
   world.setSand(sandOn);
   setRain(rainOn);
+  setSandAudio(sandOn);
   hud.showWave(S.wave);
   sfx.wave();
   if (S.modifier) {
@@ -692,7 +693,7 @@ function startGame() {
   S.tod = 0; S.todTarget = 0; S.slowT = 0; S.deathCam = null;
   setTodSky(0); // el menú estaba en hora dorada: el juego arranca de día
   world.setRain(false); setRain(false);
-  world.setSand(false);
+  world.setSand(false); setSandAudio(false);
   world.onThunder = thunder;
   for (const w of weapons.list) { w.shotsFired = 0; w.shotsHit = 0; }
   // barriles restablecidos entre partidas

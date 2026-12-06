@@ -383,6 +383,34 @@ export function thunder(delay = 0) {
   }, delay * 1000);
 }
 
+// tormenta de arena: vendaval grave que aúlla con subidas y bajadas (LFO)
+let sandAmb = null;
+export function setSandAudio(on) {
+  if (!ensure()) return;
+  const t = ctx.currentTime;
+  if (on && !sandAmb) {
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = "bandpass"; f.frequency.value = 320; f.Q.value = 0.8;
+    const g = ctx.createGain(); g.gain.value = 0;
+    // el aullido: una LFO lenta modula el filtro (el viento entra y sale)
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.13;
+    const lg = ctx.createGain(); lg.gain.value = 190;
+    lfo.connect(lg); lg.connect(f.frequency);
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start(); lfo.start();
+    g.gain.setTargetAtTime(0.16, t, 1.8);
+    sandAmb = { src, lfo, g };
+  } else if (!on && sandAmb) {
+    const s = sandAmb; sandAmb = null;
+    s.g.gain.setTargetAtTime(0, t, 1.0);
+    setTimeout(() => {
+      try { s.src.stop(); s.lfo.stop(); } catch { /* ya parado */ }
+    }, 3200);
+  }
+}
+
 // lluvia: chisporroteo de ruido filtrado en agudos que sube y baja suave
 let rainAmb = null;
 export function setRain(on) {
