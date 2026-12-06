@@ -338,6 +338,12 @@ function buildEnemyMeshGLB(color) {
       if (m.name === "cloth") m.color.set(color);
       else if (m.name === "cloth2") m.color.set(color).lerp(new THREE.Color(0xffffff), 0.38);
       else if (m.name === "cloth3") m.color.set(color).multiplyScalar(0.5);
+      // la piel varía por soldado (melonada, oliva, café…) para que ninguna
+      // cara se repita; el mapa de motas del GLB sigue multiplicando encima
+      else if (m.name === "skin") {
+        const tones = [0xc99a72, 0xa87850, 0x8a5f3e, 0x6e4a30, 0xd8b28e, 0x936848];
+        m.color.set(tones[Math.floor(rng() * tones.length)]);
+      }
     }
     o.material = m;
   });
