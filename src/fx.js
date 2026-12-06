@@ -139,6 +139,10 @@ export class FXManager {
     this.mags = [];
     this.magGeo = new THREE.BoxGeometry(0.038, 0.115, 0.068);
     this.magMat = new THREE.MeshStandardMaterial({ color: 0x353a42, metalness: 0.5, roughness: 0.42 });
+    // trozos de barril que salen despedidos al reventar
+    this.debris = [];
+    this.debrisGeo = new THREE.TetrahedronGeometry(0.1);
+    this.debrisMat = new THREE.MeshStandardMaterial({ color: 0x6b2a1a, roughness: 0.7, metalness: 0.3 });
     // quemaduras y brasas de explosiones
     this.scorches = [];
     this.smolders = [];
@@ -276,6 +280,29 @@ export class FXManager {
       this._puff(pos.clone().add(off), 1 + Math.random(), 1.6 + Math.random(), i % 2 ? 0x555049 : 0x2e2b27, 0.55);
     }
     this._emitSparks(pos, new THREE.Vector3(0, 1, 0), Math.floor(40 * this.quality.particles), 0xffb040);
+    // trozos de metal que salen volando con física
+    this.debrisBurst(pos, Math.floor(10 * this.quality.particles));
+  }
+
+  // escombros con rebote (como los casquillos pero más grandes)
+  debrisBurst(pos, count = 10) {
+    for (let i = 0; i < count; i++) {
+      if (this.debris.length > 42) {
+        const old = this.debris.shift();
+        this.scene.remove(old.mesh);
+      }
+      const m = new THREE.Mesh(this.debrisGeo, this.debrisMat);
+      m.position.copy(pos);
+      this.scene.add(m);
+      const a = Math.random() * Math.PI * 2;
+      const sp = 2.5 + Math.random() * 4.5;
+      this.debris.push({
+        mesh: m, life: 1.8 + Math.random() * 1.2,
+        vel: new THREE.Vector3(Math.cos(a) * sp, 3.5 + Math.random() * 4, Math.sin(a) * sp),
+        rot: new THREE.Vector3(Math.random() * 10, Math.random() * 10, Math.random() * 10),
+        landed: false,
+      });
+    }
   }
 
   updateFxExtras(dt) {
@@ -411,6 +438,30 @@ export class FXManager {
       if (t.life <= 0) t.mesh.visible = false;
     }
 
+    // escombros de explosiones
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const s = this.debris[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        this.scene.remove(s.mesh);
+        this.debris.splice(i, 1);
+        continue;
+      }
+      if (!s.landed) {
+        s.vel.y -= 14 * dt;
+        s.mesh.position.addScaledVector(s.vel, dt);
+        s.mesh.rotation.x += s.rot.x * dt;
+        s.mesh.rotation.y += s.rot.y * dt;
+        s.mesh.rotation.z += s.rot.z * dt;
+        if (s.mesh.position.y < 0.06) {
+          s.mesh.position.y = 0.06;
+          s.vel.y *= -0.4;
+          s.vel.x *= 0.55; s.vel.z *= 0.55;
+          if (Math.abs(s.vel.y) < 0.6) s.landed = true;
+        }
+      }
+    }
+
     // casquillos
     for (let i = this.shells.length - 1; i >= 0; i--) {
       const s = this.shells[i];
@@ -487,6 +538,8 @@ export class FXManager {
     this.puffs.length = 0;
     for (const s of this.shells) this.scene.remove(s.mesh);
     this.shells.length = 0;
+    for (const s of this.debris) this.scene.remove(s.mesh);
+    this.debris.length = 0;
     for (const m of this.mags) this.scene.remove(m.mesh);
     this.mags.length = 0;
     for (const s of this.scorches) this.scene.remove(s.mesh);
