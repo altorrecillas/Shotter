@@ -143,6 +143,8 @@ Tres niveles seleccionables en Ajustes (persisten):
 - Al caer: onda de choque final, XP gordo (+1200) y botín garantizado.
 
 ### Oleadas especiales, potenciadores y música adaptativa
+- **Tormenta de arena**: modificador de oleada con banco de granos ocre,
+  niebla densa y sol atenuado por el polvo.
 - **Oleadas especiales** (desde la 3, sin jefe): noche cerrada, tormenta, escuadrón
   de tiradores o presa rápida (más bots, más veloces). Banner de aviso al empezar.
 - **IA táctica**: parte de la escuadra flanquea en vez de cargar en línea recta y

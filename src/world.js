@@ -475,17 +475,69 @@ export function createWorld(scene, quality) {
   });
 
   // ===== tiempo: lluvia con suelo mojado =====
-  world.weather = { rain: 0, rainTarget: 0 };
-  // la niebla depende de la hora del día y de la lluvia
+  world.weather = { rain: 0, rainTarget: 0, sand: 0, sandTarget: 0 };
+  // la niebla depende de la hora del día, de la lluvia y de la arena
   const rainFogC = new THREE.Color(0x6d7880);
+  const sandFogC = new THREE.Color(0xb59a6b);
   function applyFog() {
     const k = world.todK ?? 0;
     const night = THREE.MathUtils.clamp(k - 1, 0, 1);
     const r = world.weather.rain;
-    scene.fog.near = fogBaseNear * (1 - night * 0.35) * (1 - r * 0.4);
-    scene.fog.far = fogBaseFar * (1 - night * 0.3) * (1 - r * 0.35);
-    // con lluvia la niebla se vuelve gris plomiza
-    scene.fog.color.copy(world._fogBase || rainFogC).lerp(rainFogC, r * 0.3);
+    const sd = world.weather.sand;
+    scene.fog.near = fogBaseNear * (1 - night * 0.35) * (1 - r * 0.4) * (1 - sd * 0.78);
+    scene.fog.far = fogBaseFar * (1 - night * 0.3) * (1 - r * 0.35) * (1 - sd * 0.74);
+    // con lluvia la niebla se vuelve gris plomiza; con arena, ocre densa
+    scene.fog.color.copy(world._fogBase || rainFogC)
+      .lerp(rainFogC, r * 0.3).lerp(sandFogC, sd * 0.9);
+  }
+  // ===== tormenta de arena: banco de granos ocre empujado por el viento =====
+  {
+    const N = 520;
+    const pos = new Float32Array(N * 3);
+    const seed = [];
+    for (let i = 0; i < N; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 44;
+      pos[i * 3 + 1] = Math.random() * 8;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 44;
+      seed.push(Math.random());
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xcbb083, size: 0.13, transparent: true, opacity: 0,
+      depthWrite: false, fog: false, sizeAttenuation: true,
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    pts.visible = false;
+    scene.add(pts);
+    world.setSand = (on) => { world.weather.sandTarget = on ? 1 : 0; };
+    world.updateSand = (dt, pp) => {
+      const w = world.weather;
+      if (w.sand === w.sandTarget && !pts.visible) return;
+      w.sand += (w.sandTarget - w.sand) * Math.min(1, dt * 0.4);
+      if (Math.abs(w.sandTarget - w.sand) < 0.01) w.sand = w.sandTarget;
+      applyFog();
+      // el polvo del aire recorta la luz del sol mientras dura la tormenta
+      if (world._sunTodI !== undefined) sun.intensity = world._sunTodI * (1 - w.sand * 0.5);
+      const on = w.sand > 0.01;
+      pts.visible = on;
+      if (!on) return;
+      mat.opacity = w.sand * 0.65;
+      // el banco gira con el jugador: las partículas se envuelven en su caja
+      const t = performance.now() * 0.001;
+      for (let i = 0; i < N; i++) {
+        const s = seed[i];
+        let x = pos[i * 3] + (9 + s * 8) * dt;                  // viento fuerte a +X
+        let y = pos[i * 3 + 1] + Math.sin(t * (1.5 + s) + s * 9) * 0.7 * dt;
+        let z = pos[i * 3 + 2] + Math.sin(t * 0.8 + s * 5) * 1.6 * dt;
+        if (x - pp.x > 22) x -= 44; else if (x - pp.x < -22) x += 44;
+        if (z - pp.z > 22) z -= 44; else if (z - pp.z < -22) z += 44;
+        if (y > 8) y = 0.2; else if (y < 0.1) y = 7.5;
+        pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+      }
+      geo.attributes.position.needsUpdate = true;
+    };
   }
   {
     const N = 650;
@@ -2289,6 +2341,8 @@ export function createWorld(scene, quality) {
     const night = THREE.MathUtils.clamp(k - 1, 0, 1);
     sun.color.copy(sunDay).lerp(sunDusk, dusk).lerp(sunNight, night);
     sun.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(3.1, 1.6, dusk), 0.8, night);
+    world._sunTodI = sun.intensity; // base sin tormenta (la arena la atenúa)
+    sun.intensity *= 1 - (world.weather?.sand || 0) * 0.5;
     hemi.color.copy(hemiDaySky).lerp(hemiDuskSky, dusk).lerp(hemiNightSky, night);
     hemi.groundColor.copy(hemiDayGnd).lerp(hemiDuskGnd, dusk).lerp(hemiNightGnd, night);
     hemi.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.95, 0.55, dusk), 0.3, night);

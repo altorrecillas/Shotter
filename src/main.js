@@ -379,6 +379,7 @@ function applyAimAssist(dt) {
 const WAVE_MODS = [
   { id: "night",   name: "NOCHE CERRADA" },
   { id: "storm",   name: "TORMENTA" },
+  { id: "sand",    name: "TORMENTA DE ARENA" },
   { id: "snipers", name: "ESCUADRÓN DE TIRADORES" },
   { id: "horde",   name: "PRESA RÁPIDA" },
 ];
@@ -401,10 +402,12 @@ function startWave() {
   S.todTarget = S.wave <= 3 ? 0 : S.wave <= 6 ? 1 : 2;
   // chaparrones ocasionales desde la oleada 3 (el suelo se moja y suena)
   let rainOn = S.wave >= 3 && Math.random() < 0.3;
+  let sandOn = false;
   // el modificador altera la oleada
   switch (S.modifier?.id) {
     case "night": S.todTarget = 2; break;
     case "storm": rainOn = true; break;
+    case "sand": rainOn = false; sandOn = true; break;
     case "snipers": enemies.waveOpts = { only: "marksman", elite: 0.3 }; break;
     case "horde":
       S.toSpawn = Math.min(quality.enemiesCap, Math.round(S.toSpawn * 1.6));
@@ -413,6 +416,7 @@ function startWave() {
       break;
   }
   world.setRain(rainOn);
+  world.setSand(sandOn);
   setRain(rainOn);
   hud.showWave(S.wave);
   sfx.wave();
@@ -688,6 +692,7 @@ function startGame() {
   S.tod = 0; S.todTarget = 0; S.slowT = 0; S.deathCam = null;
   setTodSky(0); // el menú estaba en hora dorada: el juego arranca de día
   world.setRain(false); setRain(false);
+  world.setSand(false);
   world.onThunder = thunder;
   for (const w of weapons.list) { w.shotsFired = 0; w.shotsHit = 0; }
   // barriles restablecidos entre partidas
@@ -1073,6 +1078,7 @@ function frame() {
     world.updateSupply(gdt);
     world.updateLamps(gdt);
     world.updatePolice(gdt);
+    world.updateSand(gdt, player.pos);
     world.updateCloths(gdt, clock.elapsedTime);
     player.surface = world.isRoad(player.pos.x, player.pos.z) ? "road" : "dirt";
 
