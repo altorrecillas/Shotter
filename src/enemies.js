@@ -918,7 +918,7 @@ class Enemy {
     for (const col of this.manager.world.colliders) {
       const cx = (col.minX + col.maxX) / 2, cz = (col.minZ + col.maxZ) / 2;
       const w = col.maxX - col.minX, d = col.maxZ - col.minZ;
-      if (w < 1 || d < 1) continue;               // ignora postes finos
+      if (w < 0.55 || d < 0.55) continue;           // ignora postes finos; las portadas de sacos (0.6) sí valen
       const dx = cx - playerPos.x, dz = cz - playerPos.z;
       const dp = Math.hypot(dx, dz);
       if (dp > 30 || dp < 2) continue;
