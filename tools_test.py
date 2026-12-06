@@ -404,11 +404,19 @@ def run_desktop(browser, url, shots):
         return n ? { x: sx / n, y: sy / n, n } : null;
       };
       S.player.yaw = 0;              // mira a -Z: el enemigo (0,-10) está delante
-      await new Promise(r => setTimeout(r, 400));
-      const a = scan();
+      // con SwiftShader un fotograma puede tardar: sondear hasta que redibuje
+      const waitDot = async (pred) => {
+        let last = null;
+        for (let i = 0; i < 30; i++) {
+          last = scan();
+          if (last && pred(last)) return last;
+          await new Promise(r => setTimeout(r, 120));
+        }
+        return last;
+      };
+      const a = await waitDot((r) => r.y < cy - 5);
       S.player.yaw = Math.PI / 2;    // mira a -X: el norte queda a la derecha
-      await new Promise(r => setTimeout(r, 400));
-      const b = scan();
+      const b = await waitDot((r) => r.x > cx + 3);
       clearInterval(pin);
       return { a, b, cx, cy };
     })()""")

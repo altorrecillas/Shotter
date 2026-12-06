@@ -999,6 +999,7 @@ function frame() {
     if (world.grassU) world.grassU.value = performance.now() * 0.001;
     world.updateRain(gdt, player.pos);
     world.updateBirds(gdt, performance.now() * 0.001, S.tod);
+    world.updateSteam(gdt);
 
     // balizas rojas de las antenas: parpadeo lento (más visible de noche)
     {

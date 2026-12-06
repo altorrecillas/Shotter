@@ -395,7 +395,7 @@ export function resolveCollision(pos, radius, feetY, colliders) {
 
 // ---------- construcción del mundo ----------
 export function createWorld(scene, quality) {
-  const world = { colliders: [], rayTargets: [], spawnPoints: [], losOnly: [], limit: 105, beacons: [] };
+  const world = { colliders: [], rayTargets: [], spawnPoints: [], losOnly: [], limit: 105, beacons: [], todK: 0 };
   const rng = mulberry32(1337);
   const S = quality.shadows;
 
@@ -1300,6 +1300,82 @@ export function createWorld(scene, quality) {
     lamp(i * 26 + 13, -8.2, Math.PI / 2);
     lamp(8.2, i * 26, Math.PI);
     lamp(-8.2, i * 26 + 13, 0);
+  }
+
+  // ===== vapor de arquetas y conductos (atmósfera de ciudad) =====
+  {
+    const steamTex = (() => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const g = c.getContext("2d");
+      const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+      gr.addColorStop(0, "rgba(255,255,255,0.55)");
+      gr.addColorStop(0.5, "rgba(255,255,255,0.18)");
+      gr.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    })();
+    const coverMat = new THREE.MeshStandardMaterial({ color: 0x24262a, metalness: 0.7, roughness: 0.55 });
+    const coverGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.07, 14);
+    const ventGeo = new THREE.BoxGeometry(0.9, 0.5, 0.7);
+    // cuatro focos: rejilla de conducto en acera y tapas de registro en calzada
+    const spots = [
+      { x: -9, z: 20, vent: true }, { x: 13, z: -15, vent: false },
+      { x: -22, z: -9, vent: false }, { x: 17, z: 27, vent: true },
+      { x: -14, z: -26, vent: false }, { x: 26, z: 6, vent: false },
+    ];
+    world.steam = [];
+    for (const sp of spots) {
+      if (sp.vent) {
+        const vent = new THREE.Mesh(ventGeo, coverMat);
+        vent.position.set(sp.x, 0.25, sp.z);
+        vent.castShadow = S;
+        scene.add(vent);
+        // rejillas oscuras en la cara visible
+        for (let i = 0; i < 3; i++) {
+          const slat = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 0.02),
+            new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.9 }));
+          slat.position.set(sp.x, 0.14 + i * 0.12, sp.z + 0.36);
+          scene.add(slat);
+        }
+      } else {
+        const cover = new THREE.Mesh(coverGeo, coverMat);
+        cover.position.set(sp.x, 0.035, sp.z);
+        cover.receiveShadow = S;
+        scene.add(cover);
+      }
+      // columna de vapor: 10 partículas con ciclo de vida y balanceo
+      const N = 10;
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(N * 3);
+      const seed = [];
+      for (let i = 0; i < N; i++) seed.push(Math.random());
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.PointsMaterial({
+        map: steamTex, size: 1.5, transparent: true, opacity: 0.17,
+        depthWrite: false, color: 0xc8d2d6, sizeAttenuation: true,
+      });
+      const pts = new THREE.Points(geo, mat);
+      pts.frustumCulled = false;
+      scene.add(pts);
+      world.steam.push({ pos, geo, seed, pts, mat, x: sp.x, z: sp.z, t: Math.random() * 4 });
+    }
+    world.updateSteam = (dt) => {
+      for (const s of world.steam) {
+        s.t += dt;
+        for (let i = 0; i < s.seed.length; i++) {
+          const ph = (s.t * 0.16 + s.seed[i]) % 1;      // vida 0..1
+          const y = 0.2 + ph * 3.4;
+          s.pos[i * 3] = s.x + Math.sin(s.t * 0.7 + i * 2.1) * 0.3 * ph + ph * 0.5;
+          s.pos[i * 3 + 1] = y;
+          s.pos[i * 3 + 2] = s.z + Math.cos(s.t * 0.5 + i * 1.7) * 0.25 * ph;
+        }
+        s.geo.attributes.position.needsUpdate = true;
+        // el vapor se nota más con frío (noche) y se desvanece arriba
+        s.mat.opacity = 0.17 + THREE.MathUtils.clamp((world.todK || 0) - 1, 0, 1) * 0.10;
+      }
+    };
   }
 
   // ===== ciclo de hora del día (día → atardecer → noche) =====
