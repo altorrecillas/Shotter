@@ -1,6 +1,6 @@
-# SHOTTER — Operación Arena
+# SHOTTER DE BARRIO — Operación Arena
 
-![CI](https://img.shields.io/badge/tests-55%2F55%20passing-brightgreen)
+![CI](https://img.shields.io/badge/tests-77%2F77%20passing-brightgreen)
 ![Three.js](https://img.shields.io/badge/three.js-r170-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -77,16 +77,26 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   en polvo dorado al caer.
 - Glare de sol con fantasmas, viento en la hierba y las palmeras, balizas rojas en las
   antenas de los edificios altos.
-- **Ventanas que se encienden** al caer la tarde, **luna con halo y crateres**, farolas con
-  **cono de luz volumétrica** de noche, mapas de normales procedurales en asfalto y aceras,
-  aberración cromática sutil y curva de contraste en el post-procesado.
+- **Fachadas nivel captura**: bajantes con codos y abrazaderas, clones de aire acondicionado
+  con rejilla, suciedad y goteo en la base y **escaleras de incendios** completas en las
+  fachadas altas — en ambas paredes visibles de cada esquina.
+- **Atmósfera urbana**: vapor que sube de arquetas y rejillas de conducto (más denso de
+  noche), y **linternas nocturnas en los enemigos**: haz visible y foco real en los tres
+  más cercanos.
 - Cielo procedural con **nubes FBM animadas** y entorno PBR derivado del cielo (PMREM).
 - Mapa detallado: aceras, pasos de peatones, sumideros, farolas **con cables tendidos**, palmeras,
-  coches, sacos de arena, contenedores, conos, hidrantes, bolsas, manchas de aceite, vallas, cajas
-  estenciladas, **carteles y propaganda en fachadas**, edificios con cornisa, toldos, marquesinas y
-  antenas, y una **tienda entrable** con interior de yeso, luz cálida y estantería.
+  coches, sacos de arena, conos, hidrantes, manchas de aceite, cajas estenciladas, **carteles y
+  propaganda en fachadas**, edificios con cornisa, toldos, marquesinas y antenas, una **tienda
+  entrable** y un **garaje-taller entrable** con fluorescentes parpadeantes, banco de trabajo,
+  estantería, neumáticos y bidés.
+- **Escenario de combate**: vallas de hormigón jersey, nidos de sacos, vallas de malla con
+  pulgueras y palets como cobertura real (con colisión), más basura callejera — contenedores,
+  bolsas, cartones y papeles — pegada a las aceras.
 - Post-procesado: bloom, MSAA 4×, SMAA y **gradado cinematográfico** (viñeta + grano + split-toning).
 - Polvo ambiental, polvo al esprintar, humo de disparo, trazadoras, decals, hitmarkers.
+- **HUD táctico**: radar que **rota con el jugador y atenúa a los enemigos tras muros**
+  (línea de visión), **brújula** con ticks y cardinales, indicador de dirección de daño,
+  FOV dinámico al esprintar, roll al strafear y respiración del arma.
 - **Audio 100% procedural** (WebAudio) con **panorama espacial**: los disparos enemigos se mueven
   según su posición relativa a ti y se amortiguan con la distancia.
 - Indicador de **dirección de daño**, FOV dinámico al esprintar, roll al strafear, respiración del arma.
@@ -211,7 +221,7 @@ src/settings.js          ajustes persistentes y perfiles de calidad
 vendor/                  three.js r170 + addons
 tools_blender_models.py  generador headless de los GLB (Blender 4.3)
 tools_modelview.html     visor de los GLB para comprobación visual
-tools_test.py            batería de pruebas Playwright (50 checks)
+tools_test.py            batería de pruebas Playwright (77 checks)
 .github/workflows/       CI de pruebas
 ```
 
