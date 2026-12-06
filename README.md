@@ -1,6 +1,6 @@
 # SHOTTER DE BARRIO — Operación Arena
 
-![CI](https://img.shields.io/badge/tests-78%2F78%20passing-brightgreen)
+![CI](https://img.shields.io/badge/tests-79%2F79%20passing-brightgreen)
 ![Three.js](https://img.shields.io/badge/three.js-r170-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -64,6 +64,8 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   al jugador.
 - **Muerte pseudo-rágalido**: el cuerpo se tumba en dirección aleatoria mientras las extremidades
   se relajan, levanta polvo al golpear el suelo y suena un golpe sordo.
+- **Perros de guerra** desde la oleada 6: galopan en zigzag hasta el jugador
+  y muerden de cerca con embestida animada; poca vida, muchos dolores.
 - **Élites dorados** desde la oleada 8: uniforme dorado, 2,4× vida, mejor puntería,
   botín garantizado y puntos dobles.
 
@@ -185,7 +187,7 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **78 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **79 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **carrera (XP y rango)**, daño, pausa, game over, ajustes, calidad, y en móvil emulado:
 los 8 botones, joystick, mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
@@ -196,7 +198,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **78/78 en verde**, 0 errores de consola.
+Estado: **79/79 en verde**, 0 errores de consola.
 
 ## Estructura
 

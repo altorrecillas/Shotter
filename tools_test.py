@@ -474,6 +474,36 @@ def run_desktop(browser, url, shots):
     check("el búnker abre la puerta por proximidad y la cierra al alejarse",
           bunk.get("skip") or (bunk["open"] < -1.5 and bunk["closed"] > -0.2), str(bunk))
 
+    # perro de guerra: aparece en oleadas ≥6, persigue y muerde
+    dog_ok = page.evaluate("""(async () => {
+      const S = window.__SHOTTER__;
+      let dog = null;
+      for (let i = 0; i < 16 && !dog; i++) {
+        S.spawnWave(6);
+        dog = S.enemies.enemies.find(e => e.dog && e.alive);
+      }
+      if (!dog) return { dog: false };
+      // detecta la mordida en el propio callback (la regeneración la taparía)
+      let bitten = false;
+      const orig = S.enemies.onPlayerHit;
+      S.enemies.onPlayerHit = (d, p) => { if (d > 0) bitten = true; orig(d, p); };
+      // lo pega al jugador y acelera el temporizador del mordisco
+      const pin = setInterval(() => {
+        if (!dog.alive) return;
+        dog.pos.set(S.player.pos.x, 0, S.player.pos.z - 1.5);
+        dog.biteT = Math.min(dog.biteT, 0.05);
+      }, 30);
+      for (let i = 0; i < 60; i++) {
+        await new Promise(r => setTimeout(r, 150));
+        if (bitten) { clearInterval(pin); S.enemies.onPlayerHit = orig; return { dog: true, bite: true }; }
+      }
+      clearInterval(pin);
+      S.enemies.onPlayerHit = orig;
+      return { dog: true, bite: false };
+    })()""")
+    check("el perro sale en oleadas altas y muerde al jugador",
+          dog_ok.get("dog") and dog_ok.get("bite"), str(dog_ok))
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;

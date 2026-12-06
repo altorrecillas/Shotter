@@ -44,8 +44,12 @@ const TYPES = {
   rifle:    { speed: 1.0,  hp: 1.0,  acc: 1.0,  range: 48, prefMin: 10, prefMax: 20, dmg: 1.0, burstMin: 2, burstMax: 4, color: null },
   rusher:   { speed: 1.8,  hp: 0.65, acc: 0.8,  range: 24, prefMin: 3,  prefMax: 9,  dmg: 0.75, burstMin: 4, burstMax: 7, color: 0x8a4030 },
   marksman: { speed: 0.55, hp: 1.3,  acc: 1.6,  range: 80, prefMin: 26, prefMax: 42, dmg: 2.0, burstMin: 1, burstMax: 1, color: 0x46523e },
+  dog:      { speed: 1.85, hp: 0.42, acc: 1.0,  range: 0,  prefMin: 0,  prefMax: 0,  dmg: 1.0, burstMin: 0, burstMax: 0, color: null },
   boss:     { speed: 0.62, hp: 8.0,  acc: 1.25, range: 42, prefMin: 5,  prefMax: 12, dmg: 1.4, burstMin: 5, burstMax: 9, color: 0x6b2323 },
 };
+
+// pelaje de los perros (desde la oleada 6 entran manadas)
+const DOG_FUR = [0x2e2620, 0x4a3a28, 0x57524b, 0x201d1a, 0x6b5a42];
 
 // geometrías compartidas entre todos los enemigos
 const GEO = {
@@ -219,6 +223,78 @@ function addEnemyDecor(g, parts) {
   parts.blob = blob;
 }
 
+// perro de guerra: modelo procedural con galope de cuatro patas.
+// Se mapea al esqueleto de animación humanoide: legL/legR = patas delanteras,
+// kneeL/kneeR = traseras (la animación ya las pone en contrafase = trote)
+function buildDogMesh(fur) {
+  const g = new THREE.Group();
+  const furMat = new THREE.MeshStandardMaterial({ color: fur, roughness: 0.95 });
+  const darkMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(fur).multiplyScalar(0.55), roughness: 0.95,
+  });
+  const parts = {};
+  // torso largo con pecho algo más ancho
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.84), furMat);
+  torso.position.set(0, 0.5, 0.02);
+  g.add(torso);
+  parts.torso = torso;
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.38, 0.3), furMat);
+  chest.position.set(0, 0.5, -0.32);
+  g.add(chest);
+  // cabeza: cráneo, morro, nariz y orejas (grupo con pivote en el cuello)
+  const head = new THREE.Group();
+  head.position.set(0, 0.68, -0.5);
+  const skull = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.28), furMat);
+  head.add(skull);
+  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.12, 0.18), darkMat);
+  muzzle.position.set(0, -0.05, -0.22);
+  head.add(muzzle);
+  const noseM = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.03),
+    new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.4 }));
+  noseM.position.set(0, -0.03, -0.32);
+  head.add(noseM);
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.03), darkMat);
+    ear.position.set(s * 0.07, 0.16, 0.02);
+    ear.rotation.z = s * 0.25;
+    head.add(ear);
+  }
+  g.add(head);
+  parts.head = head;
+  // cola
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.3), furMat);
+  tail.position.set(0, 0.6, 0.5);
+  tail.rotation.x = 0.8;
+  g.add(tail);
+  parts.tail = tail;
+  // cuatro patas con pivote a la altura del hombro/cadera
+  const leg = (x, z) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0.42, z);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.36, 0.11), furMat);
+    upper.position.y = -0.17;
+    pivot.add(upper);
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.2, 0.08), darkMat);
+    lower.position.set(0, -0.4, 0.015);
+    pivot.add(lower);
+    g.add(pivot);
+    return pivot;
+  };
+  parts.legL = leg(-0.13, -0.3);
+  parts.legR = leg(0.13, -0.3);
+  parts.kneeL = leg(-0.13, 0.3);
+  parts.kneeR = leg(0.13, 0.3);
+
+  addEnemyDecor(g, parts);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = o !== parts.blob; });
+  const hitParts = [
+    [parts.head, "head"], [parts.torso, "body"],
+    [parts.legL, "limb"], [parts.legR, "limb"],
+    [parts.kneeL, "limb"], [parts.kneeR, "limb"],
+  ];
+  return { group: g, parts, hitParts };
+}
+
 // soldado GLB (Blender): pivotes nombrados armL/armR/legL/legR, mallas
 // body/head/helmet. Los materiales se clonan por enemigo: el flash de daño
 // y el fundido de muerte no pueden afectar a los demás.
@@ -313,7 +389,10 @@ class Enemy {
     const color = T.color ?? (type === "rifle"
       ? CAMO[Math.min(2, Math.floor((wave - 1) / 3))][Math.floor(rng() * 3)]
       : BODY_COLORS[Math.floor(rng() * BODY_COLORS.length)]);
-    const built = hasModel("soldier") ? buildEnemyMeshGLB(color) : buildEnemyMesh(color);
+    const built = type === "dog"
+      ? buildDogMesh(DOG_FUR[Math.floor(rng() * DOG_FUR.length)])
+      : hasModel("soldier") ? buildEnemyMeshGLB(color) : buildEnemyMesh(color);
+    this.dog = type === "dog";
     this.group = built.group;
     this.parts = built.parts;
 
@@ -370,11 +449,14 @@ class Enemy {
     this.losTimer = rng() * 0.3;
     this.hasLOS = false;
     // IA táctica: algunos flanquean, otros repliegan a cobertura al recibir daño
-    this.flankSide = !this.boss && rng() < 0.32 ? (rng() < 0.5 ? -1 : 1) : 0;
+    this.flankSide = !this.boss && !this.dog && rng() < 0.32 ? (rng() < 0.5 ? -1 : 1) : 0;
     this.coverT = 0;
     this.coverPoint = null;
     this.wantCover = false;
     this.nadeT = 5 + rng() * 9;
+    // perro: temporizadores de mordisco y embestida
+    this.biteT = 1.2;
+    this.lungeT = 0;
     this.hitFlash = 0;
     this.showBarT = 0;
     this.flinchT = 0;
@@ -439,7 +521,7 @@ class Enemy {
     this.flinchT = 0.18; // sacudida breve al impacto
     this.showBarT = 3;
     // parte de la escuadra se repliega a cobertura tras recibir fuego
-    if (!this.boss && rng() < 0.22) this.wantCover = true;
+    if (!this.boss && !this.dog && rng() < 0.22) this.wantCover = true;
     if (this.hp <= 0) {
       this.alive = false;
       this.dying = 0;
@@ -549,7 +631,21 @@ class Enemy {
     const side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(this.strafeDir);
     const move = new THREE.Vector3();
 
-    if (this.coverT > 0 && this.coverPoint) {
+    if (this.dog) {
+      // galope directo: ignora strafe y cobertura, zigzag leve para no ir en línea
+      const wob = Math.sin(this.walkPhase * 0.4 + this.strafeDir) * 0.22;
+      move.copy(dir).addScaledVector(side, wob);
+      if (move.lengthSq() > 0) move.normalize();
+      // mordisco al llegar: daño y embestida animada
+      this.biteT -= dt;
+      if (dist < 2.0 && this.biteT <= 0) {
+        this.biteT = 1.15;
+        this.lungeT = 0.32;
+        const dmg = (7 + rng() * 5 + this.manager.wave * 0.6) * this.diff.dmg;
+        this.manager.onPlayerHit(Math.round(dmg), this.pos.clone());
+        sfx.knifeHit();
+      }
+    } else if (this.coverT > 0 && this.coverPoint) {
       // repliegue: corre al punto de cobertura y espera allí
       this.coverT -= dt;
       const cv = new THREE.Vector3(this.coverPoint.x - this.pos.x, 0, this.coverPoint.z - this.pos.z);
@@ -563,7 +659,7 @@ class Enemy {
     if (this.coverT <= 0) move.addScaledVector(side, 0.55); // strafeo constante
     if (move.lengthSq() > 0) move.normalize();
 
-    const sp = this.speed * (this.hasLOS && dist < 20 ? 0.55 : 1);
+    const sp = this.dog ? this.speed : this.speed * (this.hasLOS && dist < 20 ? 0.55 : 1);
     this.pos.x += move.x * sp * dt;
     this.pos.z += move.z * sp * dt;
 
@@ -623,25 +719,35 @@ class Enemy {
     // (el retroceso sube el cañón) y la respiración mueve el apoyo izquierdo
     this.armKick = Math.max(0, (this.armKick || 0) - dt * 9);
     const breathe = Math.sin(performance.now() * 0.0016) * 0.02;
-    // pose de "listo": codos pegados al cuerpo, manos juntas sobre el guardamanos
-    this.parts.armL.rotation.x = 0.95 - sw * 0.06 * mv + breathe + this.armKick * 0.10;
-    this.parts.armR.rotation.x = 0.85 + this.armKick * 0.35;
-    this.parts.armL.rotation.z = 0.5;
-    this.parts.armR.rotation.z = -0.3;
-    if (this.parts.elbowL) {
-      this.parts.elbowL.rotation.x = 0.55 + breathe;
-      this.parts.elbowR.rotation.x = 0.85 + this.armKick * 0.25;
+    if (!this.dog) {
+      // pose de "listo": codos pegados al cuerpo, manos juntas sobre el guardamanos
+      this.parts.armL.rotation.x = 0.95 - sw * 0.06 * mv + breathe + this.armKick * 0.10;
+      this.parts.armR.rotation.x = 0.85 + this.armKick * 0.35;
+      this.parts.armL.rotation.z = 0.5;
+      this.parts.armR.rotation.z = -0.3;
+      if (this.parts.elbowL) {
+        this.parts.elbowL.rotation.x = 0.55 + breathe;
+        this.parts.elbowR.rotation.x = 0.85 + this.armKick * 0.25;
+      }
+    } else if (this.lungeT > 0) {
+      // embestida: el perro se estira hacia delante al morder (el ángulo se
+      // aplica más abajo, donde el resto de animaciones no lo pisan)
+      this.lungeT -= dt;
+      this._lunge = Math.sin(Math.max(0, this.lungeT / 0.32) * Math.PI);
+      this.parts.tail.rotation.x = 0.8 + this._lunge * 0.5;
     }
-    // sacudida al recibir daño
+    // sacudida al recibir daño (los perros suman la embestida del mordisco)
     if (this.flinchT > 0) this.flinchT -= dt;
     const fl = this.flinchT > 0 ? this.flinchT / 0.18 : 0;
-    this.parts.torso.rotation.x = -fl * 0.35;
+    const lunge = this._lunge || 0;
+    this._lunge = 0;
+    this.parts.torso.rotation.x = -fl * 0.35 - lunge * 0.55;
     // la cabeza sigue al jugador arriba/abajo
     if (this.parts.head) {
       const hdx = Math.hypot(toPlayer.x, toPlayer.z);
       const hp = Math.atan2((player.pos.y + 0.6) - 1.6, hdx);
       this.headPitch = (this.headPitch || 0) + (THREE.MathUtils.clamp(-hp, -0.5, 0.5) - (this.headPitch || 0)) * Math.min(1, dt * 5);
-      this.parts.head.rotation.x = this.headPitch - fl * 0.3;
+      this.parts.head.rotation.x = this.headPitch - fl * 0.3 - (this.dog ? lunge * 0.5 : 0);
     }
 
     // --- disparo ---
@@ -672,7 +778,7 @@ class Enemy {
         this._stomp(player);
       }
     }
-    if (this.hasLOS && dist < this.fireRange && this.fireTimer <= 0) {
+    if (this.hasLOS && !this.dog && dist < this.fireRange && this.fireTimer <= 0) {
       if (this.burst > 0) {
         this._shootAt(player, camera, dist);
         this.burst--;
@@ -689,7 +795,7 @@ class Enemy {
       this.hitFlash -= dt;
       const on = this.hitFlash > 0;
       this.parts.torso.material.emissive?.setHex(on ? 0x661111 : 0x000000);
-      this.parts.head.material.emissive?.setHex(on ? 0x661111 : 0x000000);
+      this.parts.head.material?.emissive?.setHex(on ? 0x661111 : 0x000000);
     }
 
     // fogonazo
@@ -952,6 +1058,7 @@ export class EnemyManager {
       let type = "rifle";
       const r = rng();
       if (WO && WO.only) type = WO.only;
+      else if (w >= 6) type = r < 0.40 ? "rifle" : r < 0.62 ? "rusher" : r < 0.82 ? "marksman" : "dog";
       else if (w >= 4) type = r < 0.45 ? "rifle" : r < 0.75 ? "rusher" : "marksman";
       else if (w >= 2) type = r < 0.68 ? "rifle" : "rusher";
       // desde la oleada 8 puede aparecer un élite dorado (hasta 1 de cada oleada)
