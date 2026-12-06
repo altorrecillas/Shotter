@@ -812,7 +812,11 @@ export class Weapon {
     this.flashT = 0.045;
     this.inspectT = 0; // disparar cancela la inspección
     if (this.def.id === "shotgun") sfx.shotgun();
-    else if (this.def.id === "sniper") sfx.sniper();
+    else if (this.def.id === "sniper") {
+      sfx.sniper();
+      // el balín rompe el aire un instante después del disparo
+      setTimeout(() => sfx.crack(), 130);
+    }
     else sfx.shot();
 
     const spread = THREE.MathUtils.lerp(this.def.spreadHip, this.def.spreadAds, this.adsT)

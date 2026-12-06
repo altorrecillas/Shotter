@@ -205,6 +205,23 @@ export const sfx = {
     tone(300, 0.09, { gain: 0.32, type: "square", slide: 130 });
     tone(70, 0.14, { gain: 0.3, type: "triangle", slide: 45 });
   },
+  // aullido de manada: sube y cae, con un segundo lobo respondiendo lejos
+  dogHowl() {
+    const howl = (delay, f0, gain) => {
+      setTimeout(() => {
+        tone(f0 * 0.7, 0.5, { gain: gain * 0.6, type: "sawtooth", slide: f0 * 1.3, attack: 0.12 });
+        tone(f0 * 1.28, 0.7, { gain, type: "sawtooth", slide: f0 * 0.75, attack: 0.15 });
+        noise(0.5, { gain: gain * 0.25, freq: 900, decay: 0.45, attack: 0.1 });
+      }, delay);
+    };
+    howl(0, 320, 0.16);
+    howl(900 + Math.random() * 500, 300, 0.05); // eco lejano
+  },
+  // chasquido sónico: la bala del francotirador rompe el aire al pasar
+  crack() {
+    noise(0.05, { gain: 0.4, freq: 5200, type: "highpass" });
+    noise(0.09, { gain: 0.25, freq: 2600, type: "bandpass", q: 3, decay: 0.08 });
+  },
   // rotor a distancia: ruido grave batido por una LFO (el "chop" del helicóptero)
   heli(dur = 16) {
     if (!ensure()) return;

@@ -457,7 +457,11 @@ class Enemy {
     // perro: temporizadores de mordisco y embestida
     this.biteT = 1.2;
     this.lungeT = 0;
-    if (this.dog) sfx.dog(); // avisa de que entra un perro
+    if (this.dog) {
+      sfx.dog(); // avisa de que entra un perro
+      // la manada a veces aúlla al entrar
+      if (Math.random() < 0.35) setTimeout(() => sfx.dogHowl(), 700);
+    }
     this.hitFlash = 0;
     this.showBarT = 0;
     this.flinchT = 0;
