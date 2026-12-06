@@ -332,6 +332,14 @@ function applyAimAssist(dt) {
 }
 
 // ---------------- oleadas ----------------
+// oleadas especiales: desde la 3 y sin jefe, alguna trae un modifier sorpresa
+const WAVE_MODS = [
+  { id: "night",   name: "NOCHE CERRADA" },
+  { id: "storm",   name: "TORMENTA" },
+  { id: "snipers", name: "ESCUADRÓN DE TIRADORES" },
+  { id: "horde",   name: "PRESA RÁPIDA" },
+];
+
 function startWave() {
   S.wave++;
   const cap = quality.enemiesCap;
@@ -340,16 +348,35 @@ function startWave() {
   // cada 5 oleadas llega el JEFE: menos escoltas, entra con rugido y banner
   S.bossWave = S.wave % 5 === 0;
   if (S.bossWave) S.toSpawn = Math.max(4, Math.round(S.toSpawn * 0.55));
+  // oleada especial: desde la 3, sin jefe, un 30 % trae modifier sorpresa
+  S.modifier = !S.bossWave && S.wave >= 3 && Math.random() < 0.3
+    ? WAVE_MODS[Math.floor(Math.random() * WAVE_MODS.length)]
+    : null;
   S.spawnTimer = 0.5;
   S.waveState = "spawning";
   // el día avanza con las oleadas: día → atardecer (4-6) → noche (7+)
   S.todTarget = S.wave <= 3 ? 0 : S.wave <= 6 ? 1 : 2;
   // chaparrones ocasionales desde la oleada 3 (el suelo se moja y suena)
-  const rainOn = S.wave >= 3 && Math.random() < 0.3;
+  let rainOn = S.wave >= 3 && Math.random() < 0.3;
+  // el modificador altera la oleada
+  switch (S.modifier?.id) {
+    case "night": S.todTarget = 2; break;
+    case "storm": rainOn = true; break;
+    case "snipers": enemies.waveOpts = { only: "marksman", elite: 0.3 }; break;
+    case "horde":
+      S.toSpawn = Math.min(quality.enemiesCap, Math.round(S.toSpawn * 1.6));
+      S.waveTotal = S.toSpawn;
+      enemies.waveOpts = { speed: 1.18 };
+      break;
+  }
   world.setRain(rainOn);
   setRain(rainOn);
   hud.showWave(S.wave);
   sfx.wave();
+  if (S.modifier) {
+    hud.showBanner("OLEADA " + S.wave + " — " + S.modifier.name);
+    sfx.rankup();
+  }
   if (S.bossWave) {
     enemies.spawnBoss(player.pos, S.wave);
     hud.showBanner("⚠ OLEADA DE JEFE ⚠");
@@ -388,6 +415,7 @@ function waveCleared() {
   S.waveTimer = 5;
   S.slowT = 0.9; // cámara lenta de celebración al despejar la oleada
   S.score += 200 + S.wave * 100;
+  enemies.waveOpts = null; // el modificador terminó con la oleada
   addXp(xpForWave(S.wave)); // la carrera también premia despejar oleadas
   player.health = Math.min(player.maxHealth, player.health + 35);
   // suministro entre oleadas: munición y botiquín cerca del jugador

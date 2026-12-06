@@ -290,6 +290,22 @@ def run_desktop(browser, url, shots):
     check("el tinte de skin se aplica y revierte", skin_ok["tinted"] == True, str(skin_ok))
     check("una skin de rango alto queda candada", skin_ok["rejected"] == skin_ok["prev"], str(skin_ok))
 
+    # modificadores de oleada: waveOpts fija la composición de los bots
+    mod_ok = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      const arr = S.enemies.enemies;
+      const before = arr.length;
+      S.enemies.waveOpts = { only: "marksman" };
+      S.enemies.spawnWave(3, S.player.pos);
+      const news = arr.slice(before);
+      const types = news.map(e => e.type);
+      for (const e of news) { e.dispose(); arr.splice(arr.indexOf(e), 1); }
+      S.enemies.waveOpts = null;
+      return types;
+    })()""")
+    check("el modificador fija la composición de la oleada",
+          len(mod_ok) == 3 and all(t == "marksman" for t in mod_ok), str(mod_ok))
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;

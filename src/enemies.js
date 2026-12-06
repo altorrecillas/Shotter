@@ -296,7 +296,8 @@ class Enemy {
 
     this.pos = this.group.position.copy(pos);
     this.target = new THREE.Vector3();
-    this.speed = (2.6 + rng() * 1.2) * Math.min(1.5, 1 + wave * 0.03) * T.speed * D.speed;
+    this.speed = (2.6 + rng() * 1.2) * Math.min(1.5, 1 + wave * 0.03) * T.speed * D.speed
+      * (manager.waveOpts?.speed ?? 1);
     this.strafeDir = rng() > 0.5 ? 1 : -1;
     this.strafeTimer = 0;
     this.fireTimer = 1 + rng() * 2;
@@ -829,13 +830,16 @@ export class EnemyManager {
         THREE.MathUtils.clamp(p.x + (rng() - 0.5) * 10, -95, 95), 0,
         THREE.MathUtils.clamp(p.z + (rng() - 0.5) * 10, -95, 95)
       );
-      // composición de la oleada
+      // composición de la oleada (los modificadores pueden fijarla)
+      const WO = this.waveOpts;
       let type = "rifle";
       const r = rng();
-      if (w >= 4) type = r < 0.45 ? "rifle" : r < 0.75 ? "rusher" : "marksman";
+      if (WO && WO.only) type = WO.only;
+      else if (w >= 4) type = r < 0.45 ? "rifle" : r < 0.75 ? "rusher" : "marksman";
       else if (w >= 2) type = r < 0.68 ? "rifle" : "rusher";
       // desde la oleada 8 puede aparecer un élite dorado (hasta 1 de cada oleada)
-      const elite = w >= 8 && rng() < Math.min(0.22, 0.10 + w * 0.01);
+      const elite = (w >= 8 || (WO && WO.elite)) &&
+        rng() < (WO && WO.elite ? WO.elite : Math.min(0.22, 0.10 + w * 0.01));
       this.enemies.push(new Enemy(this, pos, w, type, elite));
       // polvo de aparición: no surgen de la nada, llegan por la calle
       for (let k = 0; k < 3; k++) {
@@ -921,6 +925,7 @@ export class EnemyManager {
   }
 
   clear() {
+    this.waveOpts = null;
     for (const e of this.enemies) e.dispose();
     this.enemies.length = 0;
     for (const o of this.orbs) this.scene.remove(o.mesh);
