@@ -31,6 +31,9 @@ function makePickupTex(kind) {
 }
 
 const PICKUP_GEO = new THREE.BoxGeometry(0.45, 0.3, 0.32);
+// cristales de potenciador: forma propia y emisivos, nada que ver con las cajas
+const BUFF_OCTA = new THREE.OctahedronGeometry(0.24);
+const BUFF_ICO = new THREE.IcosahedronGeometry(0.22);
 
 export class Pickups {
   constructor(scene) {
@@ -47,20 +50,30 @@ export class Pickups {
     // modelo GLB (Blender) con un halo emissive para que se vea de lejos;
     // si falta, la caja texturizada procedural
     let mesh;
-    const glb = cloneModel(kind === "ammo" ? "ammo" : "medkit", 1.35);
-    if (glb) {
-      glb.traverse((o) => {
-        if (o.isMesh) {
-          o.castShadow = true;
-          o.material = o.material.clone();
-          o.material.emissive = new THREE.Color(kind === "ammo" ? 0x2a2208 : 0x301010);
-          o.material.emissiveIntensity = 1.0;
-        }
-      });
-      mesh = glb;
+    if (kind === "dmg2" || kind === "rapid") {
+      // cristal emisivo: daño x2 (rojo) o cadencia rápida (cian)
+      const col = kind === "dmg2" ? 0xff4030 : 0x30c8ff;
+      mesh = new THREE.Mesh(kind === "dmg2" ? BUFF_OCTA : BUFF_ICO,
+        new THREE.MeshStandardMaterial({
+          color: col, emissive: col, emissiveIntensity: 1.7,
+          roughness: 0.25, metalness: 0.55,
+        }));
     } else {
-      mesh = new THREE.Mesh(PICKUP_GEO, kind === "ammo" ? this.matAmmo : this.matHeal);
-      mesh.castShadow = true;
+      const glb = cloneModel(kind === "ammo" ? "ammo" : "medkit", 1.35);
+      if (glb) {
+        glb.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.material = o.material.clone();
+            o.material.emissive = new THREE.Color(kind === "ammo" ? 0x2a2208 : 0x301010);
+            o.material.emissiveIntensity = 1.0;
+          }
+        });
+        mesh = glb;
+      } else {
+        mesh = new THREE.Mesh(PICKUP_GEO, kind === "ammo" ? this.matAmmo : this.matHeal);
+        mesh.castShadow = true;
+      }
     }
     mesh.position.set(pos.x, 0.35, pos.z);
     this.scene.add(mesh);

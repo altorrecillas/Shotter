@@ -149,6 +149,29 @@ export class HUD {
     document.getElementById("boss-wrap").classList.add("hidden");
   }
 
+  // aviso breve en el centro (granada enemiga, coloso enfurecido, potenciador)
+  toast(text, ms = 2200) {
+    const t = document.getElementById("toast");
+    t.textContent = text;
+    t.classList.remove("hidden");
+    t.style.animation = "none";
+    void t.offsetWidth;
+    t.style.animation = "";
+    clearTimeout(this._toastT);
+    this._toastT = setTimeout(() => t.classList.add("hidden"), ms);
+  }
+
+  // potenciadores activos con su cuenta atrás
+  setBuffs(dmg2, rapid) {
+    const el = document.getElementById("buff-line");
+    if (dmg2 <= 0 && rapid <= 0) { el.classList.add("hidden"); return; }
+    const parts = [];
+    if (dmg2 > 0) parts.push(`🔥 ×2 DAÑO ${Math.ceil(dmg2)}s`);
+    if (rapid > 0) parts.push(`⚡ CADENCIA ${Math.ceil(rapid)}s`);
+    el.textContent = parts.join("  ·  ");
+    el.classList.remove("hidden");
+  }
+
   kill(headshot, streak = 0, elite = false, boss = false) {
     const item = document.createElement("div");
     item.className = "kf-item";

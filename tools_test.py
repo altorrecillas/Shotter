@@ -306,6 +306,23 @@ def run_desktop(browser, url, shots):
     check("el modificador fija la composición de la oleada",
           len(mod_ok) == 3 and all(t == "marksman" for t in mod_ok), str(mod_ok))
 
+    # potenciadores: el cristal se recoge al pasar por encima y activa efectos
+    buff_ok = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      S.pickups.clear(); // el tope es de 8 objetos: empezar limpio
+      S.pickups.drop(S.player.pos, "dmg2");
+      S.pickups.drop(S.player.pos, "rapid");
+      return S.pickups.items.length;
+    })()""")
+    page.wait_for_timeout(900)
+    buff_end = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      return { dmg2: S.buffs.dmg2, rapid: S.buffs.rapid, rate: S.weapons.rifle.rateMul };
+    })()""")
+    check("los cristales se recogen y activan potenciadores",
+          buff_ok >= 2 and buff_end["dmg2"] > 0 and buff_end["rapid"] > 0 and buff_end["rate"] < 1,
+          f"drop={buff_ok} {buff_end}")
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;

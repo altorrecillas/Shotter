@@ -583,6 +583,7 @@ class Enemy {
         this.parts.torso.material.emissive?.setHex(0x551010);
         this.parts.vest.traverse?.((o) => o.material?.emissive?.setHex?.(0x330b0b));
         sfx.bossroar();
+        this.manager.onEnrage?.();
       }
       // pisotón: onda de choque cuando el jugador se acerca demasiado
       this.stompT -= dt;
@@ -866,6 +867,7 @@ export class EnemyManager {
     );
     this.orbs.push({ mesh, vel, fuse: T, src: from });
     sfx.click(); // el anillo sale
+    this.manager.onNadeWarn?.();
   }
 
   _nadeExplode(o, player) {

@@ -240,6 +240,18 @@ enemies.onPlayerHit = (dmg, fromPos) => {
 };
 // los bots también reventán barriles con sus ráfagas
 enemies.onBarrelHit = (b, dmg) => damageBarrel(b, dmg);
+// avisos de contexto: coloso enfurecido y granada enemiga entrante
+enemies.onEnrage = () => { if (S.mode === "playing") hud.toast("⚠ EL COLOSUS ENFURECE"); };
+{
+  let lastNadeWarn = 0;
+  enemies.onNadeWarn = () => {
+    const now = performance.now();
+    if (S.mode === "playing" && now - lastNadeWarn > 3500) {
+      lastNadeWarn = now;
+      hud.toast("⚠ GRANADA ENEMIGA");
+    }
+  };
+}
 
 // ---------------- teclado y ratón ----------------
 const keys = new Set();
@@ -501,8 +513,12 @@ function addXp(n) {
   }
 }
 
+// ---------------- potenciadores temporales ----------------
+const buffs = { dmg2: 0, rapid: 0 };
+
 function applyHit(enemy, damage, headshot, point) {
-  const killed = enemy.takeDamage(damage, point);
+  // el cristal rojo duplica el daño mientras dure
+  const killed = enemy.takeDamage(damage * (buffs.dmg2 > 0 ? 2 : 1), point);
   // impacto visual en el enemigo (chispas rojas + mancha), como en los FPS
   const nrm = point.clone().sub(camera.position).normalize().negate();
   fx.impact(point, nrm, "flesh");
@@ -523,16 +539,19 @@ function applyHit(enemy, damage, headshot, point) {
       addXp(1200 + S.wave * 60);
       pickups.drop(enemy.pos.clone(), "ammo");
       pickups.drop(enemy.pos.clone().add(new THREE.Vector3(1.5, 0, 0)), "health");
+      pickups.drop(enemy.pos.clone().add(new THREE.Vector3(-1.5, 0, 0)), "dmg2");
     } else {
       addXp(xpForKill({ headshot, elite: enemy.elite, streak: S.streak }));
     }
     sfx.kill();
     hud.hitmarker(true);
     hud.kill(headshot, S.streak, enemy.elite, enemy.boss);
-    // botín (el élite suelta algo seguro)
+    // botín (el élite suelta algo seguro; a veces un cristal de potenciador)
     const r = Math.random();
-    if (enemy.elite) pickups.drop(enemy.pos, r < 0.5 ? "ammo" : "health");
-    else if (r < 0.32) pickups.drop(enemy.pos, "ammo");
+    if (enemy.elite) {
+      if (r < 0.35) pickups.drop(enemy.pos, Math.random() < 0.5 ? "dmg2" : "rapid");
+      else pickups.drop(enemy.pos, r < 0.7 ? "ammo" : "health");
+    } else if (r < 0.32) pickups.drop(enemy.pos, "ammo");
     else if (r < 0.52) pickups.drop(enemy.pos, "health");
   } else {
     headshot ? sfx.headshot() : sfx.hit();
@@ -605,6 +624,7 @@ function startGame() {
   S.deathHandled = false;
   S.score = 0; S.kills = 0; S.streak = 0; S.wave = 0;
   S.hs = 0; S.eliteKills = 0; S.bossKills = 0; runXp = 0;
+  buffs.dmg2 = 0; buffs.rapid = 0; weapons.setRate(1);
   refreshXpHud();
   hud.hideBoss();
   S.tod = 0; S.todTarget = 0; S.slowT = 0; S.deathCam = null;
@@ -929,10 +949,24 @@ function frame() {
       if (kind === "ammo") {
         const w = weapons.active;
         w.reserve = Math.min(w.def.reserveMax, w.reserve + Math.ceil(w.def.magSize * 0.6));
+      } else if (kind === "dmg2") {
+        buffs.dmg2 = 15;
+        hud.toast("🔥 DAÑO ×2 — 15 s");
+      } else if (kind === "rapid") {
+        buffs.rapid = 10;
+        weapons.setRate(0.55);
+        hud.toast("⚡ CADENCIA RÁPIDA — 10 s");
       } else {
         player.health = Math.min(player.maxHealth, player.health + 30);
       }
     });
+    // cuenta atrás de potenciadores (y la cadencia vuelve a la normal al acabar)
+    if (buffs.rapid > 0) {
+      buffs.rapid -= gdt;
+      if (buffs.rapid <= 0) { buffs.rapid = 0; weapons.setRate(1); }
+    }
+    if (buffs.dmg2 > 0) buffs.dmg2 = Math.max(0, buffs.dmg2 - gdt);
+    hud.setBuffs(buffs.dmg2, buffs.rapid);
     fx.update(gdt);
     updateWaves(gdt);
 
@@ -1081,6 +1115,7 @@ window.__SHOTTER__ = {
   spawnBoss: (w) => enemies.spawnBoss(player.pos, w || Math.max(1, S.wave)),
   killEnemy: (e) => onFireResult({ enemy: e, damage: 9999, headshot: true, point: e.pos.clone() }),
   getCareer: () => ({ ...career, runXp, rank: rankInfo(career.xp).name }),
+  buffs,
   errors: [],
 };
 window.addEventListener("error", (e) => window.__SHOTTER__.errors.push(String(e.message)));

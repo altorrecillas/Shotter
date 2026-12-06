@@ -605,7 +605,7 @@ export class Weapon {
     if (input.fire && !this._reloading && this.cooldown <= 0) {
       if (this.ammo > 0) {
         this._fire(player, onFireResult);
-        this.cooldown = this.def.fireDelay;
+        this.cooldown = this.def.fireDelay * (this.rateMul ?? 1);
       } else {
         sfx.empty();
         this.cooldown = 0.3;
@@ -842,6 +842,11 @@ export class WeaponManager {
   // aplica una skin { tint, k } (o null para estándar) a las tres armas
   setSkin(skin) {
     for (const w of this.list) w.applySkin(skin ? skin.tint : null, skin ? skin.k : 0);
+  }
+
+  // multiplicador de cadencia (potenciador "rapid"); 1 = normal
+  setRate(mul) {
+    for (const w of this.list) w.rateMul = mul;
   }
 
   reset() {
