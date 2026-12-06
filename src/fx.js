@@ -421,6 +421,23 @@ export class FXManager {
     this.smolders.push({ pos: pos.clone(), t: 0, next: 0.15 });
   }
 
+  // mancha de sangre donde cae un enemigo (persiste entre cadáveres)
+  bloodStain(pos) {
+    if (this.stains.length > 14) {
+      const old = this.stains.shift();
+      this.scene.remove(old);
+    }
+    const m = new THREE.Mesh(this.scorchGeo, this.bloodMat);
+    m.position.set(pos.x, 0.025, pos.z);
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = Math.random() * Math.PI * 2;
+    const s = 1.1 + Math.random() * 0.7;
+    m.scale.set(s, s, 1);
+    m.renderOrder = 1;
+    this.scene.add(m);
+    this.stains.push(m);
+  }
+
   update(dt) {
     this.updateFxExtras(dt);
     // chispas
@@ -572,6 +589,8 @@ export class FXManager {
     this.mags.length = 0;
     for (const s of this.scorches) this.scene.remove(s.mesh);
     this.scorches.length = 0;
+    for (const s of this.stains) this.scene.remove(s);
+    this.stains.length = 0;
     this.smolders.length = 0;
     for (let i = 0; i < this.maxSparks; i++) { this.sparkLife[i] = 0; this.sparkPos[i * 3 + 1] = -1000; }
     this.sparkGeo.attributes.position.needsUpdate = true;

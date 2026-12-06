@@ -368,6 +368,8 @@ class Enemy {
         this.manager.fx._puff(this.group.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 1.4, 0.7, 0xd8a828, 0.5);
         this.manager.fx._emitSparks(this.group.position.clone().add(new THREE.Vector3(0, 1.0, 0)), new THREE.Vector3(0, 1, 0), 14, 0xffd040);
       }
+      // la sangre queda marcada en el suelo
+      if (this.manager.fx) this.manager.fx.bloodStain(this.pos);
       return true;
     }
     return false;
