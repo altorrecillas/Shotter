@@ -409,11 +409,12 @@ function strikeExplode(pos) {
   fx.smoke(new THREE.Vector3(pos.x, 0.4, pos.z), 1.4);
   fx.smoke(new THREE.Vector3(pos.x + 1, 0.2, pos.z - 0.5), 1.0);
   sfx.boom(6);
-  // daño de área a los enemigos (el centro muere al instante)
+  // daño de área a los enemigos por la ruta real (cuenta como bajas con
+  // puntuación, killfeed y botín, no como muerte silenciosa)
   for (const e of enemies.enemies) {
     if (!e.alive) continue;
     const d = e.pos.distanceTo(pos);
-    if (d < 6) e.takeDamage(Math.round(150 * (1 - d / 7)), pos.clone());
+    if (d < 6) applyHit(e, Math.round(150 * (1 - d / 7)), false, pos.clone());
   }
   // la tierra truena cerca del jugador
   const dp = player.pos.distanceTo(pos);

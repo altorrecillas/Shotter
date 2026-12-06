@@ -511,6 +511,33 @@ def run_desktop(browser, url, shots):
     check("el perro sale en oleadas altas y muerde al jugador",
           dog_ok.get("dog") and dog_ok.get("bite"), str(dog_ok))
 
+    # rajada de ataque aéreo: armada, salta sola con grupo denso y mata
+    strike_ok = page.evaluate("""(async () => {
+      const S = window.__SHOTTER__;
+      for (let i = 0; i < 4; i++) S.spawnWave(4);
+      for (let i = 0; i < 80; i++) {
+        await new Promise(r => setTimeout(r, 200));
+        if (S.enemies.alive >= 6) break;
+      }
+      if (S.enemies.alive < 5) return { skip: true };
+      const kills0 = S.state.kills;
+      S._S.strikeReady = true;
+      for (let i = 0; i < 110; i++) {
+        await new Promise(r => setTimeout(r, 200));
+        if (S.state.kills - kills0 >= 3) return { strike: true };
+      }
+      return { strike: false, kills0, kills: S.state.kills };
+    })()""")
+    check("el ataque aéreo barre un grupo denso",
+          strike_ok.get("skip") or strike_ok.get("strike"), str(strike_ok))
+    # limpieza: la horda del test dejaría el render a tontona y estorbaría
+    # los tests posteriores (regeneración, pausa…)
+    page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      for (const e of S.enemies.enemies) if (e.alive) S.killEnemy(e);
+    })()""")
+    page.wait_for_timeout(600)
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;
