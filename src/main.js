@@ -806,6 +806,7 @@ function frame() {
     // el viento mueve la hierba (vertex shader con this uniform)
     if (world.grassU) world.grassU.value = performance.now() * 0.001;
     world.updateRain(gdt, player.pos);
+    world.updateBirds(gdt, performance.now() * 0.001, S.tod);
 
     // balizas rojas de las antenas: parpadeo lento (más visible de noche)
     {

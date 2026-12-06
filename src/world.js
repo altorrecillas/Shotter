@@ -526,6 +526,17 @@ export function createWorld(scene, quality) {
       groundMat.roughness = 0.96 - w.rain * 0.5;
       roadMat.color.setScalar(1 - w.rain * 0.35);
       sidewalkMat.color.setScalar(1 - w.rain * 0.3);
+      // la calzada vertical y las aceras por tramos también se mojan
+      roadVMat.roughness = 0.92 - w.rain * 0.6;
+      roadVMat.color.setScalar(1 - w.rain * 0.35);
+      roadVMat.metalness = w.rain * 0.3;
+      swMatH.roughness = 0.9 - w.rain * 0.5;
+      swMatV.roughness = 0.9 - w.rain * 0.5;
+      // los charcos se hinch de agua: casi espejo
+      if (world.puddleMat) {
+        world.puddleMat.roughness = 0.08 - w.rain * 0.05;
+        world.puddleMat.opacity = 0.5 + w.rain * 0.3;
+      }
       // algo de metalness: las farolas y el cielo dejan reflejo especular en el agua
       roadMat.metalness = w.rain * 0.3;
       groundMat.metalness = w.rain * 0.12;
@@ -614,12 +625,43 @@ export function createWorld(scene, quality) {
   roadVTex.repeat.set(11, 1);
   roadVTex.rotation = Math.PI / 2;
   roadVTex.center.set(0.5, 0.5);
-  const roadV = new THREE.Mesh(new THREE.PlaneGeometry(14, 220), new THREE.MeshStandardMaterial({ map: roadVTex, roughness: 0.92 }));
+  const roadVMat = new THREE.MeshStandardMaterial({
+    map: roadVTex, normalMap: roadNrm, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.92,
+  });
+  const roadV = new THREE.Mesh(new THREE.PlaneGeometry(14, 220), roadVMat);
   roadV.rotation.x = -Math.PI / 2;
   roadV.position.y = 0.021;
   roadV.receiveShadow = S;
   scene.add(roadV);
   world.rayTargets.push(roadV);
+
+  // ===== charcos permanentes: discos planos muy reflectantes sobre la calzada =====
+  {
+    const pudMat = new THREE.MeshStandardMaterial({
+      color: 0xb8ccdc, roughness: 0.06, metalness: 0.6,
+      transparent: true, opacity: 0.38,
+      polygonOffset: true, polygonOffsetFactor: -1,
+    });
+    world.puddleMat = pudMat;
+    const pudGeo = new THREE.CircleGeometry(1, 14);
+    pudGeo.rotateX(-Math.PI / 2);
+    const PUD = 18;
+    const puddles = new THREE.InstancedMesh(pudGeo, pudMat, PUD);
+    const m4p = new THREE.Matrix4(), qp = new THREE.Quaternion(), eu2 = new THREE.Euler(), scp = new THREE.Vector3();
+    for (let i = 0; i < PUD; i++) {
+      // mitad en la calzada horizontal, mitad en la vertical
+      let px, pz;
+      if (i % 2 === 0) { px = (rng() - 0.5) * 180; pz = (rng() - 0.5) * 11; }
+      else { pz = (rng() - 0.5) * 180; px = (rng() - 0.5) * 11; }
+      eu2.set(0, rng() * Math.PI, 0);
+      qp.setFromEuler(eu2);
+      scp.set(0.45 + rng() * 0.9, 1, 0.3 + rng() * 0.6);
+      m4p.compose(new THREE.Vector3(px, 0.032, pz), qp, scp);
+      puddles.setMatrixAt(i, m4p);
+    }
+    puddles.instanceMatrix.needsUpdate = true;
+    scene.add(puddles);
+  }
 
   // aceras a lo largo de las calles (con hueco en el cruce central)
   const swTexH = makeSidewalkTexture(); swTexH.repeat.set(40, 1);
@@ -1112,6 +1154,7 @@ export function createWorld(scene, quality) {
   const hemiDaySky = new THREE.Color(0xcfe0f2), hemiDuskSky = new THREE.Color(0x8a6a7a), hemiNightSky = new THREE.Color(0x16203a);
   const hemiDayGnd = new THREE.Color(0x9a8a66), hemiDuskGnd = new THREE.Color(0x5a4438), hemiNightGnd = new THREE.Color(0x0c0f16);
   const fogDay = new THREE.Color(0xc8d4dc), fogDusk = new THREE.Color(0xc98a5e), fogNight = new THREE.Color(0x0a0e18);
+  const pudDusk = new THREE.Color(0xc98a5e), pudNight = new THREE.Color(0x141c2a);
   const tmpC = new THREE.Color();
   // k: 0 día, 1 atardecer, 2 noche (se interpola desde main)
   world.setTimeOfDay = (k) => {
@@ -1135,6 +1178,10 @@ export function createWorld(scene, quality) {
     for (const s of world.lampGlows) s.visible = night > 0.01;
     // las ventanas de los edificios se encienden al caer la tarde
     for (const m of world.facadeMats) m.emissiveIntensity = Math.max(0, k - 0.4) * 0.9;
+    // los charcos reflejan el color del cielo de cada hora
+    if (world.puddleMat) {
+      world.puddleMat.color.set(0xb8ccdc).lerp(pudDusk, dusk).lerp(pudNight, night);
+    }
     // el horizonte lejano se tiñe con la hora
     tmpC.set(0x8fa3b8).lerp(new THREE.Color(0x5a4a55), Math.min(1, k)).lerp(new THREE.Color(0x0a0e1a), night);
     world.skylineMat.color.copy(tmpC);
@@ -1178,6 +1225,46 @@ export function createWorld(scene, quality) {
       wire(xs[i], z, xs[i + 1], z, 0, oz);
       wire(xs[i], z, xs[i + 1], z, 0, -oz);
     }
+  }
+
+  // ===== pájaros diurnos: una bandada de "V" que circula la ciudad =====
+  {
+    const birdMat = new THREE.MeshBasicMaterial({ color: 0x1a1d22, side: THREE.DoubleSide, fog: false });
+    const wingGeo = new THREE.PlaneGeometry(0.9, 0.2);
+    wingGeo.translate(0.45, 0, 0); // bisagra en el cuerpo
+    const BIRDS = 9;
+    const flock = [];
+    for (let i = 0; i < BIRDS; i++) {
+      const g = new THREE.Group();
+      const wl = new THREE.Mesh(wingGeo, birdMat);
+      const wr = new THREE.Mesh(wingGeo, birdMat);
+      wr.rotation.y = Math.PI;
+      g.add(wl); g.add(wr);
+      g.visible = false;
+      scene.add(g);
+      flock.push({
+        g, wl, wr,
+        r: 55 + rng() * 60, h: 24 + rng() * 24,
+        a: rng() * Math.PI * 2, sp: 0.04 + rng() * 0.05, ph: rng() * 7,
+      });
+    }
+    world.updateBirds = (dt, t, k) => {
+      const vis = k < 0.5; // solo de día
+      for (const b of flock) {
+        if (!vis) { b.g.visible = false; continue; }
+        b.g.visible = true;
+        b.a += b.sp * dt;
+        b.g.position.set(
+          Math.cos(b.a) * b.r,
+          b.h + Math.sin(t * 0.6 + b.ph) * 1.6,
+          Math.sin(b.a) * b.r
+        );
+        b.g.rotation.y = -b.a - Math.PI / 2; // tangente a la órbita
+        const flap = Math.sin(t * 8 + b.ph) * 0.5;
+        b.wl.rotation.z = flap;
+        b.wr.rotation.z = -flap;
+      }
+    };
   }
 
   // ===== carteles y propaganda en fachadas =====
