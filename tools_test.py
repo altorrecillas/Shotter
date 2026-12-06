@@ -149,10 +149,13 @@ def run_desktop(browser, url, shots):
     page.evaluate("__SHOTTER__.input.fire = false")
     ammoM2 = page.evaluate("__SHOTTER__.weapons.smg.ammo")
     check("SMG dispara (carga de 26)", ammoM == 26 and ammoM2 < ammoM, f"{ammoM}→{ammoM2}")
-    # el ciclo tiene 4 armas: tras la SMG llega el francotirador
+    # el ciclo tiene 5 armas: tras la SMG llegan francotirador y ametralladora
     page.keyboard.press("q")
     check("cambio al francotirador con Q", wait_weapon(page, "sniper"))
     check("el francotirador lleva cerrojo de 5", page.evaluate("__SHOTTER__.weapons.sniper.ammo") == 5)
+    page.keyboard.press("q")
+    check("cambio a la ametralladora con Q", wait_weapon(page, "lmg"))
+    check("la ametralladora lleva caja de 75", page.evaluate("__SHOTTER__.weapons.lmg.ammo") == 75)
     page.keyboard.press("q")
     check("vuelve al rifle", wait_weapon(page, "rifle"))
 
