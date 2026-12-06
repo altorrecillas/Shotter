@@ -256,6 +256,19 @@ def run_desktop(browser, url, shots):
     check("matar al jefe da XP gordo y esconde la barra",
           boss_end["runXp"] > 1400 and boss_end["hidden"], str(boss_end))
 
+    # granada enemiga: sale en arco, estalla y desaparece
+    nade_ok = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      const e = S.enemies.enemies.find(x => x.alive);
+      if (!e) return { skip: true };
+      S.enemies.throwNade(e, S.player);
+      return { orbs: S.enemies.orbs.length };
+    })()""")
+    page.wait_for_timeout(2500)
+    nade_end = page.evaluate("__SHOTTER__.enemies.orbs.length")
+    check("granada enemiga se lanza y estalla",
+          nade_ok.get("skip") or (nade_ok["orbs"] >= 1 and nade_end == 0), f"{nade_ok} end={nade_end}")
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;

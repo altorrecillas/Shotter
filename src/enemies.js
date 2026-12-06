@@ -308,6 +308,12 @@ class Enemy {
     this.walkPhase = rng() * 10;
     this.losTimer = rng() * 0.3;
     this.hasLOS = false;
+    // IA táctica: algunos flanquean, otros repliegan a cobertura al recibir daño
+    this.flankSide = !this.boss && rng() < 0.32 ? (rng() < 0.5 ? -1 : 1) : 0;
+    this.coverT = 0;
+    this.coverPoint = null;
+    this.wantCover = false;
+    this.nadeT = 5 + rng() * 9;
     this.hitFlash = 0;
     this.showBarT = 0;
     this.flinchT = 0;
@@ -359,6 +365,8 @@ class Enemy {
     this.hitFlash = 0.12;
     this.flinchT = 0.18; // sacudida breve al impacto
     this.showBarT = 3;
+    // parte de la escuadra se repliega a cobertura tras recibir fuego
+    if (!this.boss && rng() < 0.22) this.wantCover = true;
     if (this.hp <= 0) {
       this.alive = false;
       this.dying = 0;
@@ -443,6 +451,12 @@ class Enemy {
     }
 
     // --- movimiento ---
+    // si pide cobertura, busca un obstáculo cercano que tape al jugador
+    if (this.wantCover) {
+      this.wantCover = false;
+      this.coverPoint = this._findCover(player.pos);
+      if (this.coverPoint) this.coverT = 2.2 + rng() * 1.2;
+    }
     this.strafeTimer -= dt;
     if (this.strafeTimer <= 0) {
       this.strafeTimer = 1.2 + rng() * 1.8;
@@ -450,15 +464,29 @@ class Enemy {
     }
 
     const dir = toPlayer.clone().setY(0).normalize();
+    // flanqueo: parte de la escuadra rodea en vez de cargar en línea recta
+    if (this.flankSide && (!this.hasLOS || dist > this.preferredDist + 6)) {
+      const a = this.flankSide * 0.55;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const nx = dir.x * ca - dir.z * sa;
+      dir.z = dir.x * sa + dir.z * ca;
+      dir.x = nx;
+    }
     const side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(this.strafeDir);
     const move = new THREE.Vector3();
 
-    if (!this.hasLOS || dist > this.preferredDist + 6) {
+    if (this.coverT > 0 && this.coverPoint) {
+      // repliegue: corre al punto de cobertura y espera allí
+      this.coverT -= dt;
+      const cv = new THREE.Vector3(this.coverPoint.x - this.pos.x, 0, this.coverPoint.z - this.pos.z);
+      if (cv.length() < 0.7) this.coverT = 0;
+      else move.addScaledVector(cv.normalize(), 1);
+    } else if (!this.hasLOS || dist > this.preferredDist + 6) {
       move.addScaledVector(dir, 1);                       // acercarse
     } else if (dist < this.preferredDist - 5) {
       move.addScaledVector(dir, -0.7);                    // alejarse
     }
-    move.addScaledVector(side, 0.55);                     // strafeo constante
+    if (this.coverT <= 0) move.addScaledVector(side, 0.55); // strafeo constante
     if (move.lengthSq() > 0) move.normalize();
 
     const sp = this.speed * (this.hasLOS && dist < 20 ? 0.55 : 1);
@@ -537,6 +565,14 @@ class Enemy {
 
     // --- disparo ---
     this.fireTimer -= dt;
+    // granada del agresivo: si te tiene clavado a media distancia, la lanza
+    if (this.type === "rusher" && this.hasLOS && dist > 6 && dist < 22) {
+      this.nadeT -= dt;
+      if (this.nadeT <= 0) {
+        this.nadeT = 9 + rng() * 8;
+        this.manager.throwNade(this, player);
+      }
+    }
     if (this.boss) {
       // furia: por debajo del 30 % de vida carga más rápido y arde en rojo
       if (!this.enraged && this.hp < this.maxHp * 0.3) {
@@ -592,6 +628,28 @@ class Enemy {
 
     this.group.position.copy(this.pos);
     return true;
+  }
+
+  // busca un obstáculo cercano cuyo lado opuesto al jugador sirva de cobertura
+  _findCover(playerPos) {
+    let best = null, bestScore = 1e9;
+    for (const col of this.manager.world.colliders) {
+      const cx = (col.minX + col.maxX) / 2, cz = (col.minZ + col.maxZ) / 2;
+      const w = col.maxX - col.minX, d = col.maxZ - col.minZ;
+      if (w < 1 || d < 1) continue;               // ignora postes finos
+      const dx = cx - playerPos.x, dz = cz - playerPos.z;
+      const dp = Math.hypot(dx, dz);
+      if (dp > 30 || dp < 2) continue;
+      const len = Math.max(0.001, Math.hypot(dx, dz));
+      const rad = Math.max(w, d) / 2 + 0.7;
+      const px = cx + (dx / len) * rad, pz = cz + (dz / len) * rad;
+      const de = Math.hypot(px - this.pos.x, pz - this.pos.z);
+      if (de > 11) continue;                      // demasiado lejos para llegar
+      // mejor: cerca de mí y lo más lejos posible del jugador
+      const score = de - dp * 0.45;
+      if (score < bestScore) { bestScore = score; best = { x: px, z: pz }; }
+    }
+    return best;
   }
 
   // pisotón del jefe: levanta el pie y golpea el suelo — onda de choque que
@@ -716,6 +774,12 @@ export class EnemyManager {
     this.fx = fx;
     this.enemies = [];
     this.wave = 0;
+    this.orbs = [];            // granadas enemigas en vuelo
+    this._nadeGeo = new THREE.SphereGeometry(0.09, 10, 8);
+    this._nadeMat = new THREE.MeshStandardMaterial({
+      color: 0x2a2f26, metalness: 0.4, roughness: 0.5,
+      emissive: 0x440808, emissiveIntensity: 1.2,
+    });
     this.onPlayerHit = () => {};
     this.onKill = () => {};
 
@@ -781,12 +845,66 @@ export class EnemyManager {
     }
   }
 
+  // granada enemiga: arco balístico con estela de humo y estallido en área
+  throwNade(from, player) {
+    const mesh = new THREE.Mesh(this._nadeGeo, this._nadeMat);
+    mesh.position.set(from.pos.x, from.pos.y + 1.55, from.pos.z);
+    this.scene.add(mesh);
+    // predice dónde estará el jugador dentro de T segundos
+    const T = 1.15, G = 14;
+    const pv = player.vel || { x: 0, y: 0, z: 0 };
+    const tx = player.pos.x + pv.x * T * 0.6;
+    const tz = player.pos.z + pv.z * T * 0.6;
+    const vel = new THREE.Vector3(
+      (tx - mesh.position.x) / T,
+      (player.pos.y + 0.3 - mesh.position.y) / T + 0.5 * G * T,
+      (tz - mesh.position.z) / T
+    );
+    this.orbs.push({ mesh, vel, fuse: T, src: from });
+    sfx.click(); // el anillo sale
+  }
+
+  _nadeExplode(o, player) {
+    const p = o.mesh.position;
+    this.fx.explosion(p.clone());
+    sfx.boom(p.distanceTo(player.pos));
+    const R = 6;
+    // daño en área: al jugador y (fuego amigo, es la guerra) a otros bots
+    const dp = p.distanceTo(player.pos);
+    if (dp < R) this.onPlayerHit(Math.max(6, 46 * (1 - dp / R)), p.clone());
+    for (const e of this.enemies) {
+      if (!e.alive || e === o.src) continue;
+      const d = e.pos.distanceTo(p);
+      if (d < R) e.takeDamage(Math.round(40 * (1 - d / R)), e.pos.clone());
+    }
+  }
+
   update(dt, player, camera) {
     // decae la luz del fogonazo compartido
     if (this.flashT > 0) {
       this.flashT -= dt;
       this.flashLight.intensity = Math.max(0, this.flashT / 0.09) * 7;
     } else this.flashLight.intensity = 0;
+    // granadas en vuelo
+    for (let i = this.orbs.length - 1; i >= 0; i--) {
+      const o = this.orbs[i];
+      o.fuse -= dt;
+      o.vel.y -= 14 * dt;
+      o.mesh.position.addScaledVector(o.vel, dt);
+      o.mesh.rotation.x += 9 * dt;
+      o.mesh.rotation.z += 7 * dt;
+      if (Math.random() < 0.45) this.fx.smoke(o.mesh.position.clone(), 0.22);
+      if (o.mesh.position.y < 0.1) {
+        o.mesh.position.y = 0.1;
+        o.vel.y *= -0.35;
+        o.vel.x *= 0.7; o.vel.z *= 0.7;
+      }
+      if (o.fuse <= 0) {
+        this._nadeExplode(o, player);
+        this.scene.remove(o.mesh);
+        this.orbs.splice(i, 1);
+      }
+    }
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const ok = this.enemies[i].update(dt, player, camera, this.world);
       if (!ok) {
@@ -805,5 +923,7 @@ export class EnemyManager {
   clear() {
     for (const e of this.enemies) e.dispose();
     this.enemies.length = 0;
+    for (const o of this.orbs) this.scene.remove(o.mesh);
+    this.orbs.length = 0;
   }
 }
