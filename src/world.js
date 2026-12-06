@@ -1302,6 +1302,97 @@ export function createWorld(scene, quality) {
     lamp(-8.2, i * 26 + 13, 0);
   }
 
+  // ===== garaje-taller entrable (set-piece industrial como en capturas CoD) =====
+  {
+    const GX = -36, GZ = -19, GW = 10, GD = 8, GH = 3.4, T = 0.3;
+    const conc = new THREE.MeshStandardMaterial({ color: 0x8a877e, roughness: 0.92 });
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x55534e, roughness: 0.82, metalness: 0.12 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6a4a26, roughness: 0.75 });
+    // suelo con mancha de aceite
+    box(floorMat, GW, 0.14, GD, GX, 0.07, GZ);
+    const oil = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 3.2), grimeMat);
+    oil.rotation.x = -Math.PI / 2;
+    oil.rotation.z = 0.6;
+    oil.position.set(GX + 1, 0.15, GZ);
+    scene.add(oil);
+    // paredes: norte, sur y oeste macizas; este con el portal de 2,8 m al centro
+    box(conc, GW, GH, T, GX, GH / 2, GZ - GD / 2); collider(GX, GZ - GD / 2, GW, T, GH);
+    box(conc, GW, GH, T, GX, GH / 2, GZ + GD / 2); collider(GX, GZ + GD / 2, GW, T, GH);
+    box(conc, T, GH, GD, GX - GW / 2, GH / 2, GZ); collider(GX - GW / 2, GZ, T, GD, GH);
+    const segW = (GD - 2.8) / 2;
+    box(conc, T, GH, segW, GX + GW / 2, GH / 2, GZ - GD / 2 + segW / 2);
+    collider(GX + GW / 2, GZ - GD / 2 + segW / 2, T, segW, GH);
+    box(conc, T, GH, segW, GX + GW / 2, GH / 2, GZ + GD / 2 - segW / 2);
+    collider(GX + GW / 2, GZ + GD / 2 - segW / 2, T, segW, GH);
+    box(conc, T, GH - 2.4, 2.8, GX + GW / 2, GH - (GH - 2.4) / 2, GZ); // dintel
+    // techo con alero
+    box(conc, GW + 0.5, 0.22, GD + 0.5, GX, GH + 0.11, GZ);
+    // enrollable a medio bajar en el muro oeste (chapa ondulada)
+    box(metalDark, 0.07, 1.7, 3.4, GX - GW / 2 + 0.08, GH - 0.95, GZ);
+    // banco de trabajo con herramientas
+    box(woodMat, 3.2, 0.09, 0.7, GX - 2, 0.95, GZ - GD / 2 + 0.55);
+    collider(GX - 2, GZ - GD / 2 + 0.55, 3.2, 0.7, 1.0);
+    for (const lx of [-1.45, 1.45]) {
+      box(metalDark, 0.08, 0.95, 0.6, GX - 2 + lx, 0.47, GZ - GD / 2 + 0.55);
+    }
+    box(metalDark, 0.5, 0.14, 0.3, GX - 2.9, 1.07, GZ - GD / 2 + 0.5);   // caja herramientas
+    box(acMat, 0.3, 0.22, 0.24, GX - 1.2, 1.1, GZ - GD / 2 + 0.6);       // torno pequeño
+    // estantería con cajas en el muro oeste
+    for (const yy of [1.1, 1.8]) {
+      box(metalDark, 0.5, 0.06, 3.0, GX - GW / 2 + 0.45, yy, GZ + 1.2);
+    }
+    collider(GX - GW / 2 + 0.45, GZ + 1.2, 0.5, 3.0, 1.9);
+    box(woodMat, 0.4, 0.35, 0.4, GX - GW / 2 + 0.45, 1.32, GZ + 0.4);
+    box(acMat, 0.36, 0.3, 0.36, GX - GW / 2 + 0.45, 1.28, GZ + 1.4);
+    box(woodMat, 0.36, 0.4, 0.36, GX - GW / 2 + 0.45, 2.03, GZ + 2.1);
+    // neumáticos apilados en la esquina noreste
+    const tireGeo = new THREE.TorusGeometry(0.32, 0.13, 8, 16);
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.95 });
+    for (let i = 0; i < 3; i++) {
+      const tire = new THREE.Mesh(tireGeo, tireMat);
+      tire.rotation.x = Math.PI / 2;
+      tire.position.set(GX + GW / 2 - 0.8, 0.14 + i * 0.24, GZ - GD / 2 + 0.7);
+      tire.castShadow = S;
+      scene.add(tire);
+    }
+    // bidéles oxidados
+    const drumMat = new THREE.MeshStandardMaterial({ color: 0x7a3a22, roughness: 0.7, metalness: 0.4 });
+    for (const [dx, dz] of [[3.2, 2.6], [3.7, 1.9]]) {
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 12), drumMat);
+      drum.position.set(GX + dx, 0.45, GZ + dz);
+      drum.castShadow = S;
+      scene.add(drum);
+    }
+    // tubería por el techo de largo a largo
+    const cp = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, GW - 1, 8), metalDark);
+    cp.rotation.z = Math.PI / 2;
+    cp.position.set(GX, GH - 0.35, GZ + GD / 2 - 0.8);
+    scene.add(cp);
+    // fluorescentes parpadeantes (como los tubos viejos de la referencia)
+    const tubeMat = new THREE.MeshStandardMaterial({
+      color: 0xe8f2f4, emissive: 0xd8ecf2, emissiveIntensity: 2.2, roughness: 0.4,
+    });
+    box(tubeMat, 1.3, 0.07, 0.14, GX - 1.5, GH - 0.18, GZ - 1.2, 0, true);
+    box(tubeMat, 1.3, 0.07, 0.14, GX + 1.8, GH - 0.18, GZ + 1.4, 0, true);
+    const fl = new THREE.PointLight(0xcfe8f0, 10, 11, 2);
+    fl.position.set(GX, GH - 0.5, GZ);
+    scene.add(fl);
+    world.flickers = [{ light: fl, mat: tubeMat, base: 10, t: Math.random() * 10 }];
+    world.updateFlicker = (dt) => {
+      for (const f of world.flickers) {
+        f.t += dt;
+        // zumbido del tubo: ruido sutil + cortes ocasionales
+        const n = Math.sin(f.t * 47) * Math.sin(f.t * 13.7) * Math.sin(f.t * 3.1);
+        let k = 0.82 + 0.18 * n;
+        if (Math.sin(f.t * 0.9) > 0.985) k *= 0.25;
+        f.light.intensity = f.base * k;
+        f.mat.emissiveIntensity = 2.2 * k;
+      }
+    };
+    // anclaje al suelo
+    ao(GX, GZ, GW * 0.62, GD * 0.62);
+  }
+
   // ===== vapor de arquetas y conductos (atmósfera de ciudad) =====
   {
     const steamTex = (() => {
@@ -1903,6 +1994,7 @@ export function createWorld(scene, quality) {
       const x = (rng() - 0.5) * 160, z = (rng() - 0.5) * 160;
       if (Math.abs(x) < 10 || Math.abs(z) < 10) continue;              // calles libres
       if (x > -20 && x < -10 && z > -28 && z < -20) continue;          // tienda
+      if (x > -42 && x < -30 && z > -24 && z < -14) continue;          // garaje
       const s = 0.7 + rng() * 0.9;
       for (let k = 0; k < 2 && gi < GRASS; k++) {
         eu.set(0, rng() * Math.PI + k * Math.PI / 2, 0);
@@ -1929,6 +2021,7 @@ export function createWorld(scene, quality) {
       const x = (rng() - 0.5) * 185, z = (rng() - 0.5) * 185;
       if (Math.abs(x) < 10 || Math.abs(z) < 10) continue;
       if (x > -20 && x < -10 && z > -28 && z < -20) continue;
+      if (x > -42 && x < -30 && z > -24 && z < -14) continue; // garaje
       eu.set(rng() * 0.4, rng() * Math.PI, rng() * 0.4);
       q.setFromEuler(eu);
       const s = 0.5 + rng() * 0.9;
@@ -1994,6 +2087,7 @@ export function createWorld(scene, quality) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eul = new THREE.Euler(), v3 = new THREE.Vector3(), sc = new THREE.Vector3();
   for (let i = 0; i < rockCount; i++) {
     const x = (rng() - 0.5) * 190, z = (rng() - 0.5) * 190;
+    if (x > -42 && x < -30 && z > -24 && z < -14) { i--; continue; } // garaje
     eul.set(rng() * 3, rng() * 3, rng() * 3);
     q.setFromEuler(eul);
     const s = 0.4 + rng() * 1.4;

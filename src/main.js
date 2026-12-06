@@ -1000,6 +1000,7 @@ function frame() {
     world.updateRain(gdt, player.pos);
     world.updateBirds(gdt, performance.now() * 0.001, S.tod);
     world.updateSteam(gdt);
+    world.updateFlicker(gdt);
 
     // balizas rojas de las antenas: parpadeo lento (más visible de noche)
     {
