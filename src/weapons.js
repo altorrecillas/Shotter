@@ -638,7 +638,8 @@ export class Weapon {
     this._reloading = true;
     this.reloadT = this.def.reloadTime;
     this.inspectT = 0;
-    sfx.reloadStart();
+    if (this.def.id === "lmg") sfx.mgReloadStart();
+    else sfx.reloadStart();
     // el cargador vacío cae al suelo (rifle con cargador desmontable)
     if (this.magMeshes.length) {
       for (const m of this.magMeshes) m.visible = false;
@@ -666,7 +667,8 @@ export class Weapon {
         this.ammo += take;
         this.reserve -= take;
         this._reloading = false;
-        sfx.reloadDone();
+        if (this.def.id === "lmg") sfx.mgReloadDone();
+        else sfx.reloadDone();
       }
     } else if (input.reload) {
       input.reload = false;

@@ -198,6 +198,13 @@ export const sfx = {
   kill() { tone(700, 0.1, { gain: 0.3, type: "triangle", slide: 1400 }); tone(1050, 0.14, { gain: 0.22, slide: 2100 }); },
   impact(dist) { noise(0.08, { gain: Math.min(0.35, 0.3 - dist * 0.004), freq: 1400, decay: 0.06 }); },
   reloadStart() { noise(0.05, { gain: 0.3, freq: 3000, type: "highpass" }); tone(500, 0.05, { gain: 0.15, type: "square" }); },
+  // recarga de ametralladora: Metal pesado de caja y carrusel
+  mgReloadStart() { noise(0.08, { gain: 0.32, freq: 1800, type: "highpass" }); tone(300, 0.09, { gain: 0.2, type: "square", slide: 160 }); },
+  mgReloadDone() {
+    noise(0.07, { gain: 0.4, freq: 1500, type: "highpass" });
+    tone(420, 0.07, { gain: 0.25, type: "square", slide: 220 });
+    setTimeout(() => tone(650, 0.05, { gain: 0.2, type: "square", slide: 900 }), 120); // el cerrojo entra
+  },
   // recarga enemiga lejana: dos chasquidos metálicos que se apagan con distancia
   enemyReload(dist = 10) {
     const g = Math.max(0, 1 - dist / 30) * 0.5;
