@@ -179,7 +179,8 @@ body {
 }
 .menu-inner { text-align: center; padding: 24px; max-width: 92vw; }
 #title, #title-sm {
-  font-size: clamp(52px, 12vw, 110px); font-weight: 900; letter-spacing: .18em;
+  font-size: clamp(30px, 6.5vw, 64px); font-weight: 900; letter-spacing: .14em;
+  white-space: nowrap;
   background: linear-gradient(180deg, #fff, #ffb840 60%, #ff7a2f);
   -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 4px 18px rgba(255,150,40,.35));

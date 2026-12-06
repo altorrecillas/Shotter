@@ -253,9 +253,11 @@ def build_rifle():
     # empuñadura vertical delantera
     parts.append(box("fgrip", (0.030, 0.085, 0.038), (0, -0.030, -0.335), B, rot=(radians(-8), 0, 0), bevel=0.007))
     # el cargador queda como objetos separados (no unidos): el viewmodel los
-    # oculta y los eyeecta al suelo durante la recarga
-    mag_parts = [m for m in parts if m.name in ("mag1", "mag2", "magbase")]
-    rest = [m for m in parts if m.name not in ("mag1", "mag2", "magbase")]
+    # oculta y los eyeecta al suelo durante la recarga. rd_dot también sale
+    # separado: el juego lo oculta y pone su sprite de retículo brillante
+    sep = ("mag1", "mag2", "magbase", "rd_dot")
+    mag_parts = [m for m in parts if m.name in sep]
+    rest = [m for m in parts if m.name not in sep]
     return [join(rest, "rifle")] + mag_parts
 
 # ---------------------------------------------------------------- escopeta
@@ -373,8 +375,11 @@ def build_smg():
     parts.append(sphere("rd_dot", 0.003, (0, 0.112, -0.002), MATS["red"]))
     # eyector
     parts.append(box("port", (0.006, 0.022, 0.06), (0.026, 0.02, -0.02), B, bevel=0.001))
-    mag_parts = [m for m in parts if m.name in ("mag1", "magbase")]
-    rest = [m for m in parts if m.name not in ("mag1", "magbase")]
+    # cargador y punto rojo como objetos separados (el juego sustituye rd_dot
+    # por su sprite de retículo)
+    sep = ("mag1", "magbase", "rd_dot")
+    mag_parts = [m for m in parts if m.name in sep]
+    rest = [m for m in parts if m.name not in sep]
     return [join(rest, "smg")] + mag_parts
 
 

@@ -298,6 +298,16 @@ def run_desktop(browser, url, shots):
     check("el tinte de skin se aplica y revierte", skin_ok["tinted"] == True, str(skin_ok))
     check("una skin de rango alto queda candada", skin_ok["rejected"] == skin_ok["prev"], str(skin_ok))
 
+    # mirilla: el punto rojo del GLB se sustituye por un sprite aditivo
+    ret_ok = page.evaluate("""(() => {
+      const w = window.__SHOTTER__.weapons.rifle;
+      let dotHidden = true, hasDot = false;
+      w.vm.group.traverse(o => { if (o.name === 'rd_dot') { hasDot = true; if (o.visible) dotHidden = false; } });
+      return { ret: !!w.reticle && w.reticle.isSprite === true, dotHidden, hasDot };
+    })()""")
+    check("la mira tiene retículo sprite con núcleo brillante",
+          ret_ok["ret"] and ret_ok["dotHidden"], str(ret_ok))
+
     # modificadores de oleada: waveOpts fija la composición de los bots
     mod_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;

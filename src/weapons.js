@@ -424,6 +424,36 @@ function buildSmgViewModel(glb = null) {
   return { group: g, flash, flashLight, handL, handR };
 }
 
+// textura del retículo de punto rojo "nivel dios": núcleo blanco-caliente,
+// halo rojo y anillo fino estilo EOTech, todo dibujado en un canvas
+let _reticleTex = null;
+function getReticleTex() {
+  if (_reticleTex) return _reticleTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  // halo rojo suave que cubre la lente
+  let grad = g.createRadialGradient(64, 64, 0, 64, 64, 62);
+  grad.addColorStop(0, "rgba(255,64,40,0.85)");
+  grad.addColorStop(0.28, "rgba(255,42,26,0.32)");
+  grad.addColorStop(1, "rgba(255,30,20,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  // núcleo brillante (casi blanco en el centro, como un LED real)
+  grad = g.createRadialGradient(64, 64, 0, 64, 64, 15);
+  grad.addColorStop(0, "rgba(255,238,228,1)");
+  grad.addColorStop(0.45, "rgba(255,96,64,0.95)");
+  grad.addColorStop(1, "rgba(255,60,40,0)");
+  g.fillStyle = grad;
+  g.beginPath(); g.arc(64, 64, 15, 0, Math.PI * 2); g.fill();
+  // anillo fino (estilo EOTech 2 MOA)
+  g.strokeStyle = "rgba(255,72,46,0.5)";
+  g.lineWidth = 2.5;
+  g.beginPath(); g.arc(64, 64, 40, 0, Math.PI * 2); g.stroke();
+  _reticleTex = new THREE.CanvasTexture(c);
+  return _reticleTex;
+}
+
 export class Weapon {
   constructor(camera, scene, fx, getTargets, def = WEAPON_DEFS.rifle) {
     this.camera = camera;
@@ -443,6 +473,28 @@ export class Weapon {
     this.vm.group.traverse((o) => {
       if (o.isMesh && (o.name === "mag1" || o.name === "mag2" || o.name === "magbase")) this.magMeshes.push(o);
     });
+
+    // mirilla de punto rojo: la esfera del GLB se sustituye por un sprite
+    // aditivo (núcleo brillante + halo + anillo) hijo del mismo nodo, para que
+    // herede la transformación sin cálculos y se oculten las paredes delante
+    this.reticle = null;
+    const attachReticle = (node) => {
+      node.visible = false;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: getReticleTex(), transparent: true, blending: THREE.AdditiveBlending,
+        depthWrite: false, toneMapped: false,
+      }));
+      sp.scale.setScalar(def.id === "smg" ? 0.027 : 0.034);
+      sp.position.copy(node.position);
+      sp.renderOrder = 10;
+      node.parent.add(sp);
+      this.reticle = sp;
+    };
+    this.vm.group.traverse((o) => {
+      if (o.name === "rd_dot" && o.isMesh) attachReticle(o);
+    });
+    // respaldo procedural: la esfera devuelta como vm.dot no tiene nombre
+    if (!this.reticle && this.vm.dot) attachReticle(this.vm.dot);
 
     // skins: materiales clonados por arma (el GLB comparte plantillas) para
     // poder teñir este viewmodel sin afectar a las demás armas ni a los bots
