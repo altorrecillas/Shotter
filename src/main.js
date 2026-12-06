@@ -821,6 +821,12 @@ function frame() {
         const cut = Math.sin(ct * 2.3 + 1.7) > 0.996 || Math.sin(ct * 13.7) > 0.9985;
         world.tubeMat.emissiveIntensity = cut ? 0.3 : 1.5 + Math.sin(ct * 40) * 0.07;
       }
+      // neones de fachada: zumbido y cortes ocasionales
+      for (const n of world.neons) {
+        if (!n.mesh.visible) continue;
+        const cut = Math.sin(ct * 3.1 + n.phase) > 0.995;
+        n.mat.opacity = n.base * (cut ? 0.25 : 0.9 + Math.sin(ct * 47 + n.phase) * 0.06);
+      }
     }
 
     // glare del sol: posición en pantalla + visibilidad (se apaga de noche)

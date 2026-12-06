@@ -1217,6 +1217,11 @@ export function createWorld(scene, quality) {
     if (world.puddleMat) {
       world.puddleMat.color.set(0xb8ccdc).lerp(pudDusk, dusk).lerp(pudNight, night);
     }
+    // neones: se encienden al caer la tarde (el parpadeo lo pone main)
+    for (const n of world.neons) {
+      n.base = THREE.MathUtils.clamp((k - 0.8) / 0.4, 0, 1);
+      n.mesh.visible = n.base > 0.02;
+    }
     // el horizonte lejano se tiñe con la hora
     tmpC.set(0x8fa3b8).lerp(new THREE.Color(0x5a4a55), Math.min(1, k)).lerp(new THREE.Color(0x0a0e1a), night);
     world.skylineMat.color.copy(tmpC);
@@ -1368,6 +1373,42 @@ export function createWorld(scene, quality) {
     m.rotation.z = (rng() - 0.5) * 0.06;
     scene.add(m);
   });
+
+  // ===== neones de fachada: se encienden al caer la tarde y parpadean =====
+  world.neons = [];
+  {
+    function neonTexture(word, color) {
+      return canvasTexture(256, (g, s) => {
+        g.clearRect(0, 0, s, s);
+        g.font = "bold 58px 'Arial Black', sans-serif";
+        g.textAlign = "center"; g.textBaseline = "middle";
+        g.shadowColor = color; g.shadowBlur = 30;
+        g.strokeStyle = color; g.lineWidth = 2.5;
+        g.strokeText(word, s / 2, s / 2);
+        g.strokeText(word, s / 2, s / 2);
+        g.fillStyle = "#ffffff";
+        g.shadowBlur = 10;
+        g.fillText(word, s / 2, s / 2);
+      });
+    }
+    const neonSpots = [
+      { word: "MERCADO", color: "#ff5a3c", x: -10.62, y: 2.95, z: -24, ry: Math.PI / 2 },
+      { word: "CAFÉ", color: "#4cd8e8", x: -26, y: 3.6, z: -6.92, ry: 0 },
+      { word: "OPEN", color: "#ffd23c", x: 19.42, y: 3.2, z: 13.5, ry: -Math.PI / 2 },
+    ];
+    for (const n of neonSpots) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: neonTexture(n.word, n.color), transparent: true, opacity: 0,
+        side: THREE.DoubleSide, depthWrite: false, fog: true,
+      });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.85), mat);
+      m.position.set(n.x, n.y, n.z);
+      m.rotation.y = n.ry;
+      m.visible = false;
+      scene.add(m);
+      world.neons.push({ mat, mesh: m, phase: rng() * 7 });
+    }
+  }
 
   // ===== palmeras =====
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a6f4d, roughness: 0.95 });
