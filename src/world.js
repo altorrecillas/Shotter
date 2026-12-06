@@ -729,6 +729,36 @@ export function createWorld(scene, quality) {
   }
 
   // ===== edificios =====
+  // textura de suciedad para la base de las fachadas (manchas radiales oscuras)
+  const grimeTex = (() => {
+    const c = document.createElement("canvas");
+    c.width = 128; c.height = 64;
+    const g = c.getContext("2d");
+    for (let i = 0; i < 9; i++) {
+      const x = Math.random() * 128, y = 20 + Math.random() * 44, r = 8 + Math.random() * 22;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, "rgba(10,9,7,0.75)");
+      gr.addColorStop(0.6, "rgba(12,11,8,0.35)");
+      gr.addColorStop(1, "rgba(12,11,8,0)");
+      g.fillStyle = gr;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // goteo vertical desde arriba (como una fachada que escurre)
+    for (let i = 0; i < 5; i++) {
+      const x = Math.random() * 128;
+      const gr = g.createLinearGradient(0, 0, 0, 64);
+      gr.addColorStop(0, "rgba(10,10,8,0.5)");
+      gr.addColorStop(1, "rgba(10,10,8,0)");
+      g.fillStyle = gr;
+      g.fillRect(x, 0, 3 + Math.random() * 5, 40 + Math.random() * 24);
+    }
+    const t = new THREE.CanvasTexture(c);
+    return t;
+  })();
+  const grimeMat = new THREE.MeshBasicMaterial({
+    map: grimeTex, transparent: true, opacity: 0.6, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1,
+  });
   function addBuilding(x, z, w, d, h, matIdx) {
     const mat = facadeMats[matIdx % facadeMats.length];
     const mats = [mat, mat, roofMat, roofMat, mat, mat];
@@ -807,6 +837,118 @@ export function createWorld(scene, quality) {
       ant.castShadow = S;
       scene.add(ant);
       world.rayTargets.push(ant);
+    }
+
+    // ----- detallado industrial de las fachadas (nivel captura CoD) -----
+    // Viste una pared que mira al centro del mapa; en las esquinas se llama a
+    // dos veces (la del portal y la perpendicular). El cuerpo reutiliza los
+    // nombres originales mediante alias para no reescribir la geometría.
+    const dressFacade = (fX, fZ, fW, isX) => {
+      const dirX = isX ? Math.sign(fX - x) : 0;
+      const dirZ = isX ? 0 : Math.sign(fZ - z);
+      const ry = isX ? 1 : 0;
+      const doorX = fX, doorZ = fZ, w = fW, d = fW;
+      // bajante vertical con codos y abrazaderas
+      if (rng() > 0.3) {
+        const t = (rng() < 0.5 ? -1 : 1) * (0.3 + rng() * 0.15);
+        const px = ry === 0 ? doorX + t * w : doorX + dirX * 0.10;
+        const pz = ry === 0 ? doorZ + dirZ * 0.10 : doorZ + t * d;
+        const ph = h - 0.8;
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, ph, 8), metalDark);
+        pipe.position.set(px, ph / 2 + 0.25, pz);
+        pipe.castShadow = S;
+        scene.add(pipe);
+        box(metalDark, 0.16, 0.3, 0.16, px, 0.4, pz);       // codo a la bases
+        box(metalDark, 0.13, 0.09, 0.13, px, ph * 0.5, pz); // abrazadera
+        box(metalDark, 0.13, 0.09, 0.13, px, ph * 0.85, pz);
+      }
+      // clones de aire acondicionado de ventana con rejilla oscura
+      const nAC = 1 + Math.floor(rng() * 2.4);
+      for (let i = 0; i < nAC; i++) {
+        const yy = 2.6 + rng() * Math.max(1, h - 5.5);
+        const t = (rng() - 0.5) * 0.65;
+        const ax2 = ry === 0 ? doorX + t * w : doorX + dirX * 0.30;
+        const az2 = ry === 0 ? doorZ + dirZ * 0.30 : doorZ + t * d;
+        box(acMat, ry === 0 ? 0.95 : 0.45, 0.62, ry === 0 ? 0.45 : 0.95, ax2, yy, az2);
+        box(metalDark, ry === 0 ? 0.68 : 0.05, 0.4, ry === 0 ? 0.05 : 0.68,
+          ax2 + (ry ? dirX * 0.24 : 0), yy, az2 + (ry ? 0 : dirZ * 0.24));
+      }
+      // mancha de suciedad y goteo en la base
+      {
+        const grime = new THREE.Mesh(
+          new THREE.PlaneGeometry(ry === 0 ? w * 0.85 : d * 0.85, 2.4), grimeMat);
+        grime.position.set(doorX + (ry ? dirX * 0.03 : 0), 1.2, doorZ + (ry ? 0 : dirZ * 0.03));
+        grime.rotation.y = ry === 0
+          ? (dirZ > 0 ? Math.PI : 0)
+          : (dirX > 0 ? -Math.PI / 2 : Math.PI / 2);
+        scene.add(grime);
+      }
+      // escalera de incendios en fachadas altas (solo calidades no bajas)
+      if (quality.name !== "low" && h > 9 && rng() > 0.5) {
+        const levels = [3.1, 5.3, 7.5].filter((yy) => yy + 1.2 < h);
+        const tOff = (rng() - 0.5) * 0.25;
+        for (const yy of levels) {
+          if (ry === 0) {
+            const cx = doorX + tOff * w, cz = doorZ + dirZ * 0.56;
+            box(metalDark, 2.3, 0.07, 1.0, cx, yy, cz);
+            box(metalDark, 2.3, 0.05, 0.05, cx, yy + 0.92, cz + dirZ * 0.47);
+            box(metalDark, 2.3, 0.04, 0.04, cx, yy + 0.5, cz + dirZ * 0.47);
+            box(metalDark, 0.05, 0.05, 0.95, cx - 1.12, yy + 0.92, cz);
+            box(metalDark, 0.05, 0.05, 0.95, cx + 1.12, yy + 0.92, cz);
+            box(metalDark, 0.045, 0.92, 0.045, cx - 1.1, yy + 0.46, cz + dirZ * 0.47);
+            box(metalDark, 0.045, 0.92, 0.045, cx + 1.1, yy + 0.46, cz + dirZ * 0.47);
+          } else {
+            const cx = doorX + dirX * 0.56, cz = doorZ + tOff * d;
+            box(metalDark, 1.0, 0.07, 2.3, cx, yy, cz);
+            box(metalDark, 0.05, 0.05, 2.3, cx + dirX * 0.47, yy + 0.92, cz);
+            box(metalDark, 0.04, 0.04, 2.3, cx + dirX * 0.47, yy + 0.5, cz);
+            box(metalDark, 0.95, 0.05, 0.05, cx, yy + 0.92, cz - 1.12);
+            box(metalDark, 0.95, 0.05, 0.05, cx, yy + 0.92, cz + 1.12);
+            box(metalDark, 0.045, 0.92, 0.045, cx + dirX * 0.47, yy + 0.46, cz - 1.1);
+            box(metalDark, 0.045, 0.92, 0.045, cx + dirX * 0.47, yy + 0.46, cz + 1.1);
+          }
+        }
+        // tramos de escalera inclinados entre plataformas (alternan lado)
+        for (let li = 0; li < levels.length - 1; li++) {
+          const y0 = levels[li], y1 = levels[li + 1];
+          const run = 2.0, rise = y1 - y0;
+          const len = Math.hypot(run, rise);
+          const ang = Math.atan2(rise, run);
+          const sgn = li % 2 ? 1 : -1;
+          if (ry === 0) {
+            const st = box(metalDark, len, 0.05, 0.5,
+              doorX + tOff * w + sgn * 0.1, (y0 + y1) / 2, doorZ + dirZ * 0.56);
+            st.rotation.z = -sgn * ang;
+          } else {
+            const st = box(metalDark, 0.5, 0.05, len,
+              doorX + dirX * 0.56, (y0 + y1) / 2, doorZ + tOff * d + sgn * 0.1);
+            st.rotation.x = sgn * ang;
+          }
+        }
+        // escalera de mano del suelo a la primera plataforma
+        {
+          const yy = levels[0];
+          const lx = ry === 0 ? doorX + tOff * w + 1.35 : doorX + dirX * 0.35;
+          const lz = ry === 0 ? doorZ + dirZ * 0.35 : doorZ + tOff * d + 1.35;
+          if (ry === 0) {
+            box(metalDark, 0.05, yy, 0.05, lx - 0.25, yy / 2, lz);
+            box(metalDark, 0.05, yy, 0.05, lx + 0.25, yy / 2, lz);
+            for (let r = 0.4; r < yy; r += 0.45) box(metalDark, 0.5, 0.04, 0.04, lx, r, lz);
+          } else {
+            box(metalDark, 0.05, yy, 0.05, lx, yy / 2, lz - 0.25);
+            box(metalDark, 0.05, yy, 0.05, lx, yy / 2, lz + 0.25);
+            for (let r = 0.4; r < yy; r += 0.45) box(metalDark, 0.04, 0.04, 0.5, lx, r, lz);
+          }
+        }
+      }
+    };
+    // la fachada del portal y, en esquinas visibles desde dos calles, la perpendicular
+    if (ry === 0) {
+      dressFacade(doorX, doorZ, w, false);
+      if (dirX) dressFacade(x + dirX * (w / 2 + 0.06), z + (rng() - 0.5) * d * 0.4, d, true);
+    } else {
+      dressFacade(doorX, doorZ, d, true);
+      if (dirZ) dressFacade(x + (rng() - 0.5) * w * 0.4, z + dirZ * (d / 2 + 0.06), w, false);
     }
     return mesh;
   }

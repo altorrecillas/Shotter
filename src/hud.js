@@ -213,15 +213,18 @@ export class HUD {
     const range = 60;               // metros visibles
     const scale = (W / 2 - 6) / range;
     const yaw = state.yaw;
-    const cos = Math.cos(-yaw), sin = Math.sin(-yaw);
+    // ejes del jugador: derecha = (cos yaw, -sin yaw), delante = (-sin yaw, -cos yaw)
+    // (convención de la cámara: yaw 0 mira a -Z). El canvas tiene y hacia abajo,
+    // por eso el componente "delante" se suma tal cual: delante (dz<0) → arriba.
+    const cs = Math.cos(yaw), sn = Math.sin(yaw);
 
     for (const e of state.enemies) {
       const dx = e.x - state.px, dz = e.z - state.pz;
       const d = Math.hypot(dx, dz);
       if (d > range) continue;
-      // rotar según orientación del jugador
-      const rx = dx * cos - dz * sin;
-      const rz = dx * sin + dz * cos;
+      // proyectar la posición relativa a los ejes del jugador
+      const rx = dx * cs - dz * sn;
+      const rz = dx * sn + dz * cs;
       const ex = cx + rx * scale;
       const ey = cy + rz * scale;
       ctx.beginPath();

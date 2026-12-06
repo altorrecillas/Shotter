@@ -378,6 +378,45 @@ def run_desktop(browser, url, shots):
     mus_b = page.evaluate("__SHOTTER__.getMusic()")
     check("la música sube con la tensión del combate", mus_b > mus_a + 0.03, f"{mus_a} -> {mus_b}")
 
+    # radar: un enemigo fijado delante debe dibujarse ARRIBA del centro, y al
+    # girar 90° a la izquierda la marca debe pasar a la DERECHA
+    radar_ok = page.evaluate("""(async () => {
+      const S = window.__SHOTTER__;
+      S.setGod(true);
+      for (const e of S.enemies.enemies) if (e.alive) e.takeDamage(99999, e.pos.clone());
+      S.spawnWave(1);
+      const e = S.enemies.enemies.find(x => x.alive);
+      if (!e) return { skip: true };
+      const pin = setInterval(() => {
+        if (!e.alive) return;
+        e.pos.set(0, 0, -10); e.group.position.set(0, 0, -10);
+      }, 16);
+      S.player.pos.set(0, 0, 0);
+      const cv = document.getElementById("radar");
+      const cx = cv.width / 2, cy = cv.height / 2;
+      const scan = () => {
+        const im = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+        let sx = 0, sy = 0, n = 0;
+        for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+          const i = (y * cv.width + x) * 4;
+          if (im[i] > 200 && im[i + 1] < 110 && im[i + 2] < 110 && im[i + 3] > 100) { sx += x; sy += y; n++; }
+        }
+        return n ? { x: sx / n, y: sy / n, n } : null;
+      };
+      S.player.yaw = 0;              // mira a -Z: el enemigo (0,-10) está delante
+      await new Promise(r => setTimeout(r, 400));
+      const a = scan();
+      S.player.yaw = Math.PI / 2;    // mira a -X: el norte queda a la derecha
+      await new Promise(r => setTimeout(r, 400));
+      const b = scan();
+      clearInterval(pin);
+      return { a, b, cx, cy };
+    })()""")
+    check("el radar dibuja a los enemigos delante, arriba",
+          radar_ok.get("skip") or (radar_ok["a"] and radar_ok["a"]["y"] < radar_ok["cy"] - 5), str(radar_ok))
+    check("el radar gira con el jugador (arriba a la derecha)",
+          radar_ok.get("skip") or (radar_ok["b"] and radar_ok["b"]["x"] > radar_ok["cx"] + 3), str(radar_ok))
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;
