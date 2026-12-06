@@ -551,6 +551,33 @@ def run_desktop(browser, url, shots):
       const S = window.__SHOTTER__;
       for (const e of S.enemies.enemies) if (e.alive) S.killEnemy(e);
     })()""")
+
+    # recarga enemiga: al vaciar el cargador el soldado se detiene a recargar
+    reload_ok = page.evaluate("""(async () => {
+      const S = window.__SHOTTER__;
+      const antes = S.enemies.enemies.length;
+      S.spawnWave(1, S.player.pos);
+      const e = S.enemies.enemies[antes] || S.enemies.enemies.find(x => x.alive);
+      if (!e) return { spawn: false };
+      // acercarlo al jugador (el spawn sale lejos del mapa) para forzar el duelo
+      e.group.position.set(S.player.pos.x + 3, 0, S.player.pos.z + 6);
+      e.pos.copy(e.group.position);
+      for (let i = 0; i < 100; i++) {
+        await new Promise(r => setTimeout(r, 200));
+        if (e.hasLOS) break;
+      }
+      e.ammo = 1; e.burst = 1; e.fireTimer = 0;
+      for (let i = 0; i < 100; i++) {
+        await new Promise(r => setTimeout(r, 200));
+        if (e.reloadT > 0 || e.ammo > 1) return { reload: true };
+      }
+      return { reload: false, ammo: e.ammo, burst: e.burst, los: e.hasLOS, dist: e.pos.distanceTo(S.player.pos) };
+    })()""")
+    check("el soldado recarga al vaciar el cargador", reload_ok.get("reload"), str(reload_ok))
+    page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      for (const e of S.enemies.enemies) if (e.alive) S.killEnemy(e);
+    })()""")
     # limpieza: la horda del test dejaría el render a tontona y estorbaría
     # los tests posteriores (regeneración, pausa…)
     page.evaluate("""(() => {
