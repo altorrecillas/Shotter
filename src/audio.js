@@ -170,6 +170,16 @@ export const sfx = {
   kill() { tone(700, 0.1, { gain: 0.3, type: "triangle", slide: 1400 }); tone(1050, 0.14, { gain: 0.22, slide: 2100 }); },
   impact(dist) { noise(0.08, { gain: Math.min(0.35, 0.3 - dist * 0.004), freq: 1400, decay: 0.06 }); },
   reloadStart() { noise(0.05, { gain: 0.3, freq: 3000, type: "highpass" }); tone(500, 0.05, { gain: 0.15, type: "square" }); },
+  // recarga enemiga lejana: dos chasquidos metálicos que se apagan con distancia
+  enemyReload(dist = 10) {
+    const g = Math.max(0, 1 - dist / 30) * 0.5;
+    if (g <= 0.02) return;
+    noise(0.04, { gain: 0.14 * g, freq: 2600, type: "highpass", decay: 0.04 });
+    setTimeout(() => {
+      noise(0.03, { gain: 0.08 * g, freq: 3400, type: "highpass", decay: 0.03 });
+      tone(700, 0.04, { gain: 0.05 * g, type: "square", slide: 1100 });
+    }, 240);
+  },
   reloadDone() { noise(0.06, { gain: 0.35, freq: 2200, type: "highpass" }); tone(800, 0.06, { gain: 0.2, type: "square", slide: 1200 }); },
   magDrop() { noise(0.03, { gain: 0.18, freq: 4200, type: "highpass" }); tone(2600, 0.03, { gain: 0.08, type: "triangle", slide: 1800 }); },
   empty() { tone(2000, 0.04, { gain: 0.22, type: "square", slide: 1400 }); },

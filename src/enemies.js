@@ -453,6 +453,9 @@ class Enemy {
     this.strafeDir = rng() > 0.5 ? 1 : -1;
     this.strafeTimer = 0;
     this.fireTimer = 1 + rng() * 2;
+    // cargador propio: al vaciarlo, el soldado recarga (ventana para el jugador)
+    this.ammo = 10 + Math.floor(rng() * 9);
+    this.reloadT = 0;
     this.burst = 0;
     this.accuracy = Math.min(0.78, (0.24 + wave * 0.035)) * T.acc * D.acc;
     if (this.elite) this.accuracy = Math.min(0.86, this.accuracy + 0.08);
@@ -771,6 +774,18 @@ class Enemy {
       }
       // el golpe gira el torso (el hombro entra en la culatazada)
       this.parts.torso.rotation.y += this._swing * 0.35;
+      // recarga: el fusil baja y la mano izquierda busca el cargador (aviso
+      // visual de que este soldado no dispara unos segundos)
+      this.reloadK = (this.reloadK || 0) + ((this.reloadT > 0 ? 1 : 0) - (this.reloadK || 0)) * Math.min(1, dt * 8);
+      if (this.reloadK > 0.01) {
+        const rk = this.reloadK;
+        const jig = Math.sin(performance.now() * 0.02) * 0.1 * rk;
+        this.parts.armL.rotation.x += rk * 0.55 + jig;
+        this.parts.armR.rotation.x += rk * 0.45;
+        this.parts.elbowL && (this.parts.elbowL.rotation.x += rk * 0.5);
+        this.parts.torso.rotation.x += rk * 0.16;
+        if (this.parts.head) this.parts.head.rotation.x += rk * 0.4; // mira el cargador
+      }
     } else if (this.lungeT > 0) {
       // embestida: el perro se estira hacia delante al morder (el ángulo se
       // aplica más abajo, donde el resto de animaciones no lo pisan)
@@ -843,11 +858,24 @@ class Enemy {
       }
     }
     if (this.hasLOS && !this.dog && dist < this.fireRange && this.fireTimer <= 0) {
-      if (this.burst > 0) {
+      // recargando: no dispara, el arma baja mientras cambia el cargador
+      if (this.reloadT > 0) {
+        this.reloadT -= dt;
+        if (this.reloadT <= 0) this.ammo = 10 + Math.floor(rng() * 9);
+      } else if (this.burst > 0) {
         this._shootAt(player, camera, dist);
         this.burst--;
+        this.ammo--;
         this.fireTimer = 0.12 + rng() * 0.08;
-        if (this.burst <= 0) this.fireTimer = (1.4 + rng() * 2.2 - Math.min(1, this.manager.wave * 0.08)) * this.diff.fireDelay;
+        if (this.burst <= 0) {
+          this.fireTimer = (1.4 + rng() * 2.2 - Math.min(1, this.manager.wave * 0.08)) * this.diff.fireDelay;
+          // cargador vacío: recarga audible a distancia (avisos metálicos)
+          if (this.ammo <= 0) {
+            this.reloadT = 1.7 + rng() * 0.9;
+            this.fireTimer += this.reloadT;
+            sfx.enemyReload(dist);
+          }
+        }
       } else {
         this.burst = this.T.burstMin + Math.floor(rng() * (this.T.burstMax - this.T.burstMin + 1));
         this.fireTimer = 0.05;
