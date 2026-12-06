@@ -88,6 +88,17 @@ body {
 #score-label { font-size: 10px; letter-spacing: .3em; opacity: .6; }
 #score-num { font-size: 22px; font-weight: 800; color: #ffd766; }
 #kills-num { font-size: 12px; opacity: .8; }
+/* línea de rango + barra de XP bajo la puntuación */
+#rank-line { font-size: 10px; letter-spacing: .22em; color: #9fd8ff; margin-top: 3px; }
+#xp-bar {
+  width: 130px; height: 4px; margin: 3px auto 0;
+  background: rgba(255,255,255,.14); border-radius: 2px; overflow: hidden;
+}
+#xp-fill {
+  width: 0%; height: 100%; border-radius: 2px;
+  background: linear-gradient(90deg, #3f8cff, #7fd4ff);
+  transition: width .35s ease;
+}
 
 #damage-vignette {
   position: absolute; inset: 0; opacity: 0; pointer-events: none;

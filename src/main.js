@@ -10,6 +10,7 @@ import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { createSky, buildSkyEnvironment, SUN_DIR } from "./sky.js";
 
 import { settings, loadSettings, saveSettings, resolveQuality, resolveDifficulty, isMobile, VERSION } from "./settings.js";
+import { loadCareer, saveCareer, rankInfo, xpForKill, xpForWave } from "./progression.js";
 import { createWorld } from "./world.js";
 import { Player } from "./player.js";
 import { WeaponManager } from "./weapons.js";
@@ -373,6 +374,7 @@ function waveCleared() {
   S.waveTimer = 5;
   S.slowT = 0.9; // cámara lenta de celebración al despejar la oleada
   S.score += 200 + S.wave * 100;
+  addXp(xpForWave(S.wave)); // la carrera también premia despejar oleadas
   player.health = Math.min(player.maxHealth, player.health + 35);
   // suministro entre oleadas: munición y botiquín cerca del jugador
   const a = Math.random() * Math.PI * 2;
@@ -434,6 +436,29 @@ function explodeBarrel(b) {
   }
 }
 
+// ---------------- carrera persistente (XP + rangos) ----------------
+const career = loadCareer();
+let runXp = 0; // XP ganada en la partida actual
+
+function refreshXpHud() {
+  const r = rankInfo(career.xp);
+  hud.setXp(r.next ? `${r.name} · ${r.toNext} XP` : `${r.name} · MÁX`, r.pct);
+}
+
+function addXp(n) {
+  const before = rankInfo(career.xp).index;
+  career.xp += n;
+  runXp += n;
+  const after = rankInfo(career.xp);
+  refreshXpHud();
+  if (after.index > before) {
+    // subir de rango: banner, stinger y guardado inmediato
+    hud.showBanner("⭐ SUBES DE RANGO: " + after.name);
+    sfx.rankup();
+    saveCareer(career);
+  }
+}
+
 function applyHit(enemy, damage, headshot, point) {
   const killed = enemy.takeDamage(damage, point);
   // impacto visual en el enemigo (chispas rojas + mancha), como en los FPS
@@ -448,6 +473,9 @@ function applyHit(enemy, damage, headshot, point) {
     if (enemy.elite) pts *= 2; // el élite dorado paga el doble
     pts = Math.round(pts * resolveDifficulty().score);
     S.score += pts;
+    if (headshot) S.hs++;
+    if (enemy.elite) S.eliteKills++;
+    addXp(xpForKill({ headshot, elite: enemy.elite, streak: S.streak }));
     sfx.kill();
     hud.hitmarker(true);
     hud.kill(headshot, S.streak, enemy.elite);
@@ -487,11 +515,23 @@ function onPlayerDeath() {
     try { best = +(localStorage.getItem("shotter_best_v1") || 0); } catch { /* ignorar */ }
     const isNewBest = S.score > best;
     if (isNewBest) { best = S.score; try { localStorage.setItem("shotter_best_v1", String(best)); } catch { /* ignorar */ } }
+    // la carrera guarda la partida y sus logros de por vida
+    career.kills += S.kills;
+    career.headshots += S.hs || 0;
+    career.elites += S.eliteKills || 0;
+    career.games++;
+    career.bestWave = Math.max(career.bestWave, Math.max(0, S.wave - 1));
+    career.bestScore = Math.max(career.bestScore, S.score);
+    saveCareer(career);
+    const rk = rankInfo(career.xp);
     stats.innerHTML =
       `Puntuación<br><b>${S.score}</b>` +
       (isNewBest ? " <b style='color:#ffd34d'>¡RÉCORD!</b>" : ` <span style='opacity:0.7'>(récord: ${best})</span>`) +
       `<br><br>Oleadas superadas: <b>${Math.max(0, S.wave - 1)}</b><br>` +
-      `Bajas: <b>${S.kills}</b><br>Precisión: <b>${acc}%</b>`;
+      `Bajas: <b>${S.kills}</b><br>Precisión: <b>${acc}%</b>` +
+      `<br><br><span style='color:#7fd4ff'>+${runXp} XP</span> · Rango <b>${rk.name}</b>` +
+      (rk.next ? ` <span style='opacity:0.7'>(${rk.toNext} XP para ${rk.next})</span>` : " <span style='opacity:0.7'>(máximo)</span>") +
+      `<br><span style='opacity:0.75;font-size:0.9em'>Vida: ${career.games} partidas · ${career.kills} bajas · ${career.headshots} headshots · mejor oleada ${career.bestWave}</span>`;
     document.getElementById("gameover").classList.remove("hidden");
   }, 2300);
 }
@@ -510,6 +550,8 @@ function startGame() {
   S.mode = "playing";
   S.deathHandled = false;
   S.score = 0; S.kills = 0; S.streak = 0; S.wave = 0;
+  S.hs = 0; S.eliteKills = 0; runXp = 0;
+  refreshXpHud();
   S.tod = 0; S.todTarget = 0; S.slowT = 0;
   world.setRain(false); setRain(false);
   world.onThunder = thunder;
@@ -940,6 +982,7 @@ window.__SHOTTER__ = {
   },
   spawnWave: (n) => { enemies.spawnWave(n, player.pos); },
   killEnemy: (e) => onFireResult({ enemy: e, damage: 9999, headshot: true, point: e.pos.clone() }),
+  getCareer: () => ({ ...career, runXp, rank: rankInfo(career.xp).name }),
   errors: [],
 };
 window.addEventListener("error", (e) => window.__SHOTTER__.errors.push(String(e.message)));

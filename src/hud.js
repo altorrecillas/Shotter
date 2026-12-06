@@ -24,6 +24,8 @@ export class HUD {
       damageDir: document.getElementById("damage-dir"),
       grenadeNum: document.getElementById("grenade-num"),
       pauseMobile: document.getElementById("btn-pause-mobile"),
+      rankLine: document.getElementById("rank-line"),
+      xpFill: document.getElementById("xp-fill"),
     };
     this.radarCtx = this.el.radar.getContext("2d");
     this._hitT = 0;
@@ -117,12 +119,22 @@ export class HUD {
   }
 
   showWave(n) {
-    this.el.waveText.textContent = "OLEADA " + n;
+    this.showBanner("OLEADA " + n);
+    this._bannerT = 2.6;
+  }
+
+  showBanner(text) {
+    this.el.waveText.textContent = text;
     this.el.waveBanner.classList.remove("hidden");
     this.el.waveBanner.style.animation = "none";
     void this.el.waveBanner.offsetWidth; // reiniciar animación
     this.el.waveBanner.style.animation = "";
-    this._bannerT = 2.6;
+  }
+
+  // rango actual + progreso de XP (0..1) bajo la puntuación
+  setXp(rankName, pct) {
+    this.el.rankLine.textContent = rankName;
+    this.el.xpFill.style.width = Math.round(pct * 100) + "%";
   }
 
   kill(headshot, streak = 0, elite = false) {

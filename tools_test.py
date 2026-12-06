@@ -222,6 +222,17 @@ def run_desktop(browser, url, shots):
     check("muerte de enemigos cuenta kills", killed > 0 and st["kills"] >= killed, f"killed={killed} state={st}")
     check("la puntuación se incrementa", st["score"] > 0, str(st))
 
+    # carrera persistente: las bajas dan XP y el HUD muestra el rango
+    career_ok = page.evaluate("""(() => {
+      const c = window.__SHOTTER__.getCareer();
+      const rank = document.getElementById("rank-line").textContent;
+      const fill = parseFloat(document.getElementById("xp-fill").style.width) || 0;
+      return { runXp: c.runXp, rank, fill, saved: !!localStorage.getItem("shotter_career_v1") };
+    })()""")
+    check("las bajas dan XP de carrera", career_ok["runXp"] >= killed * 100, str(career_ok))
+    check("el HUD muestra rango y barra de XP",
+          career_ok["rank"] != "" and career_ok["fill"] > 0, str(career_ok))
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;

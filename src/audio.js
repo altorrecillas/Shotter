@@ -166,6 +166,13 @@ export const sfx = {
     setTimeout(() => tone(48, 0.09, { gain: 0.22, slide: 38 }), 140);
   },
   wave() { tone(440, 0.5, { gain: 0.25, type: "sawtooth", slide: 440 }); tone(554, 0.5, { gain: 0.2, slide: 554 }); tone(659, 0.7, { gain: 0.22, slide: 659 }); },
+  rankup() {
+    // arpegio ascendente brillante para subir de rango
+    tone(523, 0.12, { gain: 0.22, type: "triangle" });
+    setTimeout(() => tone(659, 0.12, { gain: 0.22, type: "triangle" }), 110);
+    setTimeout(() => tone(784, 0.14, { gain: 0.24, type: "triangle" }), 220);
+    setTimeout(() => tone(1047, 0.3, { gain: 0.26, type: "triangle", slide: 1047 }), 330);
+  },
   click() { tone(900, 0.04, { gain: 0.15, type: "square", slide: 700 }); },
   gameover() { tone(300, 1.2, { gain: 0.3, type: "sawtooth", slide: 60 }); },
 };

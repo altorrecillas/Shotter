@@ -102,6 +102,15 @@ Tres niveles seleccionables en Ajustes (persisten):
 - **Difícil**: bots al 145 % de daño, más precisos, rápidos y con oleadas un 40 %
   más grandes; regeneración lenta. Puntos ×1,4.
 
+### Carrera persistente (XP y rangos)
+- Cada baja da XP (el headshot y las rachas pagan más; los élités x2) y cada oleada
+  superada da un bono. El **rango** (RECLUTA → SOLDADO → … → LEYENDA, 10 niveles)
+  se guarda entre partidas junto con las estadísticas de por vida.
+- El HUD muestra el rango y una **barra de XP** bajo la puntuación; al subir de rango
+  suena un arpegio y salta un banner. El resumen de fin de partida incluye el XP de
+  la partida, el progreso al siguiente rango y el registro de vida (partidas, bajas,
+  headshots, mejor oleada).
+
 ### Calidad gráfica
 Perfiles *automática / baja / media / alta / extrema* (sombras 1–4K, bloom, MSAA, SMAA, resolución
 50–150 % ajustable). La automática elige según hardware.
@@ -139,10 +148,10 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **55 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **57 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
-puntuación, daño, pausa, game over, ajustes, calidad, y en móvil emulado: los 8 botones, joystick,
-mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
+puntuación, **carrera (XP y rango)**, daño, pausa, game over, ajustes, calidad, y en móvil emulado:
+los 8 botones, joystick, mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
 
 ```sh
 pip install playwright && python -m playwright install chromium
@@ -150,7 +159,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **55/55 en verde**, 0 errores de consola.
+Estado: **57/57 en verde**, 0 errores de consola.
 
 ## Estructura
 
