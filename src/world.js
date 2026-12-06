@@ -728,6 +728,82 @@ export function createWorld(scene, quality) {
     scene.add(mh);
   }
 
+  // ===== basura callejera: contenedores, bolsas y cartón junto a las aceras =====
+  {
+    const dumpsterMat = new THREE.MeshStandardMaterial({ color: 0x2e4636, roughness: 0.7, metalness: 0.35 });
+    const dumpsterMat2 = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.7, metalness: 0.35 });
+    const lidMat = new THREE.MeshStandardMaterial({ color: 0x22332a, roughness: 0.65, metalness: 0.4 });
+    const bagMat = new THREE.MeshStandardMaterial({ color: 0x1c1e21, roughness: 0.6, metalness: 0.15 });
+    const bagMat2 = new THREE.MeshStandardMaterial({ color: 0x2a2620, roughness: 0.75 });
+    const cardboardMat = new THREE.MeshStandardMaterial({ color: 0x9a7d4e, roughness: 0.95 });
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xc9c4b4, roughness: 1, side: THREE.DoubleSide });
+    const dumpster = (x, z, rotY, mat) => {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.15, 1.15), mat);
+      body.position.y = 0.72; body.castShadow = S; body.receiveShadow = S;
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.07, 1.05), lidMat);
+      lid.position.set(0, 1.34, -0.18); lid.rotation.x = -0.5; lid.castShadow = S;
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.09, 1.19), metalDark);
+      rail.position.y = 1.24;
+      g.add(body, lid, rail);
+      for (const wx of [-0.85, 0.85]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 10), metalDark);
+        wheel.rotation.x = Math.PI / 2;
+        wheel.position.set(wx, 0.11, 0.45);
+        g.add(wheel);
+      }
+      g.position.set(x, 0, z);
+      g.rotation.y = rotY;
+      scene.add(g);
+      const along = Math.abs(Math.cos(rotY)) > 0.5;
+      collider(x, z, along ? 2.3 : 1.2, along ? 1.2 : 2.3, 1.3);
+      ao(x, z, 1.5);
+      return g;
+    };
+    const bag = (x, z, m2) => {
+      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), m2 ? bagMat2 : bagMat);
+      const s = 0.7 + rng() * 0.6;
+      b.scale.set(s, s * 0.72, s * 0.9);
+      b.rotation.set(rng() * 3, rng() * 3, rng() * 3);
+      b.position.set(x, 0.2 * s, z);
+      b.castShadow = S; b.receiveShadow = S;
+      scene.add(b);
+    };
+    const carton = (x, z, ry) => {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, 0.45), cardboardMat);
+      c.position.set(x, 0.2, z);
+      c.rotation.y = ry;
+      c.castShadow = S;
+      scene.add(c);
+    };
+    // contenedores pegados a la fachada + bolsa junto a cada uno
+    dumpster(-17, 9.3, 0, dumpsterMat);
+    bag(-15.4, 9.5); bag(-18.8, 9.6, true);
+    dumpster(21, -9.3, Math.PI, dumpsterMat2);
+    bag(19.3, -9.6, true); bag(22.9, -9.4);
+    dumpster(33, 9.3, 0, dumpsterMat);
+    bag(31.2, 9.5, true);
+    dumpster(-38, -9.3, Math.PI, dumpsterMat2);
+    bag(-36.3, -9.5);
+    // bolsas sueltas y cartón en esquinas y portal
+    bag(-11, -12); bag(-10.4, -12.6, true);
+    carton(-11.8, -12.2, 0.5);
+    bag(14, 12); carton(14.8, 12.4, -0.4);
+    bag(-25, -7); bag(38, 14, true);
+    // papeles pegados al suelo (sin colisión, puro detalle)
+    const paperGeo = new THREE.PlaneGeometry(0.24, 0.18);
+    for (let i = 0; i < 26; i++) {
+      const p = new THREE.Mesh(paperGeo, paperMat);
+      const alongX = rng() > 0.5;
+      const t = (rng() - 0.5) * 90;
+      const off = (rng() > 0.5 ? 1 : -1) * (7.3 + rng() * 2.2);
+      p.rotation.x = -Math.PI / 2;
+      p.rotation.z = rng() * 3;
+      p.position.set(alongX ? t : off, 0.045, alongX ? off : t);
+      scene.add(p);
+    }
+  }
+
   // ===== edificios =====
   // textura de suciedad para la base de las fachadas (manchas radiales oscuras)
   const grimeTex = (() => {
