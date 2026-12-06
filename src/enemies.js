@@ -859,7 +859,9 @@ class Enemy {
         this._stomp(player);
       }
     }
-    if (this.hasLOS && !this.dog && dist < this.fireRange && this.fireTimer <= 0) {
+    // con banco de niebla espeso, la escuadra apenas se compromete a distancia
+    const fogK = 1 - (this.manager.world?.weather?.fog || 0) * 0.55;
+    if (this.hasLOS && !this.dog && dist < this.fireRange * fogK && this.fireTimer <= 0) {
       // recargando: no dispara, el arma baja mientras cambia el cargador
       if (this.reloadT > 0) {
         this.reloadT -= dt;
