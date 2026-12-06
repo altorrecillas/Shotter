@@ -680,6 +680,7 @@ function startGame() {
   refreshXpHud();
   hud.hideBoss();
   S.tod = 0; S.todTarget = 0; S.slowT = 0; S.deathCam = null;
+  setTodSky(0); // el menú estaba en hora dorada: el juego arranca de día
   world.setRain(false); setRain(false);
   world.onThunder = thunder;
   for (const w of weapons.list) { w.shotsFired = 0; w.shotsHit = 0; }
@@ -726,8 +727,18 @@ function resumeGame() {
   requestLock();
 }
 
+// aplica el cielo de inmediato, sin interpolar (menú y arranques)
+function setTodSky(v) {
+  world.setTimeOfDay(v);
+  sky.material.uniforms.uDusk.value = THREE.MathUtils.clamp(v, 0, 1);
+  sky.material.uniforms.uNight.value = THREE.MathUtils.clamp(v - 1, 0, 1);
+  renderer.toneMappingExposure = 1.0 - THREE.MathUtils.clamp(v - 1, 0, 1) * 0.2;
+}
+
 function quitToMenu() {
   S.mode = "menu";
+  // el menú vuelve a la hora dorada del fly-by
+  S.tod = 0.7; setTodSky(0.7);
   // refrescar el récord del menú (la partida puede haber batido el anterior)
   try {
     const best = +(localStorage.getItem("shotter_best_v1") || 0);
@@ -1147,6 +1158,7 @@ function boot() {
   camera.position.set(0, 26, 44);
   camera.lookAt(0, 2, 0);
   S.mode = "menu";
+  S.tod = 0.7; setTodSky(0.7); // hora dorada para el fly-by del menú
   $("loading").classList.add("hidden");
   frame();
 
