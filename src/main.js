@@ -192,7 +192,7 @@ const weapons = new WeaponManager(camera, scene, fx, () => enemies.getTargets())
   const sk = SKINS.find((s) => s.id === settings.skin);
   if (sk && sk.rank <= rk) weapons.setSkin(sk);
 }
-// los disparos también dañan barriles
+// los disparos también dañan barrels
 for (const w of weapons.list) w.onBarrelHit = (b, dmg) => damageBarrel(b, dmg);
 // disparar (o reventar un barril cerca) derriba farolas: chispas, ruido
 // metálico, la luz se apaga y el collider desaparece
@@ -235,7 +235,7 @@ const grenades = new Grenades(scene, fx, world.colliders, {
     player.shake = Math.min(1.4, player.shake + Math.max(0, 1 - d / 20) * 0.9);
     fx.scorch(pos); // quemadura + brasa residual en el suelo
     world.alarmAt?.(pos);
-    // las granadas también vuelan barriles (y en cadena)
+    // las granadas también vuelan barrels (y en cadena)
     for (const b of world.barrels) {
       if (!b.dead && b.pos.distanceTo(pos) < 6.5) explodeBarrel(b);
     }
@@ -260,7 +260,7 @@ enemies.onPlayerHit = (dmg, fromPos) => {
   hud.damageFlash();
   if (fromPos) hud.damageDir(fromPos, player.pos.x, player.pos.z, player.yaw);
 };
-// los bots también reventán barriles con sus ráfagas
+// los bots también revientan barrels con sus ráfagas
 enemies.onBarrelHit = (b, dmg) => damageBarrel(b, dmg);
 // el búnker surte: al abrir del todo la puerta acorazada cae suministro
 if (world.bunker) {
@@ -625,8 +625,8 @@ function waveCleared() {
 }
 
 // ---------------- puntuación y daño ----------------
-// barriles explosivos: un disparo concentrado los revienta y la detonación
-// daña enemigos, deja quemadura y arrastra a los barriles cercanos (cadena)
+// barrels explosivos: un disparo concentrado los revienta y la detonación
+// daña enemigos, deja quemadura y arrastra a los barrels cercanos (cadena)
 function damageBarrel(b, dmg) {
   if (b.dead) return;
   b.hp -= dmg;
@@ -642,7 +642,7 @@ function explodeBarrel(b) {
   fx.explosion(b.pos);
   fx.scorch(b.pos);
   world.alarmAt?.(b.pos);
-  // el cuerpo del barrile sale volando (visual): lo ocultamos y quitamos colisión
+  // el cuerpo del barrel sale volando (visual): lo ocultamos y quitamos colisión
   b.mesh.visible = false;
   if (b.ao) b.ao.visible = false;
   const ci = world.colliders.indexOf(b.collider);
@@ -664,7 +664,7 @@ function explodeBarrel(b) {
     hud.damageFlash();
     hud.damageDir(b.pos, player.pos.x, player.pos.z, player.yaw);
   }
-  // cadena: otros barriles cerca revientan también
+  // cadena: otros barrels cerca revientan también
   for (const o of world.barrels) {
     if (!o.dead && o !== b && o.pos.distanceTo(b.pos) < 7) explodeBarrel(o);
   }
@@ -849,7 +849,7 @@ function startGame() {
   world.setFogBank(false);
   world.onThunder = thunder;
   for (const w of weapons.list) { w.shotsFired = 0; w.shotsHit = 0; }
-  // barriles restablecidos entre partidas
+  // barrels restablecidos entre partidas
   for (const b of world.barrels) {
     if (b.dead) {
       b.dead = false; b.hp = 34; b.mesh.visible = true;

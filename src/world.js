@@ -2377,7 +2377,7 @@ export function createWorld(scene, quality) {
         const len = a.distanceTo(b);
         const tape = new THREE.Mesh(new THREE.BoxGeometry(len, 0.055, 0.008), tapeMat);
         tape.position.copy(a).lerp(b, 0.5);
-        tape.position.y -= 0.06; // la cinta cuela un poco
+        tape.position.y -= 0.06; // la cinta cuelga un poco
         tape.rotation.y = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2;
         tape.rotation.z = 0.12;
         scene.add(tape);
@@ -2640,7 +2640,7 @@ export function createWorld(scene, quality) {
       world.updatePigeons = (dt, pp) => {
         for (const p of world.pigeons) {
           if (p.state === "walk") {
-            // picoteo: avance pausado y cabeza que bais
+            // picoteo: avance pausado y cabeza que picotea
             p.t -= dt;
             if (p.t <= 0) { p.t = 1 + Math.random() * 2.5; p.dir = Math.random() * 6.28; }
             const hx = p.g.position.x - p.home.x, hz = p.g.position.z - p.home.y;

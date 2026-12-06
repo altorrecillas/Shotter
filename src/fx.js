@@ -418,7 +418,7 @@ export class FXManager {
     });
   }
 
-  // carga que se eyeecta al recargar: cae, rebota y queda en el suelo
+  // carga que se eyecta al recargar: cae, rebota y queda en el suelo
   magDrop(pos, vel) {
     if (this.mags.length > 12) {
       const old = this.mags.shift();
@@ -567,7 +567,7 @@ export class FXManager {
       }
     }
 
-    // cargas eyeectadas
+    // cargas eyectadas
     for (let i = this.mags.length - 1; i >= 0; i--) {
       const s = this.mags[i];
       s.life -= dt;
