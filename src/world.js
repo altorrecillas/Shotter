@@ -606,6 +606,26 @@ export function createWorld(scene, quality) {
     world.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, top });
   }
 
+  // sombra de contacto (pseudo-AO): mancha radial oscura que "ancla" el prop al suelo
+  const aoTex = canvasTexture(128, (g, s) => {
+    const grad = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    grad.addColorStop(0, "rgba(0,0,0,0.5)");
+    grad.addColorStop(0.65, "rgba(0,0,0,0.25)");
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grad; g.fillRect(0, 0, s, s);
+  });
+  const aoMat = new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false });
+  const aoGeo = new THREE.PlaneGeometry(1, 1);
+  aoGeo.rotateX(-Math.PI / 2);
+  function ao(x, z, rx, rz) {
+    const m = new THREE.Mesh(aoGeo, aoMat);
+    m.position.set(x, 0.015, z);
+    m.scale.set(rx * 2, 1, (rz ?? rx) * 2);
+    m.renderOrder = 1;
+    scene.add(m);
+    return m;
+  }
+
 
   // ===== suelo, calles y aceras =====
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), groundMat);
@@ -926,6 +946,7 @@ export function createWorld(scene, quality) {
     scene.add(m);
     world.rayTargets.push(m);
     collider(x, z, 1.8, 1.8, 1.6);
+    ao(x, z, 1.15);
   }
 
   // ===== barriles =====
@@ -938,6 +959,7 @@ export function createWorld(scene, quality) {
     scene.add(m);
     world.rayTargets.push(m);
     collider(x, z, 1.1, 1.1, 1.1);
+    ao(x, z, 0.8);
   }
 
   // ===== contenedores de basura =====
@@ -960,6 +982,7 @@ export function createWorld(scene, quality) {
     const ew = Math.abs(Math.cos(rot)) * 2.2 + Math.abs(Math.sin(rot)) * 1.1;
     const ed = Math.abs(Math.sin(rot)) * 2.2 + Math.abs(Math.cos(rot)) * 1.1;
     collider(x, z, ew, ed, 1.5);
+    ao(x, z, 1.5);
   }
 
   // ===== conos de tráfico =====
@@ -1113,6 +1136,7 @@ export function createWorld(scene, quality) {
     scene.add(g);
     world.rayTargets.push(pole);
     collider(x, z, 0.4, 0.4, 5.6);
+    ao(x, z, 0.55);
   }
   for (let i = -2; i <= 2; i++) {
     if (i === 0) continue;
@@ -1401,6 +1425,7 @@ export function createWorld(scene, quality) {
     scene.add(g);
     world.losOnly.push(g);
     collider(x, z, 0.5, 0.5, h);
+    ao(x, z, 0.6 * scale);
   }
   const palmSpots = [
     [-12, 10], [12, -10], [-10, -12], [10, 12], [-26, 8], [26, -8], [8, 26], [-8, -26],
@@ -1456,12 +1481,55 @@ export function createWorld(scene, quality) {
     const ew = Math.abs(Math.cos(rot)) * 4.4 + Math.abs(Math.sin(rot)) * 1.95;
     const ed = Math.abs(Math.sin(rot)) * 4.4 + Math.abs(Math.cos(rot)) * 1.95;
     collider(x, z, ew, ed, 1.5);
+    ao(x, z, 2.6, 1.35);
   }
   car(-20, 5.6, 0.05, 0);
   car(30, -5.6, Math.PI + 0.08, 1);
   car(5.6, 34, Math.PI / 2 - 0.05, 2);
   car(-5.6, -38, -Math.PI / 2 + 0.1, 3);
   car(46, 5.6, 0.02, 4);
+
+  // ===== puestos de mercado (mesa, toldo a rayas y fruta) =====
+  const fruitMat = new THREE.MeshStandardMaterial({ color: 0xc4501e, roughness: 0.6 });
+  const fruitMat2 = new THREE.MeshStandardMaterial({ color: 0x7a9a3a, roughness: 0.6 });
+  function stall(x, z, ry) {
+    const g = new THREE.Group();
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.95), crateMat);
+    top.position.y = 0.85;
+    top.castShadow = S;
+    g.add(top);
+    for (const [lx, lz] of [[-0.85, -0.4], [0.85, -0.4], [-0.85, 0.4], [0.85, 0.4]]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.85, 0.07), metalDark);
+      leg.position.set(lx, 0.42, lz);
+      g.add(leg);
+    }
+    // toldo inclinado sobre dos postes
+    const aw = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.05, 1.3), awningMats[Math.floor(rng() * awningMats.length)]);
+    aw.position.set(0, 1.95, 0.12);
+    aw.rotation.x = 0.16;
+    aw.castShadow = S;
+    g.add(aw);
+    for (const s of [-1, 1]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.95, 6), metalDark);
+      pole.position.set(s * 0.95, 0.97, 0.55);
+      g.add(pole);
+    }
+    // fruta en dos cajones
+    for (let i = 0; i < 6; i++) {
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), i % 2 ? fruitMat : fruitMat2);
+      f.position.set(-0.6 + (i % 3) * 0.42 + rng() * 0.08, 0.94, -0.18 + Math.floor(i / 3) * 0.36);
+      g.add(f);
+    }
+    g.position.set(x, 0, z);
+    g.rotation.y = ry;
+    scene.add(g);
+    world.rayTargets.push(top);
+    collider(x, z, 2.1, 1.3, 1.0);
+    ao(x, z, 1.4);
+  }
+  stall(13, -13, 0.4);
+  stall(-13, 30, -0.7);
+  stall(30, 9, 1.3);
 
   // ===== vegetación: matos de hierba seca y arbustos (instanciado) =====
   {
@@ -1590,6 +1658,7 @@ export function createWorld(scene, quality) {
       const col = { minX: x - 0.34, maxX: x + 0.34, minZ: z - 0.34, maxZ: z + 0.34, top: 0.95 };
       world.colliders.push(col);
       const b = { mesh, collider: col, hp: 34, dead: false, pos: new THREE.Vector3(x, 0.5, z) };
+      b.ao = ao(x, z, 0.5); // la mancha desaparece con el barril
       mesh.userData.barrel = b;
       world.barrels.push(b);
     }

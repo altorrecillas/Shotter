@@ -408,6 +408,7 @@ function explodeBarrel(b) {
   fx.scorch(b.pos);
   // el cuerpo del barrile sale volando (visual): lo ocultamos y quitamos colisión
   b.mesh.visible = false;
+  if (b.ao) b.ao.visible = false;
   const ci = world.colliders.indexOf(b.collider);
   if (ci >= 0) world.colliders.splice(ci, 1);
   // daño a enemigos en radio
@@ -517,6 +518,7 @@ function startGame() {
   for (const b of world.barrels) {
     if (b.dead) {
       b.dead = false; b.hp = 34; b.mesh.visible = true;
+      if (b.ao) b.ao.visible = true;
       world.colliders.push(b.collider);
     }
   }
