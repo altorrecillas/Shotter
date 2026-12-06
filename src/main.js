@@ -716,6 +716,8 @@ function applyHit(enemy, damage, headshot, point) {
 }
 
 function onFireResult(hit) {
+  // cada disparo espanta a las palomas de los alrededores
+  world.scarePigeons?.(player.pos, 12);
   const wasAlive = hit.enemy.alive;
   applyHit(hit.enemy, hit.damage, hit.headshot, hit.point);
   // remate cuerpo a cuerpo: cámara lenta breve de celebración
@@ -1181,6 +1183,7 @@ function frame() {
     world.updatePolice(gdt);
     world.updateSand(gdt, player.pos);
     world.updateCats?.(gdt, player.pos);
+    world.updatePigeons?.(gdt, player.pos);
     world.updateCloths(gdt, clock.elapsedTime);
     // rajada de ataque aéreo: salta sola cuando hay un grupo denso
     if (S.strikeReady && !strike && enemies.alive >= 5) launchAirStrike();

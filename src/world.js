@@ -2541,6 +2541,77 @@ export function createWorld(scene, quality) {
         }
       };
     }
+
+    // ===== palomas: picotean en la avenida y despega al oír un disparo cerca =====
+    world.pigeons = [];
+    {
+      const pm = new THREE.MeshStandardMaterial({ color: 0x7c8288, roughness: 0.9 });
+      const wm = new THREE.MeshStandardMaterial({ color: 0x5f666e, roughness: 0.9, side: THREE.DoubleSide });
+      const makePigeon = (x, z) => {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), pm);
+        body.scale.set(1, 0.85, 1.3); body.position.y = 0.09;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), pm);
+        head.position.set(0, 0.17, 0.07);
+        // alas planas (se abaten al volar)
+        const wingGeo = new THREE.PlaneGeometry(0.16, 0.09);
+        const w1 = new THREE.Mesh(wingGeo, wm); w1.position.set(-0.08, 0.11, 0);
+        const w2 = new THREE.Mesh(wingGeo, wm); w2.position.set(0.08, 0.11, 0);
+        w1.rotation.z = 0.25; w2.rotation.z = -0.25;
+        g.add(body, head, w1, w2);
+        g.position.set(x, 0, z);
+        scene.add(g);
+        world.pigeons.push({ g, w1, w2, state: "walk", dir: Math.random() * 6.28, t: 0, alt: 0, vy: 0, home: new THREE.Vector2(x, z) });
+      };
+      makePigeon(-2, -2); makePigeon(4, 2.5); makePigeon(16, -1.5);
+      // el despegue: se activa con sustos cercanos (jugador o disparos)
+      world.scarePigeons = (pos, radius) => {
+        for (const p of world.pigeons) {
+          if (p.state !== "walk") continue;
+          const d = Math.hypot(p.g.position.x - pos.x, p.g.position.z - pos.z);
+          if (d < radius) { p.state = "fly"; p.t = 2.6; p.vy = 2.2; sfx.flap(Math.min(1, 1 - d / radius)); }
+        }
+      };
+      world.updatePigeons = (dt, pp) => {
+        for (const p of world.pigeons) {
+          if (p.state === "walk") {
+            // picoteo: avance pausado y cabeza que bais
+            p.t -= dt;
+            if (p.t <= 0) { p.t = 1 + Math.random() * 2.5; p.dir = Math.random() * 6.28; }
+            const hx = p.g.position.x - p.home.x, hz = p.g.position.z - p.home.y;
+            if (Math.hypot(hx, hz) > 8) p.dir = Math.atan2(-hz, -hx);
+            p.g.position.x += Math.cos(p.dir) * 0.25 * dt;
+            p.g.position.z += Math.sin(p.dir) * 0.25 * dt;
+            p.g.rotation.y = -p.dir;
+            p.g.position.y = Math.max(0, Math.sin(performance.now() * 0.008 + p.home.x) * 0.012);
+            // el jugador demasiado cerca también las espanta
+            if (Math.hypot(p.g.position.x - pp.x, p.g.position.z - pp.z) < 3.5) {
+              p.state = "fly"; p.t = 2.6; p.vy = 2.2; sfx.flap(0.5);
+            }
+          } else if (p.state === "fly") {
+            // vuelo: sube en arco alejándose y aterriza lejos
+            p.t -= dt;
+            p.vy -= 1.1 * dt;
+            p.alt = Math.max(0, p.alt + p.vy * dt);
+            const away = Math.atan2(p.g.position.x - pp.x, p.g.position.z - pp.z) + (Math.random() - 0.5) * 0.4;
+            p.g.position.x += Math.sin(away) * 4.5 * dt;
+            p.g.position.z += Math.cos(away) * 4.5 * dt;
+            p.g.position.y = p.alt;
+            p.g.rotation.y = -away;
+            const flap = Math.sin(performance.now() * 0.045);
+            p.w1.rotation.z = 0.25 + flap * 0.9;
+            p.w2.rotation.z = -0.25 - flap * 0.9;
+            if (p.t <= 0) { p.state = "land"; p.vy = -1.4; }
+          } else if (p.state === "land") {
+            p.alt += p.vy * dt;
+            p.g.position.y = Math.max(0, p.alt);
+            p.w1.rotation.z += (0.25 - p.w1.rotation.z) * Math.min(1, dt * 6);
+            p.w2.rotation.z += (-0.25 - p.w2.rotation.z) * Math.min(1, dt * 6);
+            if (p.alt <= 0) { p.state = "walk"; p.alt = 0; p.g.position.y = 0; p.home.set(p.g.position.x, p.g.position.z); }
+          }
+        }
+      };
+    }
   }
 
   // ===== ciclo de hora del día (día → atardecer → noche) =====

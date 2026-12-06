@@ -95,6 +95,13 @@ export const sfx = {
     noise(0.04, { gain: 0.11 * vol, freq: 1900 + Math.random() * 700, type: "bandpass", q: 2.2, decay: 0.035 });
     setTimeout(() => noise(0.03, { gain: 0.06 * vol, freq: 2400 + Math.random() * 600, type: "bandpass", q: 2.5, decay: 0.025 }), 40 + Math.random() * 30);
   },
+  // batido de alas de paloma: tres aletazos de ruido corto
+  flap(vol = 0.4) {
+    if (vol <= 0.02) return;
+    for (let i = 0; i < 3; i++) {
+      setTimeout(() => noise(0.04, { gain: 0.07 * vol, freq: 500 + Math.random() * 250, decay: 0.04 }), i * 95);
+    }
+  },
   // maullido del gato del barrio: garrotillo breve con dos registros
   catMeow(vol = 0.5) {
     if (vol <= 0.02) return;
