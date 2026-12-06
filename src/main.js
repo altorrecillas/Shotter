@@ -582,8 +582,9 @@ function applyHit(enemy, damage, headshot, point) {
     if (headshot) S.hs++;
     if (enemy.elite) S.eliteKills++;
     if (enemy.boss) {
-      // el COLOSUS cae: XP gordo y botín garantizado
+      // el COLOSUS cae: cámara lenta solemne, XP gordo y botín garantizado
       S.bossKills++;
+      S.slowT = 1.3;
       addXp(1200 + S.wave * 60);
       pickups.drop(enemy.pos.clone(), "ammo");
       pickups.drop(enemy.pos.clone().add(new THREE.Vector3(1.5, 0, 0)), "health");
@@ -924,7 +925,7 @@ function frame() {
     let gdt = dt;
     if (S.slowT > 0) {
       S.slowT -= dt;
-      gdt = dt * (0.35 + 0.65 * (1 - Math.max(0, S.slowT) / 0.9));
+      gdt = dt * (0.35 + 0.65 * (1 - Math.min(1, Math.max(0, S.slowT) / 0.9)));
     }
 
     // --- hora del día: deriva suave hacia el objetivo de la oleada ---
