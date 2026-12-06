@@ -89,6 +89,12 @@ export const sfx = {
     noise(0.06, { gain: 0.12 * vol, freq: 240 + Math.random() * 90, decay: 0.05 });
     noise(0.035, { gain: 0.05 * vol, freq: 1300 + Math.random() * 500, type: "bandpass", q: 1.2, decay: 0.03 });
   },
+  // pasas del perro: uñas de quitina contra el asfalto (rasguño doble y rápido)
+  dogStep(vol = 0.3) {
+    if (vol <= 0.01) return;
+    noise(0.04, { gain: 0.11 * vol, freq: 1900 + Math.random() * 700, type: "bandpass", q: 2.2, decay: 0.035 });
+    setTimeout(() => noise(0.03, { gain: 0.06 * vol, freq: 2400 + Math.random() * 600, type: "bandpass", q: 2.5, decay: 0.025 }), 40 + Math.random() * 30);
+  },
   // gruñido al recibir un impacto (esfuerzo breve y grave)
   grunt() {
     tone(140 + Math.random() * 40, 0.12, { gain: 0.16, type: "sawtooth", slide: 90 });

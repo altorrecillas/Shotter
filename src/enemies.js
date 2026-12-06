@@ -728,7 +728,8 @@ class Enemy {
       this._stepIdx = stepIdx;
       if (moving && dist < 16) {
         const vol = (1 - dist / 16) * (this.dog ? 0.8 : 1);
-        sfx.enemyStep(vol);
+        // el perro suena con uñas (rasguño), el soldado con botas (pisada)
+        if (this.dog) sfx.dogStep(vol); else sfx.enemyStep(vol);
       }
     }
     const mv = moving ? 1 : 0.22;
