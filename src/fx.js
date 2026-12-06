@@ -1,5 +1,6 @@
 // Efectos visuales: chispas, decals, trazadoras, humo, casquillos
 import * as THREE from "three";
+import { sfx } from "./audio.js";
 
 function softCircleTexture() {
   const c = document.createElement("canvas");
@@ -558,6 +559,9 @@ export class FXManager {
           s.mesh.position.y = 0.03;
           s.vel.y *= -0.35;
           s.vel.x *= 0.6; s.vel.z *= 0.6;
+          // tintineo de latón: en cada rebote, cada vez más flojo
+          if (!s.tinked) { s.tinked = true; sfx.shellTink(); }
+          else if (Math.abs(s.vel.y) > 0.9) sfx.shellTink();
           if (Math.abs(s.vel.y) < 0.4) s.landed = true;
         }
       }

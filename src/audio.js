@@ -179,6 +179,12 @@ export const sfx = {
     tone(75, 0.16, { gain: v, type: "triangle", slide: 42 });
   },
   swing() { noise(0.16, { gain: 0.22, freq: 900, decay: 0.14 }); tone(300, 0.1, { gain: 0.06, type: "sine", slide: 700 }); },
+  // casquillo de latón al tintinear contra el suelo (dos chasqueos)
+  shellTink() {
+    noise(0.03, { gain: 0.10, freq: 4200, decay: 0.03 });
+    tone(2600 + Math.random() * 700, 0.05, { gain: 0.05, type: "sine", slide: 1900 });
+    setTimeout(() => noise(0.02, { gain: 0.05, freq: 3600, decay: 0.02 }), 55 + Math.random() * 40);
+  },
   knifeHit() { noise(0.07, { gain: 0.4, freq: 1600, decay: 0.06 }); tone(180, 0.1, { gain: 0.25, type: "triangle", slide: 70 }); },
   // pasos: el asfalto chapotea metálico; la tierra, crujido grave y suave
   step(vol = 0.6, surf = "road") {
