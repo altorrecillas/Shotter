@@ -58,7 +58,7 @@ export class Grenades {
 
   canThrow() { return this.count > 0; }
 
-  throwGrenade(origin, dir) {
+  throwGrenade(origin, dir, fuse = FUSE) {
     if (this.count <= 0) return false;
     this.count--;
     const g = makeGrenadeMesh();
@@ -67,7 +67,7 @@ export class Grenades {
     this.items.push({
       mesh: g,
       vel: dir.clone().multiplyScalar(16).add(new THREE.Vector3(0, 4.5, 0)),
-      fuse: FUSE,
+      fuse: Math.max(0.35, fuse),
       spin: new THREE.Vector3(Math.random() * 10, Math.random() * 10, Math.random() * 10),
     });
     sfx.click();

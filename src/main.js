@@ -292,7 +292,14 @@ window.addEventListener("keydown", (e) => {
   keys.add(e.code);
   if (S.mode === "playing") {
     if (e.code === "KeyR") input.reload = true;
-    if (e.code === "KeyG") input.grenade = true;
+    if (e.code === "KeyG") {
+      // mecha en la mano: mantener G cocina la granada, soltarla la lanza
+      if (!cooking && grenades.canThrow() && player.alive) {
+        cooking = true; cookT = 0; sfx.reloadStart();
+      } else {
+        input.grenade = true; // sin existencias: aviso de vacío
+      }
+    }
     if (e.code === "KeyV" || e.code === "KeyF") input.melee = true;
     if (e.code === "KeyI") input.inspect = true;
     if (e.code === "KeyQ" || e.code === "KeyX") weapons.cycle();
@@ -309,6 +316,15 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => {
   keys.delete(e.code);
   if (e.code === "Tab") showScoreboard(false);
+  // soltar G lanza la granada con la mecha que quede
+  if (e.code === "KeyG" && cooking) {
+    cooking = false;
+    if (S.mode === "playing" && grenades.canThrow() && player.alive) {
+      grenades.throwGrenade(player.getEyePos(), player.getForward(), FUSE_NADE - cookT);
+      weapons.active.throwT = 0.5;
+      hud.setGrenades(grenades.count);
+    }
+  }
 });
 
 // marcador rápido: mantener TAB enseña los resultados sin pausar la partida
@@ -399,6 +415,9 @@ function applyAimAssist(dt) {
 }
 
 // ---------------- rajada de ataque aéreo (premio cada 30 bajas) ----------------
+// mecha en la mano: mantener G cuenta; soltar lanza con la mecha restante
+let cooking = false, cookT = 0;
+const FUSE_NADE = 1.6;
 let strike = null;
 function launchAirStrike() {
   if (strike) return;
@@ -816,6 +835,7 @@ function startGame() {
   setTodSky(0); // el menú estaba en hora dorada: el juego arranca de día
   S.strikeKills = 0; S.strikeReady = false;
   S.multiN = 0; S.multiTimer = 0;
+  cooking = false; cookT = 0;
   if (strike) { scene.remove(strike.g); strike = null; }
   world.setRain(false); setRain(false);
   world.setSand(false); setSandAudio(false);
@@ -1139,6 +1159,19 @@ function frame() {
       }
     }
     grenades.update(gdt);
+
+    // la granada cocinada en la mano: pasa sola si te quedas muy quieto
+    if (cooking) {
+      cookT += gdt;
+      if (cookT >= FUSE_NADE - 0.35) {
+        cooking = false;
+        if (grenades.canThrow() && player.alive) {
+          grenades.throwGrenade(player.getEyePos(), player.getForward(), FUSE_NADE - cookT);
+          weapons.active.throwT = 0.5;
+          hud.setGrenades(grenades.count);
+        }
+      }
+    }
 
     // cuerpo a cuerpo
     if (input.melee) {
