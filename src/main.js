@@ -302,10 +302,33 @@ window.addEventListener("keydown", (e) => {
     if (e.code === "Digit4") weapons.switchTo(3);
     if (e.code === "Digit5") weapons.switchTo(4);
     if (e.code === "Space") { input.jump = true; e.preventDefault(); }
+    if (e.code === "Tab") { showScoreboard(true); e.preventDefault(); }
     if (e.code === "Escape") pauseGame();
   } else if (S.mode === "paused" && e.code === "Escape") resumeGame();
 });
-window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("keyup", (e) => {
+  keys.delete(e.code);
+  if (e.code === "Tab") showScoreboard(false);
+});
+
+// marcador rápido: mantener TAB enseña los resultados sin pausar la partida
+function showScoreboard(on) {
+  const el = document.getElementById("scoreboard");
+  if (!el) return;
+  el.classList.toggle("hidden", !on);
+  if (!on) return;
+  let fired = 0, hit = 0;
+  for (const w of weapons.list) { fired += w.shotsFired || 0; hit += w.shotsHit || 0; }
+  const acc = fired ? Math.round((hit / fired) * 100) : 0;
+  const rank = rankInfo(career.xp).name;
+  document.getElementById("sb-grid").innerHTML =
+    `<span>Oleada</span><b>${S.wave}</b>` +
+    `<span>Puntos</span><b>${S.score.toLocaleString("es")}</b>` +
+    `<span>Bajas</span><b>${S.kills}</b>` +
+    `<span>Headshots</span><b>${S.hs}</b>` +
+    `<span>Precisión</span><b>${acc}%</b>` +
+    `<span>Rango</span><b>${rank}</b>`;
+}
 
 // si la ventana pierde el foco se pueden perder keyups (Alt+Tab, notificaciones):
 // sin esto el jugador se queda caminando solo con la tecla "pegada"
@@ -870,7 +893,7 @@ function quitToMenu() {
 }
 
 function hideAllOverlays() {
-  for (const id of ["menu", "settings", "help", "pause", "gameover", "loading"]) {
+  for (const id of ["menu", "settings", "help", "pause", "gameover", "loading", "scoreboard"]) {
     document.getElementById(id).classList.add("hidden");
   }
 }

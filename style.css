@@ -196,6 +196,27 @@ body {
   to   { opacity: 0; translate: -50% -36px; }
 }
 
+/* marcador rápido (mantener TAB): resultados de la partida sin pausar */
+#scoreboard {
+  position: fixed; left: 50%; top: 12%; translate: -50% 0; z-index: 34;
+  background: rgba(6, 10, 14, .78); border: 1px solid rgba(120, 200, 255, .25);
+  border-radius: 10px; padding: 14px 22px; pointer-events: none;
+  backdrop-filter: blur(3px); min-width: 320px;
+}
+.sb-title {
+  color: #8fd4ff; font-weight: 800; font-size: 13px; letter-spacing: .14em;
+  text-align: center; margin-bottom: 10px;
+}
+.sb-grid {
+  display: grid; grid-template-columns: auto auto; gap: 4px 26px;
+  color: #dfe9f2; font-size: 14px;
+}
+.sb-grid b { color: #ffd766; text-align: right; }
+.sb-note {
+  color: rgba(200, 220, 235, .5); font-size: 10px; letter-spacing: .2em;
+  text-align: center; margin-top: 10px;
+}
+
 /* anuncios multi-baja al estilo CoD: saltan bajo la mira y se retiran */
 #multi-pop {
   position: fixed; left: 50%; top: 56%; width: 0; height: 0;
