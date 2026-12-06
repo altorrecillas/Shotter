@@ -473,12 +473,15 @@ export function createWorld(scene, quality) {
   // ===== tiempo: lluvia con suelo mojado =====
   world.weather = { rain: 0, rainTarget: 0 };
   // la niebla depende de la hora del día y de la lluvia
+  const rainFogC = new THREE.Color(0x6d7880);
   function applyFog() {
     const k = world.todK ?? 0;
     const night = THREE.MathUtils.clamp(k - 1, 0, 1);
     const r = world.weather.rain;
     scene.fog.near = fogBaseNear * (1 - night * 0.35) * (1 - r * 0.4);
     scene.fog.far = fogBaseFar * (1 - night * 0.3) * (1 - r * 0.35);
+    // con lluvia la niebla se vuelve gris plomiza
+    scene.fog.color.copy(world._fogBase || rainFogC).lerp(rainFogC, r * 0.3);
   }
   {
     const N = 650;
@@ -1206,6 +1209,7 @@ export function createWorld(scene, quality) {
     world._hemiBase = hemi.intensity; // base para el destello de los relámpagos
     fill.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.5, 0.25, dusk), 0.14, night);
     tmpC.copy(fogDay).lerp(fogDusk, dusk).lerp(fogNight, night);
+    world._fogBase = (world._fogBase || new THREE.Color()).copy(tmpC);
     scene.fog.color.copy(tmpC);
     world.todK = k;
     applyFog();
