@@ -396,6 +396,10 @@ export function resolveCollision(pos, radius, feetY, colliders) {
 // ---------- construcción del mundo ----------
 export function createWorld(scene, quality) {
   const world = { colliders: [], rayTargets: [], spawnPoints: [], losOnly: [], limit: 105, beacons: [], todK: 0 };
+  // ¿es calzada? (las calles centrales; el resto es tierra y hierba)
+  world.isRoad = (x, z) =>
+    (Math.abs(z) < 7 && Math.abs(x) < world.limit) ||
+    (Math.abs(x) < 7 && Math.abs(z) < world.limit);
   const rng = mulberry32(1337);
   const S = quality.shadows;
 

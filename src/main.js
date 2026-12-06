@@ -1052,6 +1052,7 @@ function frame() {
     world.updateHeli(gdt, player.pos);
     world.updateSupply(gdt);
     world.updateLamps(gdt);
+    player.surface = world.isRoad(player.pos.x, player.pos.z) ? "road" : "dirt";
 
     // balizas rojas de las antenas: parpadeo lento (más visible de noche)
     {

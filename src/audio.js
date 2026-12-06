@@ -154,10 +154,14 @@ export const sfx = {
   },
   swing() { noise(0.16, { gain: 0.22, freq: 900, decay: 0.14 }); tone(300, 0.1, { gain: 0.06, type: "sine", slide: 700 }); },
   knifeHit() { noise(0.07, { gain: 0.4, freq: 1600, decay: 0.06 }); tone(180, 0.1, { gain: 0.25, type: "triangle", slide: 70 }); },
-  // pasos sobre asfalto/tierra: chapoteo corto con un poco de grava
-  step(vol = 0.6) {
+  // pasos: el asfalto chapotea metálico; la tierra, crujido grave y suave
+  step(vol = 0.6, surf = "road") {
     noise(0.07, { gain: 0.16 * vol, freq: 300 + Math.random() * 140, decay: 0.06 });
-    noise(0.045, { gain: 0.07 * vol, freq: 1600 + Math.random() * 900, type: "bandpass", q: 1.4, decay: 0.035 });
+    if (surf === "road") {
+      noise(0.045, { gain: 0.07 * vol, freq: 1600 + Math.random() * 900, type: "bandpass", q: 1.4, decay: 0.035 });
+    } else {
+      noise(0.06, { gain: 0.10 * vol, freq: 850 + Math.random() * 450, type: "bandpass", q: 0.9, decay: 0.05 });
+    }
   },
 
   // latido doble cuando la vida está baja

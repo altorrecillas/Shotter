@@ -192,7 +192,7 @@ export class Player {
       this.stepTimer -= dt * hspeed;
       if (this.stepTimer <= 0) {
         this.stepTimer = this.sprint ? 2.5 : this.crouch ? 4.0 : 3.1;
-        sfx.step(this.sprint ? 1 : this.crouch ? 0.4 : 0.7);
+        sfx.step(this.sprint ? 1 : this.crouch ? 0.4 : 0.7, this.surface || "road");
         if (this.onStep) this.onStep(this.pos, this.sprint);
       }
     } else {
