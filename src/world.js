@@ -2369,6 +2369,93 @@ export function createWorld(scene, quality) {
       crate(23.4, 21.4, 0.6, 1.1);
       drum(25.8, 21.8);
     }
+
+    // ===== depósitos de agua en azoteas + grafitis de fachada =====
+    {
+      // depósito: cilindro oxidado sobre cuatro patas, con cono y saga
+      const tankMat = new THREE.MeshStandardMaterial({ color: 0x7a5238, roughness: 0.75, metalness: 0.25 });
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x2c2c2e, roughness: 0.7, metalness: 0.4 });
+      const tank = (x, z, h) => {
+        const g = new THREE.Group();
+        for (const [lx, lz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.08), legMat);
+          leg.position.set(lx, 0.27, lz);
+          g.add(leg);
+        }
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 1.4, 14), tankMat);
+        body.position.y = 1.25; body.castShadow = S;
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.9, 0.4, 14), tankMat);
+        cap.position.y = 2.15; cap.castShadow = S;
+        const saga = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.22, 8), legMat);
+        saga.position.y = 2.42;
+        // aros de refuerzo
+        for (const yy of [0.75, 1.75]) {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.03, 6, 16), legMat);
+          ring.rotation.x = Math.PI / 2;
+          ring.position.y = yy;
+          g.add(ring);
+        }
+        g.add(body, cap, saga);
+        g.position.set(x, h, z);
+        scene.add(g);
+      };
+      tank(-40, -36, 9);   // bloque grande del noroeste
+      tank(-44, 26, 8);    // bloque del suroeste
+      tank(42, 32, 10);    // bloque del noreste
+      tank(-56, -2, 11);   // bloque del oeste
+
+      // grafitis: latigazos de spray dibujados en canvas (cada uno distinto)
+      const tagTex = (hue) => {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 160;
+        const g2 = c.getContext("2d");
+        g2.lineCap = "round";
+        // trazas gruesas con goterones, como bote agitado
+        for (let i = 0; i < 4; i++) {
+          g2.strokeStyle = `hsla(${(hue + i * 26) % 360}, 65%, ${50 + i * 5}%, .7)`;
+          g2.lineWidth = 6 + Math.random() * 7;
+          g2.beginPath();
+          let px = 20 + Math.random() * 60, py = 30 + Math.random() * 100;
+          g2.moveTo(px, py);
+          for (let k = 0; k < 4; k++) {
+            const cx = px + 30 + Math.random() * 50;
+            const cy = py - 60 + Math.random() * 120;
+            px = cx + 20 + Math.random() * 40;
+            py = 30 + Math.random() * 100;
+            g2.quadraticCurveTo(cx, cy, px, py);
+          }
+          g2.stroke();
+        }
+        // estrella suelta (guiño al barrio)
+        g2.fillStyle = `hsla(${(hue + 180) % 360}, 80%, 60%, .85)`;
+        g2.beginPath();
+        const sx = 200 + Math.random() * 30, sy = 30 + Math.random() * 30;
+        for (let k = 0; k < 10; k++) {
+          const rr = k % 2 ? 7 : 16, aa = (k / 10) * Math.PI * 2 - Math.PI / 2;
+          g2[k ? "lineTo" : "moveTo"](sx + Math.cos(aa) * rr, sy + Math.sin(aa) * rr);
+        }
+        g2.fill();
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+      };
+      const tag = (x, y, z, ry, hue, w = 1.5) => {
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, w * 0.62),
+          new THREE.MeshStandardMaterial({
+            map: tagTex(hue), transparent: true, roughness: 0.9, opacity: 0.8,
+            polygonOffset: true, polygonOffsetFactor: -2,
+          }));
+        m.position.set(x, y, z);
+        m.rotation.y = ry;
+        scene.add(m);
+      };
+      tag(-34, 1.5, -27.92, 0, 340);            // bloque A, hacia la avenida
+      tag(-30.08, 1.4, -12, -Math.PI / 2, 160); // bloque L, callejón oeste
+      tag(24, 1.35, 9.42, Math.PI, 45);         // bloque K, hacia el sur
+      tag(30.92, 1.5, 30, -Math.PI / 2, 200);   // bloque D, lado oeste
+      tag(-52.92, 1.45, -4, Math.PI / 2, 280);  // bloque G, lado este
+    }
   }
 
   // ===== ciclo de hora del día (día → atardecer → noche) =====
