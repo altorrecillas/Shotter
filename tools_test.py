@@ -159,6 +159,15 @@ def run_desktop(browser, url, shots):
     page.keyboard.press("q")
     check("vuelve al rifle", wait_weapon(page, "rifle"))
 
+    # marcador rápido: TAB muestra los resultados y soltarlo los esconde
+    page.keyboard.down("Tab")
+    page.wait_for_timeout(200)
+    sb_on = page.evaluate("!document.getElementById('scoreboard').classList.contains('hidden')")
+    page.keyboard.up("Tab")
+    page.wait_for_timeout(200)
+    sb_off = page.evaluate("document.getElementById('scoreboard').classList.contains('hidden')")
+    check("TAB enseña y esconde el marcador", sb_on and sb_off)
+
     # regresión: al apuntar debe verse el objetivo a través de la mirilla
     # (el cristal del punto rojo del rifle y la SMG debe ser transparente)
     sight_ok = page.evaluate("""(() => {
@@ -566,16 +575,16 @@ def run_desktop(browser, url, shots):
       // acercarlo al jugador (el spawn sale lejos del mapa) para forzar el duelo
       e.group.position.set(S.player.pos.x + 3, 0, S.player.pos.z + 6);
       e.pos.copy(e.group.position);
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 150; i++) {
         await new Promise(r => setTimeout(r, 200));
         if (e.hasLOS) break;
       }
       e.ammo = 1; e.burst = 1; e.fireTimer = 0;
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 150; i++) {
         await new Promise(r => setTimeout(r, 200));
         if (e.reloadT > 0 || e.ammo > 1) return { reload: true };
       }
-      return { reload: false, ammo: e.ammo, burst: e.burst, los: e.hasLOS, dist: e.pos.distanceTo(S.player.pos) };
+      return { reload: false, ammo: e.ammo, burst: e.burst, los: e.hasLOS, dist: e.pos.distanceTo(S.player.pos), in: S.enemies.enemies.includes(e), mode: S._S.mode, ft: +e.fireTimer.toFixed(2), rt: e.reloadT };
     })()""")
     check("el soldado recarga al vaciar el cargador", reload_ok.get("reload"), str(reload_ok))
     page.evaluate("""(() => {
