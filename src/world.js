@@ -2130,6 +2130,55 @@ export function createWorld(scene, quality) {
         p.light.intensity = on ? 2.4 : 0.12;
       };
     }
+
+    // ===== coches civiles aparcados a los bordes de la avenida =====
+    // vida cotidiana del barrio: cuatro colores, uno con rueda desinflada
+    {
+      const glassM = new THREE.MeshStandardMaterial({ color: 0x121820, roughness: 0.15, metalness: 0.6 });
+      const rubber = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.9 });
+      const metals = metalDark;
+      const paints = [0x7a8288, 0x5d4a3a, 0x3d5a66, 0x6e5a72].map(
+        (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.4 }));
+      const parked = (x, z, rotY, pi, flat) => {
+        const paint = paints[pi % paints.length];
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.5, 1.75), paint);
+        body.position.y = 0.62; body.castShadow = S; body.receiveShadow = S;
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 1.55), glassM);
+        cabin.position.set(-0.15, 1.1, 0); cabin.castShadow = S;
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.07, 1.4), paint);
+        roof.position.set(-0.18, 1.38, 0);
+        const bumpF = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.26, 1.7), metals);
+        bumpF.position.set(2.0, 0.42, 0);
+        const bumpR = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.26, 1.7), metals);
+        bumpR.position.set(-2.0, 0.42, 0);
+        g.add(body, cabin, roof, bumpF, bumpR);
+        let wi = 0;
+        for (const [wx, wz] of [[1.35, 0.83], [1.35, -0.83], [-1.35, 0.83], [-1.35, -0.83]]) {
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.22, 12), rubber);
+          w.rotation.x = Math.PI / 2;
+          const deflated = flat === wi;
+          w.position.set(wx, deflated ? 0.24 : 0.3, wz);
+          if (deflated) w.scale.y = 0.75;
+          w.castShadow = S;
+          g.add(w);
+          wi++;
+        }
+        g.position.set(x, 0, z);
+        g.rotation.y = rotY;
+        scene.add(g);
+        const along = Math.abs(Math.cos(rotY)) > 0.5;
+        collider(x, z, along ? 4.0 : 1.75, along ? 1.75 : 4.0, 1.4);
+        ao(x, z, 2.2);
+      };
+      // aparcados bordeando la acera sur y la norte de la avenida principal
+      parked(-33, 5.6, 0.02, 0, 2);
+      parked(-27, 5.7, -0.01, 1);
+      parked(8, 5.6, 0.03, 2);
+      parked(26, -5.6, Math.PI - 0.02, 3, 0);
+      parked(14, -5.7, Math.PI + 0.01, 0);
+      parked(-8, -5.6, Math.PI - 0.03, 1, 1);
+    }
   }
 
   // ===== ciclo de hora del día (día → atardecer → noche) =====
