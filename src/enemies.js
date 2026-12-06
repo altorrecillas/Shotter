@@ -443,6 +443,13 @@ class Enemy {
     this.target = new THREE.Vector3();
     this.speed = (2.6 + rng() * 1.2) * Math.min(1.5, 1 + wave * 0.03) * T.speed * D.speed
       * (manager.waveOpts?.speed ?? 1);
+    // variación individual: no hay dos soldados iguales (estatura, ancho y
+    // ritmo propios; el jefe mantiene su escala fija de gigante)
+    if (!this.boss && !this.dog) {
+      const hk = 0.94 + rng() * 0.12;
+      this.group.scale.set(hk * (0.96 + rng() * 0.08), hk, hk * (0.96 + rng() * 0.08));
+      this.speed *= 0.92 + rng() * 0.16;
+    }
     this.strafeDir = rng() > 0.5 ? 1 : -1;
     this.strafeTimer = 0;
     this.fireTimer = 1 + rng() * 2;
