@@ -192,6 +192,11 @@ body {
     radial-gradient(ellipse at 50% 42%, rgba(5,8,11,.18) 30%, rgba(5,8,11,.72) 100%);
   backdrop-filter: none;
 }
+/* game over: la death cam del caído se ve detrás; el panel opaco lleva la legibilidad */
+#gameover.overlay {
+  background: radial-gradient(ellipse at 50% 45%, rgba(10,4,4,.15) 30%, rgba(5,3,3,.7) 100%);
+  backdrop-filter: none;
+}
 #menu .menu-inner { text-shadow: 0 2px 10px rgba(0,0,0,.85); }
 #menu #subtitle { text-shadow: 0 2px 8px rgba(0,0,0,.95), 0 0 22px rgba(0,0,0,.7); }
 .menu-inner { text-align: center; padding: 24px; max-width: 92vw; }

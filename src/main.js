@@ -623,6 +623,7 @@ function onPlayerDeath() {
   setTimeout(() => {
     S.deathCam = null;
     S.mode = "gameover";
+    weapons.active.setVisible(false); // sin arma tras la caída
     touch.setEnabled(false);
     hud.show(false);
     document.exitPointerLock?.();
