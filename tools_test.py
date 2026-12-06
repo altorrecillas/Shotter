@@ -152,6 +152,27 @@ def run_desktop(browser, url, shots):
     page.keyboard.press("q")
     check("vuelve al rifle", wait_weapon(page, "rifle"))
 
+    # regresión: al apuntar debe verse el objetivo a través de la mirilla
+    # (el cristal del punto rojo del rifle y la SMG debe ser transparente)
+    sight_ok = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      const count = (w) => {
+        let n = 0;
+        const g = w && w.vm && w.vm.group;
+        if (!g) return -1;
+        g.traverse((o) => {
+          if (o.isMesh) {
+            const ms = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of ms) if (m && m.transparent && m.opacity <= 0.5) n++;
+          }
+        });
+        return n;
+      };
+      const list = S.weapons.list;
+      return count(list[0]) >= 1 && count(list[2]) >= 1;
+    })()""")
+    check("la mirilla es transparente al apuntar", sight_ok == True, str(sight_ok))
+
     # barriles explosivos: existen y revientan en cadena al dispararles
     nb = page.evaluate("__SHOTTER__.world.barrels.length")
     check("barriles explosivos en el mapa", nb >= 10, f"barrels={nb}")
