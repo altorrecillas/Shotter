@@ -130,6 +130,13 @@ export const sfx = {
     tone(60, 0.7, { gain: 0.9 * v, type: "sine", slide: 24 });
   },
   pickup() { tone(880, 0.08, { gain: 0.2, type: "triangle", slide: 1320 }); tone(1320, 0.1, { gain: 0.15, slide: 1760 }); },
+  // escopeta enemiga: tronido grave con cola (el abanico suena junto)
+  enemyBoom(dist) {
+    if (!ensure()) return;
+    const v = Math.max(0.08, 0.7 - dist * 0.008);
+    noise(0.16, { gain: v * 0.5, freq: 300 + Math.max(0, 600 - dist * 20), decay: 0.16 });
+    tone(150, 0.12, { gain: v * 0.3, type: "triangle", slide: 70 });
+  },
   enemyShot(dist, pan = 0) {
     if (!ensure()) return;
     const v = Math.max(0.05, 0.55 - dist * 0.006);

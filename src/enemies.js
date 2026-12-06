@@ -999,7 +999,10 @@ class Enemy {
       const toE = endPoint.clone().sub(eye);
       const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
       const pan = toE.normalize().dot(camRight);
-      if (p === 0 || pellets > 1) sfx.enemyShot(dist, pan);
+      if (p === 0) {
+        if (pellets > 1) sfx.enemyBoom(dist); // el escopetero truena grave
+        else sfx.enemyShot(dist, pan);
+      }
 
       if (hitPlayer) {
         const dmg = (7 + rng() * 7 + this.manager.wave * 0.5) * this.T.dmg * this.diff.dmg;
