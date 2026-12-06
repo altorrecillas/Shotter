@@ -47,11 +47,15 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   enemigos y jugador, dejan quemadura y **detonan a los barriles vecinos** (efecto cadena).
 
 ### Enemigos (3 clases)
-- Soldados **modelados en Blender** con equipo táctil detallado: casco balístico con raíles y
-  shroud de NVG, gafas con correa, chaleco con placas y bolsas de cargador, mochila con rollo,
-  radio con antena, rodilleras y botas con suela. **Codos y rodillas articulados**: la marcha
-  flexa la rodilla en la fase de recojo, los codos sostienen el rifle delante del pecho y el
-  torso contra-rota al caminar.
+- Soldados **modelados en Blender** con equipo táctil detallado: casco balístico con raíles,
+  shroud de NVG y bolsa trasera, gafas con correa, headset con micrófono, chaleco de placas
+  modulares con webbing MOLLE, bolsas de cargador y granadas, botiquín IFAK, mochila con rollo,
+  radio con LED, capucha, rodilleras y botas con cordones. **Codos y rodillas articulados**: la
+  marcha flexa la rodilla en la fase de recojo, los codos sostienen el rifle delante del pecho y
+  el torso contra-rota al caminar.
+- **Camuflaje por capas**: el uniforme base se tiñe por enemigo y dos tonos de parche (claro y
+  oscuro) reciben variantes del mismo color — nada de bloques pastosos. De noche el uniforme
+  lleva un **emisivo tenue** que lo mantiene legible en la oscuridad.
 - **Rifle**: equilibrado, avanza y hostiga en strafe.
 - **Agresivo** (rojo): rápido, baja vida, entra a quemarropa con ráfagas largas.
 - **Tirador** (verde): lento, precisión alta, dispara a 80 m, daño pesado.
