@@ -2504,13 +2504,25 @@ export function createWorld(scene, quality) {
         }
         return false;
       };
-      world.updateCats = (dt, pp) => {
+      world.updateCats = (dt, pp, foes) => {
         for (const c of world.cats) {
           const g = c.g;
           const dx = g.position.x - pp.x, dz = g.position.z - pp.z;
           const d = Math.hypot(dx, dz);
-          // cerca del jugador: escape a toda velocidad en su dirección
-          if (d < 6) {
+          // un perro cerca: el gato sale disparando en dirección contraria
+          let dogD = Infinity, dogX = 0, dogZ = 0;
+          if (foes) {
+            for (const f of foes) {
+              if (!f.alive || !f.dog) continue;
+              const dd = Math.hypot(g.position.x - f.pos.x, g.position.z - f.pos.z);
+              if (dd < dogD) { dogD = dd; dogX = f.pos.x; dogZ = f.pos.z; }
+            }
+          }
+          if (dogD < 16) {
+            if (!c.fleeing) { c.fleeing = true; sfx.catMeow(0.6); }
+            c.dir = Math.atan2(g.position.z - dogZ, g.position.x - dogX);
+            c.speed = 4.0;
+          } else if (d < 6) {
             if (!c.fleeing) { c.fleeing = true; sfx.catMeow(Math.min(1, d / 6)); }
             c.dir = Math.atan2(dz, dx);
             c.speed = 3.4;

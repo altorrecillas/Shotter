@@ -1206,7 +1206,7 @@ function frame() {
     world.updateLamps(gdt);
     world.updatePolice(gdt);
     world.updateSand(gdt, player.pos);
-    world.updateCats?.(gdt, player.pos);
+    world.updateCats?.(gdt, player.pos, enemies.enemies);
     world.updatePigeons?.(gdt, player.pos);
     world.updateCloths(gdt, clock.elapsedTime);
     // rajada de ataque aéreo: salta sola cuando hay un grupo denso
