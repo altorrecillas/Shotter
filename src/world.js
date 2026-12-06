@@ -2686,6 +2686,40 @@ export function createWorld(scene, quality) {
         scene.add(m);
       }
     }
+
+    // ===== portadas de sacos de arena: cobertura desordenada en la avenida =====
+    {
+      const bagMats = [0x9a8a5f, 0x8f7f56, 0xa3946a].map((c) =>
+        new THREE.MeshStandardMaterial({ color: c, roughness: 0.98 }));
+      const bagGeo = new THREE.CapsuleGeometry(0.14, 0.24, 3, 7);
+      const wall = (x, z, ry, len) => {
+        const g = new THREE.Group();
+        // hileras apiladas y desfasadas, como sacos echos a mano
+        for (let row = 0; row < 3; row++) {
+          const n = Math.max(2, Math.round(len / 0.42) - (row % 2));
+          for (let i = 0; i < n; i++) {
+            const bag = new THREE.Mesh(bagGeo, bagMats[(row + i) % 3]);
+            bag.rotation.z = Math.PI / 2;
+            bag.rotation.y = (rng() - 0.5) * 0.35;
+            bag.position.set((i - (n - 1) / 2) * 0.42 + (row % 2 ? 0.2 : 0), 0.12 + row * 0.21, (rng() - 0.5) * 0.06);
+            bag.castShadow = S;
+            g.add(bag);
+          }
+        }
+        g.position.set(x, 0, z);
+        g.rotation.y = ry;
+        scene.add(g);
+        // colisión aproximada a la huella del muro
+        const horiz = Math.abs(Math.cos(ry)) > 0.5;
+        collider(x, z, horiz ? len + 0.3 : 0.6, horiz ? 0.6 : len + 0.3, 0.7);
+      };
+      wall(-2, 2.5, 0.12, 2.6);
+      wall(13, -3, -0.2, 2.2);
+      wall(28, 1.5, 0.35, 2.8);
+      wall(-11, -2.5, -0.1, 2.0);
+      wall(-41, 1, 1.35, 2.4);
+      wall(7, -6.5, 0.05, 2.2);
+    }
   }
 
   // ===== ciclo de hora del día (día → atardecer → noche) =====
