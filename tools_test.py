@@ -225,6 +225,9 @@ def run_desktop(browser, url, shots):
     st = page.evaluate("__SHOTTER__.state")
     check("muerte de enemigos cuenta kills", killed > 0 and st["kills"] >= killed, f"killed={killed} state={st}")
     check("la puntuación se incrementa", st["score"] > 0, str(st))
+    # los puntos de la baja flotan junto a la mira (+150)
+    pops = page.evaluate("document.querySelectorAll('.pp-item').length")
+    check("el popup de puntos aparece al matar", pops > 0, f"pops={pops}")
 
     # carrera persistente: las bajas dan XP y el HUD muestra el rango
     career_ok = page.evaluate("""(() => {

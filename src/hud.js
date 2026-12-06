@@ -27,6 +27,7 @@ export class HUD {
       rankLine: document.getElementById("rank-line"),
       xpFill: document.getElementById("xp-fill"),
       compass: document.getElementById("compass"),
+      pointsPop: document.getElementById("points-pop"),
     };
     this.radarCtx = this.el.radar.getContext("2d");
     this._hitT = 0;
@@ -222,6 +223,17 @@ export class HUD {
     if (rapid > 0) parts.push(`⚡ CADENCIA ${Math.ceil(rapid)}s`);
     el.textContent = parts.join("  ·  ");
     el.classList.remove("hidden");
+  }
+
+  // puntos flotantes junto a la mira: suben y se desvanecen (+150 dorado)
+  points(n) {
+    if (!this.el.pointsPop) return;
+    const item = document.createElement("div");
+    item.className = "pp-item";
+    item.textContent = `+${n}`;
+    item.style.marginLeft = `${Math.random() * 44 - 22}px`;
+    this.el.pointsPop.appendChild(item);
+    setTimeout(() => item.remove(), 1400);
   }
 
   kill(headshot, streak = 0, elite = false, boss = false) {

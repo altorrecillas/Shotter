@@ -594,6 +594,7 @@ function applyHit(enemy, damage, headshot, point) {
     }
     sfx.kill();
     hud.hitmarker(true);
+    hud.points(pts);
     hud.kill(headshot, S.streak, enemy.elite, enemy.boss);
     // botín (el élite suelta algo seguro; a veces un cristal de potenciador)
     const r = Math.random();
