@@ -570,6 +570,11 @@ function applyHit(enemy, damage, headshot, point) {
   // impacto visual en el enemigo (chispas rojas + mancha), como en los FPS
   const nrm = point.clone().sub(camera.position).normalize().negate();
   fx.impact(point, nrm, "flesh");
+  // un headshot aturde: el soldado se frena un instante y se sacude más
+  if (!killed && headshot && !enemy.boss) {
+    enemy.staggerT = 0.45;
+    enemy.flinchT = 0.3;
+  }
   if (killed) {
     S.kills++;
     S.streak++;

@@ -481,6 +481,7 @@ class Enemy {
     this.hitFlash = 0;
     this.showBarT = 0;
     this.flinchT = 0;
+    this.staggerT = 0;
     this.armKick = 0;
     this.headPitch = 0;
 
@@ -681,7 +682,10 @@ class Enemy {
     if (this.coverT <= 0) move.addScaledVector(side, 0.55); // strafeo constante
     if (move.lengthSq() > 0) move.normalize();
 
-    const sp = this.dog ? this.speed : this.speed * (this.hasLOS && dist < 20 ? 0.55 : 1);
+    // aturdimiento: un headshot fuerte frena al soldado un instante
+    if (this.staggerT > 0) this.staggerT -= dt;
+    const sp = this.dog ? this.speed : this.speed * (this.hasLOS && dist < 20 ? 0.55 : 1)
+      * (this.staggerT > 0 ? 0.3 : 1);
     this.pos.x += move.x * sp * dt;
     this.pos.z += move.z * sp * dt;
 
