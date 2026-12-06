@@ -374,6 +374,86 @@ function applyAimAssist(dt) {
   player.pitch += (tPitch - player.pitch) * k;
 }
 
+// ---------------- rajada de ataque aéreo (premio cada 30 bajas) ----------------
+let strike = null;
+function launchAirStrike() {
+  if (strike) return;
+  S.strikeReady = false;
+  hud.showBanner("✈ ATAQUE AÉREO ENTRANTE");
+  sfx.jet(3.2);
+  // jet procedural: fuselaje, morro, alas en delta y estabilizadores
+  const g = new THREE.Group();
+  const jm = new THREE.MeshStandardMaterial({ color: 0x3a4148, roughness: 0.5, metalness: 0.5 });
+  const fus = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 4.6, 10), jm);
+  fus.rotation.x = Math.PI / 2;
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.9, 10), jm);
+  nose.rotation.x = -Math.PI / 2;
+  nose.position.z = -2.7;
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.07, 1.3), jm);
+  wing.position.z = 0.3;
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.8), jm);
+  tail.position.set(0, 0.6, 1.9);
+  const hstab = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.06, 0.7), jm);
+  hstab.position.set(0, 0.1, 1.9);
+  g.add(fus, nose, wing, tail, hstab);
+  // ruta: cruza el mapa a 42 m por un azimuth al azar
+  const a = Math.random() * Math.PI * 2;
+  const from = new THREE.Vector3(Math.cos(a) * 150, 42, Math.sin(a) * 150);
+  const to = new THREE.Vector3(-Math.cos(a) * 150, 42, -Math.sin(a) * 150);
+  g.position.copy(from);
+  scene.add(g);
+  strike = { g, from, to, t: 0, dur: 3.2, booms: 0, boomT: 0.9, trailT: 0 };
+}
+function strikeExplode(pos) {
+  fx.shock(pos, 8);
+  fx.smoke(new THREE.Vector3(pos.x, 0.4, pos.z), 1.4);
+  fx.smoke(new THREE.Vector3(pos.x + 1, 0.2, pos.z - 0.5), 1.0);
+  sfx.boom(6);
+  // daño de área a los enemigos (el centro muere al instante)
+  for (const e of enemies.enemies) {
+    if (!e.alive) continue;
+    const d = e.pos.distanceTo(pos);
+    if (d < 6) e.takeDamage(Math.round(150 * (1 - d / 7)), pos.clone());
+  }
+  // la tierra truena cerca del jugador
+  const dp = player.pos.distanceTo(pos);
+  player.shake = Math.min(1.4, player.shake + Math.max(0, 1 - dp / 26) * 0.9);
+}
+function updateStrike(dt) {
+  if (!strike) return;
+  const s = strike;
+  s.t += dt;
+  const k = Math.min(1, s.t / s.dur);
+  s.g.position.lerpVectors(s.from, s.to, k);
+  s.g.lookAt(s.to); // el morro va hacia donde vuela
+  // estela de condensación
+  s.trailT -= dt;
+  if (s.trailT <= 0) {
+    s.trailT = 0.05;
+    fx.smoke(s.g.position.clone(), 0.5);
+  }
+  // pasada de bombardeo: seis explosiones sobre posiciones enemigas
+  if (s.booms < 6) {
+    s.boomT -= dt;
+    if (s.boomT <= 0) {
+      s.boomT = 0.5;
+      const alive = enemies.enemies.filter((e) => e.alive);
+      if (alive.length) {
+        strikeExplode(alive[Math.floor(Math.random() * alive.length)].pos.clone());
+      } else {
+        strikeExplode(new THREE.Vector3(
+          player.pos.x + (Math.random() - 0.5) * 10, 0,
+          player.pos.z + (Math.random() - 0.5) * 10));
+      }
+      s.booms++;
+    }
+  }
+  if (s.t >= s.dur + 0.5) {
+    scene.remove(s.g);
+    strike = null;
+  }
+}
+
 // ---------------- oleadas ----------------
 // oleadas especiales: desde la 3 y sin jefe, alguna trae un modifier sorpresa
 const WAVE_MODS = [
@@ -584,6 +664,15 @@ function applyHit(enemy, damage, headshot, point) {
     S.kills++;
     S.streak++;
     S.streakTimer = 4;
+    // contador de baja para la rajada de ataque aéreo (cada 30 bajas)
+    if (!S.strikeReady) {
+      S.strikeKills = (S.strikeKills || 0) + 1;
+      if (S.strikeKills >= 30) {
+        S.strikeReady = true;
+        S.strikeKills = 0;
+        hud.toast("✈ ATAQUE AÉREO LISTO — PRÓXIMO GRUPO");
+      }
+    }
     let pts = 100 + (headshot ? 50 : 0);
     if (S.streak >= 3) pts += S.streak * 25;
     if (enemy.elite) pts *= 2; // el élite dorado paga el doble
@@ -692,6 +781,8 @@ function startGame() {
   hud.hideBoss();
   S.tod = 0; S.todTarget = 0; S.slowT = 0; S.deathCam = null;
   setTodSky(0); // el menú estaba en hora dorada: el juego arranca de día
+  S.strikeKills = 0; S.strikeReady = false;
+  if (strike) { scene.remove(strike.g); strike = null; }
   world.setRain(false); setRain(false);
   world.setSand(false); setSandAudio(false);
   world.onThunder = thunder;
@@ -1081,6 +1172,9 @@ function frame() {
     world.updatePolice(gdt);
     world.updateSand(gdt, player.pos);
     world.updateCloths(gdt, clock.elapsedTime);
+    // rajada de ataque aéreo: salta sola cuando hay un grupo denso
+    if (S.strikeReady && !strike && enemies.alive >= 5) launchAirStrike();
+    updateStrike(gdt);
     player.surface = world.isRoad(player.pos.x, player.pos.z) ? "road" : "dirt";
 
     // balizas rojas de las antenas: parpadeo lento (más visible de noche)

@@ -77,6 +77,12 @@ export const sfx = {
     noise(0.09, { gain: 0.6, freq: 3200, type: "highpass" });
     tone(90, 0.22, { gain: 0.7, type: "triangle", slide: 38 });
   },
+  // jet sobre el barrio: ruido con ataque lento + doppler (sube y se aleja)
+  jet(dur = 3) {
+    noise(dur, { gain: 0.5, freq: 900, decay: dur * 0.9, attack: dur * 0.35 });
+    tone(1150, dur * 0.45, { gain: 0.10, type: "sawtooth", slide: 320 });
+    setTimeout(() => tone(420, dur * 0.5, { gain: 0.09, type: "sawtooth", slide: 1400 }), dur * 480);
+  },
   // pasos del enemigo: pisada grave con botas, a distancia (0..1 de ganancia)
   enemyStep(vol = 0.3) {
     if (vol <= 0.01) return;
