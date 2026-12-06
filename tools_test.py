@@ -557,7 +557,8 @@ def run_desktop(browser, url, shots):
       const S = window.__SHOTTER__;
       const antes = S.enemies.enemies.length;
       S.spawnWave(1, S.player.pos);
-      const e = S.enemies.enemies[antes] || S.enemies.enemies.find(x => x.alive);
+      // el último vivo del array (los cadáveres viejos no actualizan)
+      const e = S.enemies.enemies.filter((x) => x.alive).pop();
       if (!e) return { spawn: false };
       // acercarlo al jugador (el spawn sale lejos del mapa) para forzar el duelo
       e.group.position.set(S.player.pos.x + 3, 0, S.player.pos.z + 6);
