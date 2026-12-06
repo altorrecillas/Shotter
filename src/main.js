@@ -626,6 +626,7 @@ function startGame() {
   S.hs = 0; S.eliteKills = 0; S.bossKills = 0; runXp = 0;
   buffs.dmg2 = 0; buffs.rapid = 0; weapons.setRate(1);
   S.musicSm = 0; S.musicLast = -1;
+  enemies.setNight(0);
   refreshXpHud();
   hud.hideBoss();
   S.tod = 0; S.todTarget = 0; S.slowT = 0; S.deathCam = null;
@@ -887,6 +888,9 @@ function frame() {
       sky.material.uniforms.uNight.value = THREE.MathUtils.clamp(S.tod - 1, 0, 1);
       renderer.toneMappingExposure = 1.0 - THREE.MathUtils.clamp(S.tod - 1, 0, 1) * 0.2;
       setAmbientTone(S.tod);
+      // el recorte nocturno de los enemigos sigue la hora del día
+      const nightK = THREE.MathUtils.clamp(S.tod - 1, 0, 1);
+      if (Math.abs(nightK - enemies._nightK) > 0.04) enemies.setNight(nightK);
     }
 
     // --- mirada ---
@@ -1125,6 +1129,7 @@ window.__SHOTTER__ = {
     sky.material.uniforms.uNight.value = THREE.MathUtils.clamp(v - 1, 0, 1);
     renderer.toneMappingExposure = 1.0 - THREE.MathUtils.clamp(v - 1, 0, 1) * 0.2;
     setAmbientTone(v);
+    enemies.setNight(THREE.MathUtils.clamp(v - 1, 0, 1));
   },
   spawnWave: (n) => { enemies.spawnWave(n, player.pos); },
   spawnBoss: (w) => enemies.spawnBoss(player.pos, w || Math.max(1, S.wave)),

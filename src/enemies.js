@@ -398,6 +398,8 @@ class Enemy {
     this.group.add(bar.fg);
 
     this.manager.scene.add(this.group);
+    // si ya es de noche, el uniforme nace con su brillo nocturno
+    this.manager._applyNight(this);
   }
 
   takeDamage(dmg, point) {
@@ -845,6 +847,28 @@ export class EnemyManager {
       return p && p.width >= 6 && p.height >= 3; // edificios y muros largos
     });
     this.shootBlockers = world.rayTargets;
+    // recorte nocturno: 0 = día. De noche los materiales del uniforme reciben
+    // un emisivo tenue con su propio color para que no desaparezcan en negro
+    this._nightK = 0;
+  }
+
+  setNight(k) {
+    this._nightK = THREE.MathUtils.clamp(k, 0, 1);
+    for (const e of this.enemies) this._applyNight(e);
+  }
+
+  _applyNight(e) {
+    if (!e._nights) {
+      e._nights = [];
+      e.group.traverse((o) => {
+        if (!o.isMesh || !o.material || !o.material.emissive) return;
+        const m = o.material;
+        if (/lens|glass/i.test(m.name || "")) return;
+        m.emissive.copy(m.color); // el brillo sigue el tinte del uniforme
+        e._nights.push(m);
+      });
+    }
+    for (const m of e._nights) m.emissiveIntensity = this._nightK * 0.55;
   }
 
   get alive() { return this.enemies.filter((e) => e.alive).length; }

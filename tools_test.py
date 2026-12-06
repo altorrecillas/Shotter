@@ -259,6 +259,20 @@ def run_desktop(browser, url, shots):
     })()""")
     check("los soldados llevan camuflaje por capas",
           camo_ok and camo_ok["has2"] and camo_ok["has3"] and camo_ok["hasCloth"], str(camo_ok))
+
+    # recorte nocturno: de noche el uniforme lleva un emisivo tenue
+    night_ok = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      S.enemies.setNight(1);
+      const e = S.enemies.enemies.find(x => x.alive);
+      if (!e) return null;
+      let max = 0;
+      for (const m of e._nights || []) max = Math.max(max, m.emissiveIntensity);
+      S.enemies.setNight(0);
+      return max;
+    })()""")
+    check("de noche el uniforme lleva brillo de recorte",
+          night_ok is not None and night_ok > 0.3, str(night_ok))
     page.wait_for_timeout(500)
     bar_shown = page.evaluate("!document.getElementById('boss-wrap').classList.contains('hidden')")
     check("la barra del jefe aparece en el HUD", bar_shown)
