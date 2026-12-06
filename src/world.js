@@ -2544,6 +2544,10 @@ export function createWorld(scene, quality) {
             const nz = g.position.z + Math.sin(c.dir) * c.speed * dt;
             if (!inCollider(nx, nz)) { g.position.x = nx; g.position.z = nz; }
             else c.dir += Math.PI * (0.5 + Math.random()); // choca: gira
+            // un gato a toda velocidad despega a las palomas de alrededor
+            if (c.speed > 2 && world.scarePigeons) {
+              world.scarePigeons(new THREE.Vector3(g.position.x, 0, g.position.z), 3);
+            }
             // trote: las patas bailan y la cola ondula
             const t = performance.now() * 0.001 * (c.speed * 6);
             for (let i = 0; i < 4; i++) c.legs[i].rotation.z = Math.sin(t + i * 1.7) * 0.5;
