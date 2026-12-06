@@ -1302,6 +1302,142 @@ export function createWorld(scene, quality) {
     lamp(-8.2, i * 26 + 13, 0);
   }
 
+  // ===== obstáculos de calle: cobertura tipo campo de batalla =====
+  // vallas de hormigón, nidos de sacos, vallas de malla y palets: el mismo
+  // papel que en una urbanita de guerra — cobertura real para el combate
+  {
+    const concObs = new THREE.MeshStandardMaterial({ color: 0x9b968c, roughness: 0.9 });
+    const concDark = new THREE.MeshStandardMaterial({ color: 0x6f6b63, roughness: 0.92 });
+    const sandMat = new THREE.MeshStandardMaterial({ color: 0x8a7a52, roughness: 1 });
+    const sandMat2 = new THREE.MeshStandardMaterial({ color: 0x77683f, roughness: 1 });
+    const palletMat = new THREE.MeshStandardMaterial({ color: 0x77552e, roughness: 0.85 });
+    const rustMat = new THREE.MeshStandardMaterial({ color: 0x5e3a24, roughness: 0.8, metalness: 0.3 });
+    // textura de mallaSoldar: rejilla diagonal con alfa
+    const chainTex = canvasTexture(64, (g, s) => {
+      g.clearRect(0, 0, s, s);
+      g.strokeStyle = "rgba(190,200,205,0.9)";
+      g.lineWidth = 2;
+      for (let i = -s; i < s * 2; i += 8) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i + s, s); g.stroke();
+        g.beginPath(); g.moveTo(i + s, 0); g.lineTo(i, s); g.stroke();
+      }
+    });
+    chainTex.wrapS = chainTex.wrapT = THREE.RepeatWrapping;
+    chainTex.repeat.set(4, 2);
+    const chainMat = new THREE.MeshStandardMaterial({
+      map: chainTex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide,
+      metalness: 0.6, roughness: 0.5,
+    });
+    // valla de hormigón (jersey): base ancha, lomo estrecho, remate biselado
+    const jersey = (x, z, rotY) => {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 0.34), concObs);
+      body.position.y = 0.55; body.castShadow = S; body.receiveShadow = S;
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.28, 0.62), concObs);
+      skirt.position.y = 0.14; skirt.castShadow = S; skirt.receiveShadow = S;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.18, 0.22), concDark);
+      cap.position.y = 0.91; cap.castShadow = S;
+      g.add(body, skirt, cap);
+      // franjas de pintura despostillada
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.21, 0.12, 0.35),
+        new THREE.MeshStandardMaterial({ color: 0xa83a22, roughness: 0.85 }));
+      stripe.position.y = 0.72;
+      g.add(stripe);
+      g.position.set(x, 0, z);
+      g.rotation.y = rotY;
+      scene.add(g);
+      const along = Math.abs(Math.cos(rotY)) > 0.5;
+      collider(x, z, along ? 2.2 : 0.62, along ? 0.62 : 2.2, 1.0);
+      ao(x, z, 1.3);
+    };
+    // nido de sacos: hileras alternas, 4 filas de altura
+    const sandbagNest = (x, z, rotY) => {
+      const g = new THREE.Group();
+      const bagGeo = new THREE.BoxGeometry(0.62, 0.24, 0.36);
+      for (let r = 0; r < 4; r++) {
+        const n = r % 2 ? 3 : 4;
+        for (let i = 0; i < n; i++) {
+          const bag = new THREE.Mesh(bagGeo, r % 2 ? sandMat2 : sandMat);
+          bag.position.set((i - (n - 1) / 2) * 0.58, 0.13 + r * 0.21, (rng() - 0.5) * 0.06);
+          bag.rotation.y = (rng() - 0.5) * 0.25;
+          bag.rotation.z = (rng() - 0.5) * 0.12;
+          bag.castShadow = S; bag.receiveShadow = S;
+          g.add(bag);
+        }
+      }
+      g.position.set(x, 0, z);
+      g.rotation.y = rotY;
+      scene.add(g);
+      const along = Math.abs(Math.cos(rotY)) > 0.5;
+      collider(x, z, along ? 2.3 : 0.55, along ? 0.55 : 2.3, 1.05);
+      ao(x, z, 1.4);
+    };
+    // tramo de valla de malla con postes y alambre de púas encima
+    const chainFence = (x, z, rotY, len = 2.6) => {
+      const g = new THREE.Group();
+      const net = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.9), chainMat);
+      net.position.y = 1.05;
+      g.add(net);
+      for (const px of [-len / 2, 0, len / 2]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.05, 8), rustMat);
+        post.position.set(px, 1.02, 0);
+        post.castShadow = S;
+        g.add(post);
+      }
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, len, 6), rustMat);
+      top.rotation.z = Math.PI / 2;
+      top.position.y = 2.02;
+      g.add(top);
+      // espiral de púas: torus pequeño repetido a lo largo del tramo
+      const coilGeo = new THREE.TorusGeometry(0.14, 0.012, 5, 10);
+      for (let i = 0; i < 5; i++) {
+        const coil = new THREE.Mesh(coilGeo, rustMat);
+        coil.position.set(-len / 2 + 0.25 + i * (len - 0.5) / 4, 2.16, 0);
+        coil.rotation.y = Math.PI / 2;
+        g.add(coil);
+      }
+      g.position.set(x, 0, z);
+      g.rotation.y = rotY;
+      scene.add(g);
+      const along = Math.abs(Math.cos(rotY)) > 0.5;
+      collider(x, z, along ? len : 0.12, along ? 0.12 : len, 2.0);
+    };
+    // palets: 2-3 apilados con listones
+    const pallets = (x, z, rotY) => {
+      const g = new THREE.Group();
+      const n = 2 + Math.floor(rng() * 2);
+      for (let i = 0; i < n; i++) {
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.9), palletMat);
+        deck.position.set((rng() - 0.5) * 0.08, 0.12 + i * 0.16, (rng() - 0.5) * 0.08);
+        deck.rotation.y = (rng() - 0.5) * 0.3;
+        deck.castShadow = S; deck.receiveShadow = S;
+        g.add(deck);
+        for (const bx of [-0.4, 0, 0.4]) {
+          const blk = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.8), palletMat);
+          blk.position.set(bx, 0.05 + i * 0.16, deck.position.z);
+          blk.rotation.y = deck.rotation.y;
+          g.add(blk);
+        }
+      }
+      g.position.set(x, 0, z);
+      g.rotation.y = rotY;
+      scene.add(g);
+      collider(x, z, 1.1, 0.9, 0.12 + n * 0.16);
+      ao(x, z, 0.8);
+    };
+    // distribución: cortes de calle y accesos, lejos del spawn central
+    jersey(6, -24, 0.12);
+    jersey(-7.5, 20, -0.2);
+    jersey(20, 7, Math.PI / 2 + 0.15);
+    sandbagNest(-5, -14, 0.35);
+    sandbagNest(16, -8, -0.5);
+    sandbagNest(-20, 4, Math.PI / 2 - 0.1);
+    chainFence(9, 18, 0.05);
+    chainFence(-18, -22, Math.PI / 2);
+    pallets(-12, 10, 0.4);
+    pallets(24, -18, -0.3);
+  }
+
   // ===== garaje-taller entrable (set-piece industrial como en capturas CoD) =====
   {
     const GX = -36, GZ = -19, GW = 10, GD = 8, GH = 3.4, T = 0.3;
