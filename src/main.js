@@ -949,6 +949,7 @@ function syncSettingsUI() {
   $("set-fixedjoy").checked = settings.fixedjoy;
   $("set-vol").value = settings.vol; $("val-vol").textContent = settings.vol + "%";
   $("set-hud").checked = settings.hud;
+  $("set-shake").value = settings.shake ?? 100; $("val-shake").textContent = (settings.shake ?? 100) + "%";
 }
 
 $("set-difficulty").addEventListener("change", (e) => {
@@ -982,6 +983,7 @@ $("set-lefthanded").addEventListener("change", (e) => { settings.lefthanded = e.
 $("set-fixedjoy").addEventListener("change", (e) => { settings.fixedjoy = e.target.checked; saveSettings(); touch.refreshLayout(); });
 $("set-vol").addEventListener("input", (e) => { settings.vol = +e.target.value; $("val-vol").textContent = settings.vol + "%"; setVolume(settings.vol); saveSettings(); });
 $("set-hud").addEventListener("change", (e) => { settings.hud = e.target.checked; saveSettings(); hud.show(S.mode === "playing"); });
+$("set-shake").addEventListener("input", (e) => { settings.shake = +e.target.value; $("val-shake").textContent = settings.shake + "%"; saveSettings(); });
 
 function applyRendererSize() {
   const pr = Math.min(window.devicePixelRatio || 1, quality.pixelRatio) * (settings.scale / 100) * dynScale;

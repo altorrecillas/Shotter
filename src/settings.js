@@ -1,7 +1,7 @@
 // Ajustes persistentes + perfiles de calidad
 // Versión del juego: se muestra en la esquina del panel de AJUSTES.
 // Súbelo en cada tanda de cambios.
-export const VERSION = "1.41";
+export const VERSION = "1.42";
 const LS_KEY = "shotter_settings_v1";
 const LS_TOUCH = "shotter_touch_v1";
 
@@ -24,6 +24,7 @@ const DEFAULTS = {
   fixedjoy: false,
   vol: 70,
   hud: true,
+  shake: 100,               // % sacudida de cámara (accesibilidad)
   skin: "std",               // skin de armas (se desbloquea por rango)
 };
 

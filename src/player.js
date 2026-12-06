@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { resolveCollision } from "./world.js";
 import { sfx } from "./audio.js";
-import { resolveDifficulty } from "./settings.js";
+import { resolveDifficulty, settings } from "./settings.js";
 
 const EYE_STAND = 1.62;
 const EYE_CROUCH = 1.05;
@@ -203,8 +203,10 @@ export class Player {
     const bobAmp = this.onGround ? Math.min(1, hspeed / SPEED_WALK) * (this.ads ? 0.25 : 1) * (this.sprint ? 1.6 : 1) : 0;
     const bobY = Math.sin(this.bobPhase * 2) * 0.035 * bobAmp;
     const bobX = Math.cos(this.bobPhase) * 0.02 * bobAmp;
-    const shX = (Math.random() - 0.5) * this.shake * 0.06;
-    const shY = (Math.random() - 0.5) * this.shake * 0.06;
+    // la sacudida respeta el ajuste de accesibilidad (0-100 %)
+    const shK = (settings.shake ?? 100) / 100;
+    const shX = (Math.random() - 0.5) * this.shake * 0.06 * shK;
+    const shY = (Math.random() - 0.5) * this.shake * 0.06 * shK;
 
     // inclinación al strafe (roll lateral estilo shooter)
     const lateral = this.vel.x * Math.cos(this.yaw) + this.vel.z * Math.sin(this.yaw);
