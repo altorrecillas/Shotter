@@ -2612,6 +2612,53 @@ export function createWorld(scene, quality) {
         }
       };
     }
+    // ===== letreros de neón: los comercios del barrio se encienden de noche =====
+    {
+      world._neonMats = [];
+      const signTex = (txt, hue) => {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 96;
+        const g2 = c.getContext("2d");
+        g2.fillStyle = "#0a0a0c";
+        g2.fillRect(0, 0, 256, 96);
+        // marco del tubo
+        g2.strokeStyle = `hsl(${hue}, 90%, 62%)`;
+        g2.lineWidth = 5; g2.lineJoin = "round";
+        g2.strokeRect(8, 8, 240, 80);
+        // texto con halo (el tubo de neón ardido)
+        g2.font = "bold 40px sans-serif";
+        g2.textAlign = "center"; g2.textBaseline = "middle";
+        g2.shadowColor = `hsl(${hue}, 95%, 60%)`;
+        g2.shadowBlur = 16;
+        g2.fillStyle = `hsl(${hue}, 100%, 82%)`;
+        g2.fillText(txt, 128, 50);
+        g2.fillText(txt, 128, 50); // doble pasada: el halo arde más
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+      };
+      const signs = [
+        ["FARMACIA", 130, -34, 2.6, -27.9, 0],       // bloque A hacia la avenida
+        ["POLLO BRASA", 25, 8, 2.6, 9.46, Math.PI],  // bloque K hacia el sur
+        ["CIBER", 200, 30.96, 2.4, 26, -Math.PI / 2],
+        ["PANADERÍA", 45, -52.96, 2.4, -10, Math.PI / 2],
+        ["TABAC", 320, -18, 2.2, 27.9, Math.PI],
+        ["BAR LA ESQ.", 280, 20, 2.4, -27.9, 0],
+      ];
+      for (const [txt, hue, x, y, z, ry] of signs) {
+        const mat = new THREE.MeshStandardMaterial({
+          map: signTex(txt, hue),
+          emissive: 0xffffff, emissiveMap: signTex(txt, hue),
+          emissiveIntensity: 0, transparent: false,
+          polygonOffset: true, polygonOffsetFactor: -2,
+        });
+        world._neonMats.push(mat);
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.82), mat);
+        m.position.set(x, y, z);
+        m.rotation.y = ry;
+        scene.add(m);
+      }
+    }
   }
 
   // ===== ciclo de hora del día (día → atardecer → noche) =====
@@ -2670,6 +2717,8 @@ export function createWorld(scene, quality) {
     world.todK = k;
     applyFog();
     lampHeadMat.emissiveIntensity = 0.4 + night * 2.6;
+    // los letreros de neón del barrio arden solo de noche
+    for (const nm of world._neonMats || []) nm.emissiveIntensity = night * 1.6;
     glowMat.opacity = night * 0.6;
     lampConeMat.opacity = night * 0.055; // cono de luz de farola
     for (const c of world.lampCones) c.visible = night > 0.01;
