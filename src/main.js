@@ -1148,12 +1148,16 @@ function boot() {
   $("loading").classList.add("hidden");
   frame();
 
-  // menú: órbita suave
+  // menú: fly-by cinematográfico a nivel de calle por la avenida principal,
+  // con un vaivén suave de altura y la mirada hacia el horizonte
   const menuTick = () => {
     if (S.mode === "menu") {
-      const t = performance.now() * 0.00006;
-      camera.position.set(Math.sin(t) * 52, 24 + Math.sin(t * 1.7) * 4, Math.cos(t) * 52);
-      camera.lookAt(0, 3, 0);
+      weapons.active.setVisible(false); // sin arma en el menú (reset() la devuelve al jugar)
+      const t = performance.now() * 0.000045;
+      const x = Math.sin(t) * 46;
+      const ahead = Math.sin(t + 0.22) * 46;
+      camera.position.set(x, 5.5 + Math.sin(t * 2.3) * 1.6, 2.5 + Math.sin(t * 0.6) * 2);
+      camera.lookAt(ahead, 4.2 + Math.sin(t * 1.4), 0);
     }
     requestAnimationFrame(menuTick);
   };
