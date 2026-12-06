@@ -44,6 +44,7 @@ const TYPES = {
   rifle:    { speed: 1.0,  hp: 1.0,  acc: 1.0,  range: 48, prefMin: 10, prefMax: 20, dmg: 1.0, burstMin: 2, burstMax: 4, color: null },
   rusher:   { speed: 1.8,  hp: 0.65, acc: 0.8,  range: 24, prefMin: 3,  prefMax: 9,  dmg: 0.75, burstMin: 4, burstMax: 7, color: 0x8a4030 },
   marksman: { speed: 0.55, hp: 1.3,  acc: 1.6,  range: 80, prefMin: 26, prefMax: 42, dmg: 2.0, burstMin: 1, burstMax: 1, color: 0x46523e },
+  breacher: { speed: 1.2,  hp: 0.85, acc: 0.95, range: 17, prefMin: 4,  prefMax: 10, dmg: 0.9, burstMin: 1, burstMax: 2, color: 0x6a4a35, pellets: 5 },
   dog:      { speed: 1.85, hp: 0.42, acc: 1.0,  range: 0,  prefMin: 0,  prefMax: 0,  dmg: 1.0, burstMin: 0, burstMax: 0, color: null },
   boss:     { speed: 0.62, hp: 8.0,  acc: 1.25, range: 42, prefMin: 5,  prefMax: 12, dmg: 1.4, burstMin: 5, burstMax: 9, color: 0x6b2323 },
 };
@@ -491,7 +492,8 @@ class Enemy {
     // rifle distinto por clase (el nodo 'gun' del GLB): el tirador lleva
     // un cañón largo, el agresivo un arma corta
     if (this.parts.gun) {
-      const gs = type === "marksman" ? 1.35 : type === "rusher" ? 0.8 : 1;
+      const gs = type === "marksman" ? 1.35 : type === "rusher" ? 0.8
+        : type === "breacher" ? 0.9 : 1;
       this.parts.gun.scale.setScalar(gs);
     }
 
@@ -963,56 +965,62 @@ class Enemy {
     this.armKick = 1; // sube el cañón con el disparo
 
     const eye = player.getEyePos();
-    const spread = (1 - this.accuracy) * 0.09 + dist * 0.0009;
-    const dir = eye.clone().sub(muzzle).normalize();
-    dir.x += (rng() - 0.5) * spread;
-    dir.y += (rng() - 0.5) * spread * 0.7;
-    dir.z += (rng() - 0.5) * spread;
-    dir.normalize();
-
-    // ¿alcanza? rayar contra el mundo para el punto de impacto
-    const rc = new THREE.Raycaster(muzzle, dir, 0.1, 120);
-    const hits = rc.intersectObjects(this.manager.shootBlockers, false);
-    let endPoint = muzzle.clone().addScaledVector(dir, 120);
+    // el escopetero abre abanico de perdigones; el resto, un solo tiro
+    const pellets = this.T.pellets || 1;
     let hitPlayer = false;
+    for (let p = 0; p < pellets; p++) {
+      const spread = (1 - this.accuracy) * 0.09 + dist * 0.0009 + (pellets > 1 ? 0.05 : 0);
+      const dir = eye.clone().sub(muzzle).normalize();
+      dir.x += (rng() - 0.5) * spread;
+      dir.y += (rng() - 0.5) * spread * 0.7;
+      dir.z += (rng() - 0.5) * spread;
+      dir.normalize();
+      // la escopeta enemiga tiene alcance corto: los perdigones caen lejos
+      const maxD = pellets > 1 ? 26 : 120;
 
-    // esfera aproximada del jugador
-    const toP = eye.clone().sub(muzzle);
-    const t = THREE.MathUtils.clamp(toP.dot(dir), 0, 120);
-    const closest = muzzle.clone().addScaledVector(dir, t);
-    if (closest.distanceTo(eye) < 0.55 && (!hits.length || t < hits[0].distance)) {
-      hitPlayer = true;
-      endPoint = eye.clone();
-    } else if (hits.length) {
-      endPoint = hits[0].point;
+      // ¿alcanza? rayar contra el mundo para el punto de impacto
+      const rc = new THREE.Raycaster(muzzle, dir, 0.1, maxD);
+      const hits = rc.intersectObjects(this.manager.shootBlockers, false);
+      let endPoint = muzzle.clone().addScaledVector(dir, maxD);
+
+      // esfera aproximada del jugador
+      const toP = eye.clone().sub(muzzle);
+      const t = THREE.MathUtils.clamp(toP.dot(dir), 0, maxD);
+      const closest = muzzle.clone().addScaledVector(dir, t);
+      if (closest.distanceTo(eye) < 0.55 && (!hits.length || t < hits[0].distance)) {
+        hitPlayer = true;
+        endPoint = eye.clone();
+      } else if (hits.length) {
+        endPoint = hits[0].point;
+      }
+
+      this.manager.fx.tracer(muzzle, endPoint, 0xffb060);
+      // panorama según la posición relativa del tirador
+      const toE = endPoint.clone().sub(eye);
+      const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      const pan = toE.normalize().dot(camRight);
+      if (p === 0 || pellets > 1) sfx.enemyShot(dist, pan);
+
+      if (hitPlayer) {
+        const dmg = (7 + rng() * 7 + this.manager.wave * 0.5) * this.T.dmg * this.diff.dmg;
+        this.manager.onPlayerHit(dmg, this.pos.clone());
+      } else {
+        // la bala silba al pasar rozando la cabeza (muy cerca del jugador)
+        const missD = closest.distanceTo(eye);
+        if (missD < 3.2) sfx.whiz(pan);
+        // si el tiro da en un barril, también lo daña (las bandas se cruzan a balazos)
+        const ud0 = hits.length ? hits[0].object.userData : null;
+        if (ud0 && ud0.barrel && !ud0.barrel.dead && this.manager.onBarrelHit) {
+          this.manager.onBarrelHit(ud0.barrel, pellets > 1 ? 4 : 12);
+        }
+        const n = hits.length && hits[0].face ? hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld) : dir.clone().negate();
+        this.manager.fx.impact(endPoint, n, "world");
+      }
     }
-
-    this.manager.fx.tracer(muzzle, endPoint, 0xffb060);
     this.manager.fx.smoke(muzzle, 0.22);
     // fogonazo compartido: la luz parpadea en el cañón del tirador
     this.manager.flashLight.position.copy(muzzle);
     this.manager.flashT = 0.09;
-    // panorama según la posición relativa del tirador
-    const toE = endPoint.clone().sub(player.getEyePos());
-    const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-    const pan = toE.normalize().dot(camRight);
-    sfx.enemyShot(dist, pan);
-
-    if (hitPlayer) {
-      const dmg = (7 + rng() * 7 + this.manager.wave * 0.5) * this.T.dmg * this.diff.dmg;
-      this.manager.onPlayerHit(dmg, this.pos.clone());
-    } else {
-      // la bala silba al pasar rozando la cabeza (muy cerca del jugador)
-      const missD = closest.distanceTo(eye);
-      if (missD < 3.2) sfx.whiz(pan);
-      // si el tiro da en un barril, también lo daña (las bandas se cruzan a balazos)
-      const ud0 = hits.length ? hits[0].object.userData : null;
-      if (ud0 && ud0.barrel && !ud0.barrel.dead && this.manager.onBarrelHit) {
-        this.manager.onBarrelHit(ud0.barrel, 12);
-      }
-      const n = hits.length && hits[0].face ? hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld) : dir.clone().negate();
-      this.manager.fx.impact(endPoint, n, "world");
-    }
   }
 
   dispose() {
@@ -1150,7 +1158,10 @@ export class EnemyManager {
       let type = "rifle";
       const r = rng();
       if (WO && WO.only) type = WO.only;
-      else if (w >= 6) type = r < 0.40 ? "rifle" : r < 0.62 ? "rusher" : r < 0.82 ? "marksman" : "dog";
+      // desde la 5 se cuela el escopetero (breacher); los perros siguen desde la 6
+      else if (w >= 8) type = r < 0.32 ? "rifle" : r < 0.50 ? "rusher" : r < 0.64 ? "marksman" : r < 0.80 ? "breacher" : "dog";
+      else if (w >= 6) type = r < 0.38 ? "rifle" : r < 0.58 ? "rusher" : r < 0.74 ? "marksman" : r < 0.86 ? "breacher" : "dog";
+      else if (w >= 5) type = r < 0.45 ? "rifle" : r < 0.70 ? "rusher" : r < 0.88 ? "marksman" : "breacher";
       else if (w >= 4) type = r < 0.45 ? "rifle" : r < 0.75 ? "rusher" : "marksman";
       else if (w >= 2) type = r < 0.68 ? "rifle" : "rusher";
       // desde la oleada 8 puede aparecer un élite dorado (hasta 1 de cada oleada)
