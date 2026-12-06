@@ -1161,8 +1161,14 @@ function frame() {
     grenades.update(gdt);
 
     // la granada cocinada en la mano: pasa sola si te quedas muy quieto
+    const ncook = document.getElementById("nade-cook");
     if (cooking) {
       cookT += gdt;
+      if (ncook) {
+        ncook.classList.remove("hidden");
+        document.getElementById("nade-cook-fill").style.width =
+          Math.min(100, (cookT / (FUSE_NADE - 0.35)) * 100) + "%";
+      }
       if (cookT >= FUSE_NADE - 0.35) {
         cooking = false;
         if (grenades.canThrow() && player.alive) {
@@ -1171,6 +1177,8 @@ function frame() {
           hud.setGrenades(grenades.count);
         }
       }
+    } else if (ncook) {
+      ncook.classList.add("hidden");
     }
 
     // cuerpo a cuerpo
