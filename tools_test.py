@@ -323,6 +323,16 @@ def run_desktop(browser, url, shots):
           buff_ok >= 2 and buff_end["dmg2"] > 0 and buff_end["rapid"] > 0 and buff_end["rate"] < 1,
           f"drop={buff_ok} {buff_end}")
 
+    # música adaptativa: la intensidad sube cuando hay enemigos vivos
+    mus_a = page.evaluate("__SHOTTER__.getMusic()")
+    page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      S.enemies.spawnWave(4, S.player.pos);
+    })()""")
+    page.wait_for_timeout(3500)
+    mus_b = page.evaluate("__SHOTTER__.getMusic()")
+    check("la música sube con la tensión del combate", mus_b > mus_a + 0.03, f"{mus_a} -> {mus_b}")
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;

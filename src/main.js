@@ -22,7 +22,7 @@ import { Grenades } from "./grenades.js";
 import { Pickups } from "./pickups.js";
 import { HUD, isTouchDevice } from "./hud.js";
 import { TouchControls } from "./touch.js";
-import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone, setRain, thunder } from "./audio.js";
+import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone, setRain, thunder, setCombatIntensity, musicLevel } from "./audio.js";
 
 // ---------------- estado global ----------------
 const S = {
@@ -625,6 +625,7 @@ function startGame() {
   S.score = 0; S.kills = 0; S.streak = 0; S.wave = 0;
   S.hs = 0; S.eliteKills = 0; S.bossKills = 0; runXp = 0;
   buffs.dmg2 = 0; buffs.rapid = 0; weapons.setRate(1);
+  S.musicSm = 0; S.musicLast = -1;
   refreshXpHud();
   hud.hideBoss();
   S.tod = 0; S.todTarget = 0; S.slowT = 0; S.deathCam = null;
@@ -967,6 +968,20 @@ function frame() {
     }
     if (buffs.dmg2 > 0) buffs.dmg2 = Math.max(0, buffs.dmg2 - gdt);
     hud.setBuffs(buffs.dmg2, buffs.rapid);
+
+    // --- música adaptativa: la tensión sube con bots vivos, el jefe y la vida baja
+    {
+      const aliveN = enemies.enemies.reduce((n, e) => n + (e.alive ? 1 : 0), 0);
+      const bossOn = enemies.enemies.some((e) => e.boss && e.alive);
+      const tgt = THREE.MathUtils.clamp(
+        Math.min(0.55, aliveN * 0.09) + (bossOn ? 0.3 : 0)
+        + (player.health < 35 ? (1 - player.health / 35) * 0.35 : 0), 0, 1);
+      S.musicSm = (S.musicSm || 0) + (tgt - (S.musicSm || 0)) * Math.min(1, dt * 0.7);
+      if (Math.abs(S.musicSm - (S.musicLast ?? -1)) > 0.06) {
+        S.musicLast = S.musicSm;
+        setCombatIntensity(S.musicSm);
+      }
+    }
     fx.update(gdt);
     updateWaves(gdt);
 
@@ -1115,6 +1130,7 @@ window.__SHOTTER__ = {
   spawnBoss: (w) => enemies.spawnBoss(player.pos, w || Math.max(1, S.wave)),
   killEnemy: (e) => onFireResult({ enemy: e, damage: 9999, headshot: true, point: e.pos.clone() }),
   getCareer: () => ({ ...career, runXp, rank: rankInfo(career.xp).name }),
+  getMusic: () => musicLevel(),
   buffs,
   errors: [],
 };

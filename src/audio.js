@@ -200,6 +200,17 @@ export function startAmbient() {
 }
 
 export function stopAmbient() {
+  // la música también se apaga (el pulso no debe seguir sonando)
+  if (music) {
+    if (music.pulseTimer) clearInterval(music.pulseTimer);
+    const t = ctx ? ctx.currentTime : 0;
+    music.droneG.gain.setTargetAtTime(0, t, 0.3);
+    const m = music; music = null;
+    setTimeout(() => {
+      try { m.o1.stop(); m.o2.stop(); } catch { /* ya parados */ }
+      try { m.droneG.disconnect(); } catch { /* ya fuera */ }
+    }, 1500);
+  }
   if (!ambient) return;
   try { ambient.src.stop(); ambient.lfo.stop(); } catch { /* ya parado */ }
   ambient = null;
@@ -232,6 +243,48 @@ export function setAmbientTone(k) {
   ambient.g.gain.setTargetAtTime(0.05 - night * 0.022, t, 0.6);
   crickets(night > 0.5);
 }
+
+// ---------------- música adaptativa ----------------
+// Capas procedurales que suben con la tensión del combate: un dron grave
+// constante y un pulso de tambor cuya velocidad y volumen siguen a la intensidad.
+let music = null; // { droneG, filt, level, pulseTimer }
+
+function _ensureMusic() {
+  if (music || !ensure()) return;
+  // dron: dos sierras desafinadas por un lowpass cerrado
+  const o1 = ctx.createOscillator(); o1.type = "sawtooth"; o1.frequency.value = 55;
+  const o2 = ctx.createOscillator(); o2.type = "sawtooth"; o2.frequency.value = 55.7;
+  const filt = ctx.createBiquadFilter();
+  filt.type = "lowpass"; filt.frequency.value = 140; filt.Q.value = 1.2;
+  const droneG = ctx.createGain(); droneG.gain.value = 0;
+  o1.connect(filt); o2.connect(filt); filt.connect(droneG); droneG.connect(master);
+  o1.start(); o2.start();
+  music = { o1, o2, droneG, filt, level: 0, pulseTimer: null };
+}
+
+// intensidad 0..1: 0 silencio, 1 máximo peligro (jefe + poca vida + muchos bots)
+export function setCombatIntensity(v) {
+  _ensureMusic();
+  if (!music) return;
+  const t = ctx.currentTime;
+  music.level = v;
+  music.droneG.gain.setTargetAtTime(v * 0.055, t, 0.8);
+  music.filt.frequency.setTargetAtTime(140 + v * 260, t, 0.8);
+  // pulso: golpe grave cada vez más rápido y fuerte
+  if (music.pulseTimer) { clearInterval(music.pulseTimer); music.pulseTimer = null; }
+  if (v > 0.25) {
+    const period = Math.round(900 - v * 420); // ms entre pulsos
+    music.pulseTimer = setInterval(() => {
+      if (!music || !ambient) return;
+      tone(62, 0.16, { gain: 0.05 + music.level * 0.09, type: "sine", slide: 40 });
+      if (music.level > 0.6 && Math.random() < 0.5) {
+        tone(124, 0.1, { gain: 0.03 + music.level * 0.05, type: "triangle", slide: 90 });
+      }
+    }, period);
+  }
+}
+
+export function musicLevel() { return music ? music.level : 0; }
 
 // trueno: rodar grave de ruido filtrado que llega segundos después del destello
 export function thunder(delay = 0) {

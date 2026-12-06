@@ -120,6 +120,20 @@ Tres niveles seleccionables en Ajustes (persisten):
   dispara ráfagas más largas.
 - Al caer: onda de choque final, XP gordo (+1200) y botín garantizado.
 
+### Oleadas especiales, potenciadores y música adaptativa
+- **Oleadas especiales** (desde la 3, sin jefe): noche cerrada, tormenta, escuadrón
+  de tiradores o presa rápida (más bots, más veloces). Banner de aviso al empezar.
+- **IA táctica**: parte de la escuadra flanquea en vez de cargar en línea recta y
+  otros se repliegan a cobertura tras recibir fuego; los agresivos te lanzan
+  **granadas** en arco (con aviso en pantalla y fuego amigo entre bots).
+- **Potenciadores** que sueltan los élités y el jefe: cristal rojo de **daño ×2**
+  (15 s) y cristal cian de **cadencia rápida** (10 s), con cuenta atrás en el HUD.
+- **Skins de armas** desbloqueables por rango (Desierto, Lobo urbano, Carmesí, Oro)
+  con candado en Ajustes.
+- **Música adaptativa** procedural: un dron grave y un pulso de tambor que suben de
+  velocidad y volumen con la tensión (bots vivos, jefe presente, vida baja).
+- **Cámara de muerte** cinematográfica: órbita lenta alrededor del caer.
+
 ### Calidad gráfica
 Perfiles *automática / baja / media / alta / extrema* (sombras 1–4K, bloom, MSAA, SMAA, resolución
 50–150 % ajustable). La automática elige según hardware.
@@ -157,7 +171,7 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **66 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **68 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **carrera (XP y rango)**, daño, pausa, game over, ajustes, calidad, y en móvil emulado:
 los 8 botones, joystick, mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
@@ -168,7 +182,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **66/66 en verde**, 0 errores de consola.
+Estado: **68/68 en verde**, 0 errores de consola.
 
 ## Estructura
 
