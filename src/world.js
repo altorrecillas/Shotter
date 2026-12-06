@@ -1184,6 +1184,9 @@ export function createWorld(scene, quality) {
     scene.add(s);
     world.lampGlows.push(s);
   }
+  // una farola averiada: su resplandor titila con material propio (main.js lo anima)
+  world.lampGlows[5].material = glowMat.clone();
+  world.badGlow = world.lampGlows[5];
   const fogBaseNear = quality.fogNear, fogBaseFar = quality.fogFar;
   const sunDay = new THREE.Color(0xffe2b8), sunDusk = new THREE.Color(0xff9a50), sunNight = new THREE.Color(0x9fb6ff);
   const hemiDaySky = new THREE.Color(0xcfe0f2), hemiDuskSky = new THREE.Color(0x8a6a7a), hemiNightSky = new THREE.Color(0x16203a);
@@ -1222,6 +1225,8 @@ export function createWorld(scene, quality) {
       n.base = THREE.MathUtils.clamp((k - 0.8) / 0.4, 0, 1);
       n.mesh.visible = n.base > 0.02;
     }
+    // los anuncios de azotea también se iluminan
+    for (const m of world.adMats) m.emissiveIntensity = Math.max(0, k - 0.4) * 0.5;
     // el horizonte lejano se tiñe con la hora
     tmpC.set(0x8fa3b8).lerp(new THREE.Color(0x5a4a55), Math.min(1, k)).lerp(new THREE.Color(0x0a0e1a), night);
     world.skylineMat.color.copy(tmpC);
@@ -1407,6 +1412,49 @@ export function createWorld(scene, quality) {
       m.visible = false;
       scene.add(m);
       world.neons.push({ mat, mesh: m, phase: rng() * 7 });
+    }
+  }
+
+  // ===== letreros publicitarios en azoteas =====
+  {
+    function adTexture(word, bg, fg) {
+      return canvasTexture(256, (g, s) => {
+        g.fillStyle = bg; g.fillRect(0, 0, s, s);
+        g.fillStyle = fg;
+        g.font = "bold 56px 'Arial Black', sans-serif";
+        g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText(word, s / 2, s / 2 - s * 0.04);
+        g.fillStyle = "rgba(0,0,0,0.3)";
+        g.fillRect(0, s * 0.8, s, s * 0.2);
+      });
+    }
+    const ads = [
+      { word: "ARENA", bg: "#2e4258", fg: "#f0d070", x: -38, z: -34, h: 9, ry: Math.PI / 4 },
+      { word: "ZONA 7", bg: "#54303f", fg: "#f0ead8", x: 40, z: 30, h: 10, ry: -Math.PI / 4 },
+    ];
+    world.adMats = [];
+    for (const a of ads) {
+      const tex = adTexture(a.word, a.bg, a.fg);
+      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 });
+      // de noche el anuncio se ilumina como un rótulo luminoso
+      mat.emissive = new THREE.Color(0xffffff);
+      mat.emissiveMap = tex;
+      mat.emissiveIntensity = 0;
+      world.adMats.push(mat);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(7, 3.5, 0.2), mat);
+      board.position.set(a.x, a.h + 3.5, a.z);
+      board.rotation.y = a.ry;
+      board.castShadow = S;
+      scene.add(board);
+      world.rayTargets.push(board);
+      // dos postes hasta la azotea
+      const ca = Math.cos(a.ry), sa = Math.sin(a.ry);
+      for (const off of [-2.3, 2.3]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.4, 6), metalDark);
+        pole.position.set(a.x + ca * off, a.h + 1.2, a.z - sa * off);
+        pole.castShadow = S;
+        scene.add(pole);
+      }
     }
   }
 

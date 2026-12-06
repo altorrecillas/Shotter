@@ -827,6 +827,12 @@ function frame() {
         const cut = Math.sin(ct * 3.1 + n.phase) > 0.995;
         n.mat.opacity = n.base * (cut ? 0.25 : 0.9 + Math.sin(ct * 47 + n.phase) * 0.06);
       }
+      // farola averiada: titileo irregular de noche
+      if (world.badGlow && world.badGlow.visible) {
+        const nightAmt = Math.max(0, Math.min(1, S.tod - 1));
+        const flick = Math.sin(ct * 29.7) > -0.2 && Math.sin(ct * 3.3 + 2) < 0.92 ? 1 : 0.12;
+        world.badGlow.material.opacity = nightAmt * 0.6 * flick;
+      }
     }
 
     // glare del sol: posición en pantalla + visibilidad (se apaga de noche)
