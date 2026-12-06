@@ -530,6 +530,27 @@ def run_desktop(browser, url, shots):
     })()""")
     check("el ataque aéreo barre un grupo denso",
           strike_ok.get("skip") or strike_ok.get("strike"), str(strike_ok))
+
+    # anuncios multi-baja: tres bajas seguidas disparan DOBLE y TRIPLE BAJA
+    multi_ok = page.evaluate("""(async () => {
+      const S = window.__SHOTTER__;
+      for (let i = 0; i < 3; i++) S.spawnWave(1);
+      for (let i = 0; i < 40; i++) {
+        await new Promise(r => setTimeout(r, 200));
+        if (S.enemies.alive >= 3) break;
+      }
+      const vivos = S.enemies.enemies.filter(e => e.alive).slice(0, 3);
+      for (const e of vivos) S.killEnemy(e);
+      await new Promise(r => setTimeout(r, 400));
+      const pops = document.querySelectorAll("#multi-pop .mk-item").length;
+      return { kills: vivos.length, pops };
+    })()""")
+    check("las bajas encadenadas saltan como multi-baja",
+          multi_ok["kills"] >= 3 and multi_ok["pops"] >= 1, str(multi_ok))
+    page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      for (const e of S.enemies.enemies) if (e.alive) S.killEnemy(e);
+    })()""")
     # limpieza: la horda del test dejaría el render a tontona y estorbaría
     # los tests posteriores (regeneración, pausa…)
     page.evaluate("""(() => {
