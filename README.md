@@ -53,7 +53,7 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **Barriles explosivos** por el mapa: un par de disparos los revienta, dañan a
   enemigos y jugador, dejan quemadura y **detonan a los barriles vecinos** (efecto cadena).
 
-### Enemigos (3 clases)
+### Enemigos (4 clases + perro + jefe)
 - Soldados **modelados en Blender** con equipo táctil detallado: casco balístico con raíles,
   shroud de NVG y bolsa trasera, gafas con correa, headset con micrófono, chaleco de placas
   modulares con webbing MOLLE, bolsas de cargador y granadas, botiquín IFAK, mochila con rollo,
@@ -66,6 +66,8 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **Rifle**: equilibrado, avanza y hostiga en strafe.
 - **Agresivo** (rojo): rápido, baja vida, entra a quemarropa con ráfagas largas.
 - **Tirador** (verde): lento, precisión alta, dispara a 80 m, daño pesado.
+- **Escopetero** (ocre): desde la oleada 5 avanza a media carga y abre un abanico de
+  perdigones demoledor a quemarropa.
 - Línea de visión real contra el escenario, barras de vida, animación de marcha, **camuflaje que
   cambia por oleada**, retroceso de arma en las ráfagas, sacudida al impactar y cabeza que sigue
   al jugador.
