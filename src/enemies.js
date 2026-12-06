@@ -470,6 +470,9 @@ class Enemy {
     // perro: temporizadores de mordisco y embestida
     this.biteT = 1.2;
     this.lungeT = 0;
+    // culatazazo: temporizador y animación del golpe del agresivo
+    this.meleeT = 1.0;
+    this._swing = 0;
     if (this.dog) {
       sfx.dog(); // avisa de que entra un perro
       // la manada a veces aúlla al entrar
@@ -754,13 +757,15 @@ class Enemy {
     if (!this.dog) {
       // pose de "listo": codos pegados al cuerpo, manos juntas sobre el guardamanos
       this.parts.armL.rotation.x = 0.95 - sw * 0.06 * mv + breathe + this.armKick * 0.10;
-      this.parts.armR.rotation.x = 0.85 + this.armKick * 0.35;
+      this.parts.armR.rotation.x = 0.85 + this.armKick * 0.35 - this._swing * 1.15;
       this.parts.armL.rotation.z = 0.5;
-      this.parts.armR.rotation.z = -0.3;
+      this.parts.armR.rotation.z = -0.3 - this._swing * 0.25;
       if (this.parts.elbowL) {
         this.parts.elbowL.rotation.x = 0.55 + breathe;
-        this.parts.elbowR.rotation.x = 0.85 + this.armKick * 0.25;
+        this.parts.elbowR.rotation.x = 0.85 + this.armKick * 0.25 - this._swing * 0.55;
       }
+      // el golpe gira el torso (el hombro entra en la culatazada)
+      this.parts.torso.rotation.y += this._swing * 0.35;
     } else if (this.lungeT > 0) {
       // embestida: el perro se estira hacia delante al morder (el ángulo se
       // aplica más abajo, donde el resto de animaciones no lo pisan)
@@ -794,6 +799,18 @@ class Enemy {
 
     // --- disparo ---
     this.fireTimer -= dt;
+    // culatazazo: el agresivo te golpea la cara a quemarropa (sin disparar)
+    if (!this.dog && !this.boss && dist < 2.2) {
+      this.meleeT -= dt;
+      if (this.meleeT <= 0) {
+        this.meleeT = 1.5 + rng() * 0.6;
+        this._swing = 1;
+        const dmg = (6 + rng() * 4 + this.manager.wave * 0.5) * this.diff.dmg;
+        this.manager.onPlayerHit(Math.round(dmg), this.pos.clone());
+        sfx.knifeHit();
+      }
+    }
+    this._swing = Math.max(0, (this._swing || 0) - dt * 2.6);
     // granada del agresivo: si te tiene clavado a media distancia, la lanza
     if (this.type === "rusher" && this.hasLOS && dist > 6 && dist < 22) {
       this.nadeT -= dt;
