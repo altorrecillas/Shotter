@@ -553,6 +553,7 @@ class Enemy {
     if (this.hp <= 0) {
       this.alive = false;
       this.dying = 0;
+      if (this.dog) sfx.dogDeath(); // el perro se queja al caer
       // caída mortal: dirección y eje aleatorios (cuerpo hacia el frente o
       // hacia atrás), conservando el girasol hacia el jugador
       this.deathYaw = this.group.rotation.y;
@@ -861,6 +862,14 @@ class Enemy {
     }
     // con banco de niebla espeso, la escuadra apenas se compromete a distancia
     const fogK = 1 - (this.manager.world?.weather?.fog || 0) * 0.55;
+    // grito de acometida: el escopetero avisa cuando entra a quemarropa
+    if (this.type === "breacher" && this.alive) {
+      this.pushT = (this.pushT ?? 4 + rng() * 6) - dt;
+      if (this.pushT <= 0) {
+        this.pushT = 9 + rng() * 7;
+        if (dist < 15 && this.hasLOS) sfx.pushShout();
+      }
+    }
     if (this.hasLOS && !this.dog && dist < this.fireRange * fogK && this.fireTimer <= 0) {
       // recargando: no dispara, el arma baja mientras cambia el cargador
       if (this.reloadT > 0) {

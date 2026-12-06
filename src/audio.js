@@ -284,6 +284,17 @@ export const sfx = {
     tone(150, 0.4, { gain: 0.22, type: "sawtooth", slide: 85 });
     noise(0.35, { gain: 0.12, freq: 450, decay: 0.3 });
   },
+  // el perro cae: gemido corto que se apaga (final de la carga)
+  dogDeath() {
+    tone(220, 0.35, { gain: 0.2, type: "sawtooth", slide: 90, attack: 0.05 });
+    noise(0.2, { gain: 0.1, freq: 600, decay: 0.2 });
+  },
+  // grito de acometida del escopetero (voz grave rasgada, sin letra)
+  pushShout() {
+    tone(190, 0.28, { gain: 0.22, type: "sawtooth", slide: 120, attack: 0.03 });
+    tone(285, 0.22, { gain: 0.12, type: "square", slide: 160, attack: 0.03 });
+    noise(0.12, { gain: 0.08, freq: 900, decay: 0.12 });
+  },
   // mordisco: chapoteo seco de mandíbula + golpe grave
   dogBite() {
     noise(0.07, { gain: 0.5, freq: 1100, decay: 0.06 });
