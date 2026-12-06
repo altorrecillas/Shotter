@@ -825,8 +825,10 @@ export class Weapon {
       const o = Math.max(0, this.flashT / 0.045);
       this.vm.flash.material.opacity = o;
       this.vm.flash.material.rotation = Math.random() * Math.PI;
-      this.vm.flash.scale.setScalar(0.24 + Math.random() * 0.14);
-      this.vm.flashLight.intensity = o * 14;
+      // la M-249 truena más: fogonazo mayor y luz más intensa
+      const fs = this.def.id === "lmg" ? 0.36 : this.def.id === "shotgun" ? 0.30 : 0.24;
+      this.vm.flash.scale.setScalar(fs + Math.random() * (fs * 0.6));
+      this.vm.flashLight.intensity = o * (this.def.id === "lmg" ? 18 : 14);
     } else {
       this.vm.flash.material.opacity = 0;
       this.vm.flashLight.intensity = 0;
