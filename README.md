@@ -111,6 +111,15 @@ Tres niveles seleccionables en Ajustes (persisten):
   la partida, el progreso al siguiente rango y el registro de vida (partidas, bajas,
   headshots, mejor oleada).
 
+### Jefe: COLOSUS (cada 5 oleadas)
+- Un gigante carmesí de 2,7 m con **barra de vida propia** en el HUD, que entra
+  rugiendo entre polvo mientras su escolta te rodea.
+- **Pisotón**: si te acercas a 5 m levanta el pie y golpea el suelo — onda de choque
+  que te daña y empuja.
+- **Furia**: por debajo del 30 % de vida arde en rojo, carga un 50 % más rápido y
+  dispara ráfagas más largas.
+- Al caer: onda de choque final, XP gordo (+1200) y botín garantizado.
+
 ### Calidad gráfica
 Perfiles *automática / baja / media / alta / extrema* (sombras 1–4K, bloom, MSAA, SMAA, resolución
 50–150 % ajustable). La automática elige según hardware.
@@ -148,7 +157,7 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **57 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **60 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **carrera (XP y rango)**, daño, pausa, game over, ajustes, calidad, y en móvil emulado:
 los 8 botones, joystick, mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
@@ -159,7 +168,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **57/57 en verde**, 0 errores de consola.
+Estado: **60/60 en verde**, 0 errores de consola.
 
 ## Estructura
 

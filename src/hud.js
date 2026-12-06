@@ -137,11 +137,24 @@ export class HUD {
     this.el.xpFill.style.width = Math.round(pct * 100) + "%";
   }
 
-  kill(headshot, streak = 0, elite = false) {
+  // barra de vida del jefe (frac 0..1; enraged la pinta en rojo vivo)
+  setBoss(frac, enraged = false) {
+    const w = document.getElementById("boss-wrap");
+    w.classList.remove("hidden");
+    w.classList.toggle("enraged", enraged);
+    document.getElementById("boss-fill").style.width = Math.max(0, frac * 100) + "%";
+  }
+
+  hideBoss() {
+    document.getElementById("boss-wrap").classList.add("hidden");
+  }
+
+  kill(headshot, streak = 0, elite = false, boss = false) {
     const item = document.createElement("div");
     item.className = "kf-item";
     const extra = streak >= 3 ? ` <b>¡RACHA x${streak}!</b>` : "";
-    const who = elite ? '<span class="hs">★ ÉLITE</span>' : "ENEMIGO";
+    const who = boss ? '<span class="hs">⚠ COLOSUS</span>'
+      : elite ? '<span class="hs">★ ÉLITE</span>' : "ENEMIGO";
     item.innerHTML = `<b>TÚ</b> ${headshot ? '<span class="hs">[⊕]</span>' : "→"} ${who}${extra}`;
     this.el.killfeed.prepend(item);
     while (this.el.killfeed.children.length > 4) this.el.killfeed.lastChild.remove();

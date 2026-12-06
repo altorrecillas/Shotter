@@ -175,6 +175,12 @@ export const sfx = {
   },
   click() { tone(900, 0.04, { gain: 0.15, type: "square", slide: 700 }); },
   gameover() { tone(300, 1.2, { gain: 0.3, type: "sawtooth", slide: 60 }); },
+  bossroar() {
+    // rugido grave del COLOSUS: sierra descendente + golpe de aire
+    tone(82, 0.9, { gain: 0.5, type: "sawtooth", slide: 46 });
+    noise(0.6, { gain: 0.3, freq: 260, decay: 0.45 });
+    setTimeout(() => tone(58, 0.8, { gain: 0.45, type: "sawtooth", slide: 40 }), 280);
+  },
 };
 
 export function startAmbient() {

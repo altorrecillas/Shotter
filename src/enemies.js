@@ -24,6 +24,7 @@ const TYPES = {
   rifle:    { speed: 1.0,  hp: 1.0,  acc: 1.0,  range: 48, prefMin: 10, prefMax: 20, dmg: 1.0, burstMin: 2, burstMax: 4, color: null },
   rusher:   { speed: 1.8,  hp: 0.65, acc: 0.8,  range: 24, prefMin: 3,  prefMax: 9,  dmg: 0.75, burstMin: 4, burstMax: 7, color: 0x8a4030 },
   marksman: { speed: 0.55, hp: 1.3,  acc: 1.6,  range: 80, prefMin: 26, prefMax: 42, dmg: 2.0, burstMin: 1, burstMax: 1, color: 0x46523e },
+  boss:     { speed: 0.62, hp: 8.0,  acc: 1.25, range: 42, prefMin: 5,  prefMax: 12, dmg: 1.4, burstMin: 5, burstMax: 9, color: 0x6b2323 },
 };
 
 // geometrías compartidas entre todos los enemigos
@@ -282,6 +283,17 @@ class Enemy {
       this.maxHp = this.hp;
     }
 
+    // JEFE "COLOSUS": gigantesco, barra propia en el HUD, pisotón de onda
+    // de choque y furia al perder el 70 % de vida
+    this.boss = type === "boss";
+    if (this.boss) {
+      this.group.scale.setScalar(1.55);
+      this.hp = (90 + wave * 10) * T.hp;
+      this.maxHp = this.hp;
+      this.stompT = 5;
+      this.enraged = false;
+    }
+
     this.pos = this.group.position.copy(pos);
     this.target = new THREE.Vector3();
     this.speed = (2.6 + rng() * 1.2) * Math.min(1.5, 1 + wave * 0.03) * T.speed * D.speed;
@@ -365,6 +377,12 @@ class Enemy {
       this.bar.bg.visible = false;
       this.bar.fg.visible = false;
       this.parts.blob.visible = false; // la sombra no debe tumbarse con el cuerpo
+      // el COLOSUS al caer: onda de choque final y nube de polvo rojo
+      if (this.boss && this.manager.fx) {
+        this.manager.fx.shock(this.group.position.clone(), 9);
+        this.manager.fx._puff(this.group.position.clone().add(new THREE.Vector3(0, 1.6, 0)), 2.6, 1.3, 0x8a2a1a, 0.6);
+        this.manager.fx._emitSparks(this.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), new THREE.Vector3(0, 1, 0), 24, 0xff6030);
+      }
       // los élités estallan en polvo dorado al caer
       if (this.elite && this.manager.fx) {
         this.manager.fx._puff(this.group.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 1.4, 0.7, 0xd8a828, 0.5);
@@ -519,6 +537,23 @@ class Enemy {
 
     // --- disparo ---
     this.fireTimer -= dt;
+    if (this.boss) {
+      // furia: por debajo del 30 % de vida carga más rápido y arde en rojo
+      if (!this.enraged && this.hp < this.maxHp * 0.3) {
+        this.enraged = true;
+        this.speed *= 1.5;
+        this.T = { ...this.T, burstMin: this.T.burstMin + 2 };
+        this.parts.torso.material.emissive?.setHex(0x551010);
+        this.parts.vest.traverse?.((o) => o.material?.emissive?.setHex?.(0x330b0b));
+        sfx.bossroar();
+      }
+      // pisotón: onda de choque cuando el jugador se acerca demasiado
+      this.stompT -= dt;
+      if (dist < 5.5 && this.stompT <= 0) {
+        this.stompT = this.enraged ? 4 : 6.5;
+        this._stomp(player);
+      }
+    }
     if (this.hasLOS && dist < this.fireRange && this.fireTimer <= 0) {
       if (this.burst > 0) {
         this._shootAt(player, camera, dist);
@@ -544,9 +579,9 @@ class Enemy {
       this.parts.flash.material.opacity = Math.max(0, this.parts.flash.material.opacity - dt * 14);
     }
 
-    // barra de vida
+    // barra de vida (el jefe usa la barra grande del HUD, no la suya)
     this.showBarT -= dt;
-    const show = this.showBarT > 0 && this.hp < this.maxHp;
+    const show = this.showBarT > 0 && this.hp < this.maxHp && !this.boss;
     this.bar.bg.visible = show;
     this.bar.fg.visible = show;
     if (show) {
@@ -557,6 +592,19 @@ class Enemy {
 
     this.group.position.copy(this.pos);
     return true;
+  }
+
+  // pisotón del jefe: levanta el pie y golpea el suelo — onda de choque que
+  // daña y empuja al jugador si está cerca
+  _stomp(player) {
+    const fx = this.manager.fx;
+    fx.shock(this.pos.clone(), 7);
+    sfx.boom(0);
+    const d = this.pos.distanceTo(player.pos);
+    if (d < 7) {
+      const dmg = (24 + this.diff.dmg * 16) * (1 - Math.max(0, d - 2) / 6);
+      this.manager.onPlayerHit(Math.max(8, dmg), this.pos.clone());
+    }
   }
 
   _checkLOS(player, world) {
@@ -687,6 +735,24 @@ export class EnemyManager {
   }
 
   get alive() { return this.enemies.filter((e) => e.alive).length; }
+
+  // invoca al JEFE (oleadas cada 5): aparece entre polvo con rugido
+  spawnBoss(playerPos, wave = 1) {
+    const pts = this.world.spawnPoints.slice(3).filter((p) => p.distanceTo(playerPos) > 30);
+    const ptsAll = pts.length ? pts : this.world.spawnPoints.slice(3);
+    const p = ptsAll[Math.floor(rng() * ptsAll.length)];
+    const pos = new THREE.Vector3(
+      THREE.MathUtils.clamp(p.x + (rng() - 0.5) * 6, -95, 95), 0,
+      THREE.MathUtils.clamp(p.z + (rng() - 0.5) * 6, -95, 95)
+    );
+    const boss = new Enemy(this, pos, wave, "boss");
+    this.enemies.push(boss);
+    for (let k = 0; k < 5; k++) {
+      this.fx.smoke(new THREE.Vector3(
+        pos.x + (rng() - 0.5) * 1.6, 0.3 + k * 0.7, pos.z + (rng() - 0.5) * 1.6), 0.9);
+    }
+    return boss;
+  }
 
   spawnWave(n, playerPos) {
     this.wave++;

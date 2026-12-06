@@ -233,6 +233,29 @@ def run_desktop(browser, url, shots):
     check("el HUD muestra rango y barra de XP",
           career_ok["rank"] != "" and career_ok["fill"] > 0, str(career_ok))
 
+    # JEFE COLOSUS: aparece gigante, barra en HUD, al morir da XP gordo
+    boss_ok = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      const b = S.spawnBoss(5);
+      return { scale: b.group.scale.x, hp: b.maxHp, type: b.type };
+    })()""")
+    check("el jefe COLOSUS aparece gigante", boss_ok["scale"] > 1.5 and boss_ok["hp"] > 500 and boss_ok["type"] == "boss", str(boss_ok))
+    page.wait_for_timeout(500)
+    bar_shown = page.evaluate("!document.getElementById('boss-wrap').classList.contains('hidden')")
+    check("la barra del jefe aparece en el HUD", bar_shown)
+    page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      const b = S.enemies.enemies.find(e => e.boss && e.alive);
+      if (b) S.killEnemy(b);
+    })()""")
+    page.wait_for_timeout(500)
+    boss_end = page.evaluate("""(() => {
+      const c = window.__SHOTTER__.getCareer();
+      return { runXp: c.runXp, hidden: document.getElementById('boss-wrap').classList.contains('hidden') };
+    })()""")
+    check("matar al jefe da XP gordo y esconde la barra",
+          boss_end["runXp"] > 1400 and boss_end["hidden"], str(boss_end))
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;

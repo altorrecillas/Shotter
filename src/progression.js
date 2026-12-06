@@ -21,6 +21,7 @@ const DEFAULTS = {
   kills: 0,
   headshots: 0,
   elites: 0,
+  bosses: 0,
   games: 0,
   bestWave: 0,
   bestScore: 0,

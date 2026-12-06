@@ -331,6 +331,9 @@ function startWave() {
   const cap = quality.enemiesCap;
   const D = resolveDifficulty();
   S.toSpawn = Math.min(cap, Math.round((3 + S.wave * 2) * D.waveSize));
+  // cada 5 oleadas llega el JEFE: menos escoltas, entra con rugido y banner
+  S.bossWave = S.wave % 5 === 0;
+  if (S.bossWave) S.toSpawn = Math.max(4, Math.round(S.toSpawn * 0.55));
   S.spawnTimer = 0.5;
   S.waveState = "spawning";
   // el día avanza con las oleadas: día → atardecer (4-6) → noche (7+)
@@ -341,6 +344,11 @@ function startWave() {
   setRain(rainOn);
   hud.showWave(S.wave);
   sfx.wave();
+  if (S.bossWave) {
+    enemies.spawnBoss(player.pos, S.wave);
+    hud.showBanner("⚠ OLEADA DE JEFE ⚠");
+    sfx.bossroar();
+  }
   // spawn progresivo: marcar cuánta oleada va
   S.waveTotal = S.toSpawn;
 }
@@ -475,10 +483,18 @@ function applyHit(enemy, damage, headshot, point) {
     S.score += pts;
     if (headshot) S.hs++;
     if (enemy.elite) S.eliteKills++;
-    addXp(xpForKill({ headshot, elite: enemy.elite, streak: S.streak }));
+    if (enemy.boss) {
+      // el COLOSUS cae: XP gordo y botín garantizado
+      S.bossKills++;
+      addXp(1200 + S.wave * 60);
+      pickups.drop(enemy.pos.clone(), "ammo");
+      pickups.drop(enemy.pos.clone().add(new THREE.Vector3(1.5, 0, 0)), "health");
+    } else {
+      addXp(xpForKill({ headshot, elite: enemy.elite, streak: S.streak }));
+    }
     sfx.kill();
     hud.hitmarker(true);
-    hud.kill(headshot, S.streak, enemy.elite);
+    hud.kill(headshot, S.streak, enemy.elite, enemy.boss);
     // botín (el élite suelta algo seguro)
     const r = Math.random();
     if (enemy.elite) pickups.drop(enemy.pos, r < 0.5 ? "ammo" : "health");
@@ -519,6 +535,7 @@ function onPlayerDeath() {
     career.kills += S.kills;
     career.headshots += S.hs || 0;
     career.elites += S.eliteKills || 0;
+    career.bosses = (career.bosses || 0) + (S.bossKills || 0);
     career.games++;
     career.bestWave = Math.max(career.bestWave, Math.max(0, S.wave - 1));
     career.bestScore = Math.max(career.bestScore, S.score);
@@ -531,7 +548,7 @@ function onPlayerDeath() {
       `Bajas: <b>${S.kills}</b><br>Precisión: <b>${acc}%</b>` +
       `<br><br><span style='color:#7fd4ff'>+${runXp} XP</span> · Rango <b>${rk.name}</b>` +
       (rk.next ? ` <span style='opacity:0.7'>(${rk.toNext} XP para ${rk.next})</span>` : " <span style='opacity:0.7'>(máximo)</span>") +
-      `<br><span style='opacity:0.75;font-size:0.9em'>Vida: ${career.games} partidas · ${career.kills} bajas · ${career.headshots} headshots · mejor oleada ${career.bestWave}</span>`;
+      `<br><span style='opacity:0.75;font-size:0.9em'>Vida: ${career.games} partidas · ${career.kills} bajas · ${career.headshots} headshots · ${(career.bosses || 0)} jefes · mejor oleada ${career.bestWave}</span>`;
     document.getElementById("gameover").classList.remove("hidden");
   }, 2300);
 }
@@ -550,8 +567,9 @@ function startGame() {
   S.mode = "playing";
   S.deathHandled = false;
   S.score = 0; S.kills = 0; S.streak = 0; S.wave = 0;
-  S.hs = 0; S.eliteKills = 0; runXp = 0;
+  S.hs = 0; S.eliteKills = 0; S.bossKills = 0; runXp = 0;
   refreshXpHud();
+  hud.hideBoss();
   S.tod = 0; S.todTarget = 0; S.slowT = 0;
   world.setRain(false); setRain(false);
   world.onThunder = thunder;
@@ -913,6 +931,10 @@ function frame() {
       px: player.pos.x, pz: player.pos.z, yaw: player.yaw,
       enemies: enemies.enemies.map((e) => ({ x: e.pos.x, z: e.pos.z, alive: e.alive })),
     });
+    // barra del jefe: sigue al COLOSUS vivo (o se esconde al morir)
+    const bossAlive = enemies.enemies.find((e) => e.boss && e.alive);
+    if (bossAlive) hud.setBoss(bossAlive.hp / bossAlive.maxHp, bossAlive.enraged);
+    else hud.hideBoss();
   }
 
   // render siempre (el menú muestra la escena de fondo)
@@ -981,6 +1003,7 @@ window.__SHOTTER__ = {
     setAmbientTone(v);
   },
   spawnWave: (n) => { enemies.spawnWave(n, player.pos); },
+  spawnBoss: (w) => enemies.spawnBoss(player.pos, w || Math.max(1, S.wave)),
   killEnemy: (e) => onFireResult({ enemy: e, damage: 9999, headshot: true, point: e.pos.clone() }),
   getCareer: () => ({ ...career, runXp, rank: rankInfo(career.xp).name }),
   errors: [],

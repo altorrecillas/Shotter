@@ -348,6 +348,38 @@ export class FXManager {
       this._ring.material.opacity = 0.7 * (1 - k);
       if (this._ringT <= 0) this._ring.visible = false;
     }
+    // onda de choque del pisotón del jefe
+    if (this._shockT > 0) {
+      this._shockT -= dt;
+      const k = 1 - Math.max(0, this._shockT) / 0.55;
+      this._shockRing.scale.setScalar(1 + k * this._shockMax);
+      this._shockRing.material.opacity = 0.75 * (1 - k);
+      if (this._shockT <= 0) this._shockRing.visible = false;
+    }
+  }
+
+  // onda de choque expandiéndose por el suelo (pisotón del jefe, muerte del jefe)
+  shock(pos, maxR = 6) {
+    if (!this._shockRing) {
+      this._shockRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.42, 0.58, 40),
+        new THREE.MeshBasicMaterial({
+          color: 0xffc080, transparent: true, opacity: 0.75,
+          side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+        })
+      );
+      this._shockRing.rotation.x = -Math.PI / 2;
+      this.scene.add(this._shockRing);
+    }
+    this._shockRing.position.set(pos.x, 0.12, pos.z);
+    this._shockRing.visible = true;
+    this._shockT = 0.55;
+    this._shockMax = maxR;
+    // polvo levantado en el anillo
+    for (let i = 0; i < 5; i++) {
+      const a = Math.random() * Math.PI * 2;
+      this._puff(new THREE.Vector3(pos.x + Math.cos(a) * 1.2, 0.3, pos.z + Math.sin(a) * 1.2), 0.8, 0.55, 0x8a8070, 0.5);
+    }
   }
 
   tracer(from, to, color = 0xffd980) {
@@ -589,6 +621,8 @@ export class FXManager {
     this.mags.length = 0;
     for (const s of this.scorches) this.scene.remove(s.mesh);
     this.scorches.length = 0;
+    this._shockT = 0;
+    if (this._shockRing) this._shockRing.visible = false;
     for (const s of this.stains) this.scene.remove(s);
     this.stains.length = 0;
     this.smolders.length = 0;

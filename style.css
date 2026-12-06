@@ -99,6 +99,24 @@ body {
   background: linear-gradient(90deg, #3f8cff, #7fd4ff);
   transition: width .35s ease;
 }
+/* barra de vida del JEFE, bajo la puntuación */
+#boss-wrap {
+  position: absolute; top: calc(96px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  width: min(46vw, 460px); text-align: center; text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+#boss-name { font-size: 13px; font-weight: 800; letter-spacing: .3em; color: #ff6a4d; }
+#boss-bar {
+  height: 10px; margin-top: 4px; border: 1px solid rgba(255,120,90,.5); border-radius: 5px;
+  background: rgba(10,8,8,.6); overflow: hidden;
+}
+#boss-fill {
+  width: 100%; height: 100%;
+  background: linear-gradient(90deg, #b3261e, #ff5a3c);
+  transition: width .25s ease;
+}
+#boss-wrap.enraged #boss-name { color: #ff2e1e; animation: bossPulse .5s infinite alternate; }
+@keyframes bossPulse { from { opacity: 1; } to { opacity: .55; } }
 
 #damage-vignette {
   position: absolute; inset: 0; opacity: 0; pointer-events: none;
