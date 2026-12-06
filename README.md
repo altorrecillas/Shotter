@@ -32,6 +32,10 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 ### Combate
 - **Menú cinematográfico**: el barrio se ve en vivo detrás del menú con un fly-by
   a nivel de calle por la avenida principal.
+- **Soldados con carácter**: cara descubierta (ojos, cejas, nariz y boca), tonos
+  de piel y de uniforme irrepetibles, texturas de tejido y nylon en Blender,
+  estatura y ritmo propios, cabeza que sigue con retardo, ojeo en reposo,
+  pisadas audibles, gruñidos, culatazazo a quemarropa y aturdimiento por headshot.
 - **Cuatro armas** con modelos 3D en primera persona: rifle AR-15 «Víbora» (automático, 30+100),
   escopeta M-870 «Demónio» (8 perdigones, letal de cerca), SMG «Vespa» (26+90, cadencia
   brutal) y el francotirador SR-9 «Cuévano» (cerrojo de 5, daño 95 y headshot ×3). Cambio con animación (`Q`/`X`/`1`/`2`/`3` o botón ARMA en móvil).
