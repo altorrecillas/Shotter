@@ -719,16 +719,23 @@ export class Weapon {
     const swayX = Math.cos(this.bobT * 0.9) * 0.02 * sp;
     const swayZ = Math.sin(this.bobT * 1.3) * 0.012 * sp;
 
+    // inclinación lateral al desplazarse de lado: el arma cabrea como en los
+    // FPS reales (suavizada, y más contenida apuntando)
+    const rightX = Math.cos(player.yaw), rightZ = -Math.sin(player.yaw);
+    const lat = (player.vel.x * rightX + player.vel.z * rightZ) / 6;
+    this.strafeT = (this.strafeT || 0) + (THREE.MathUtils.clamp(lat, -1, 1) - (this.strafeT || 0)) * Math.min(1, dt * 7);
+    const cant = this.strafeT * (1 - this.adsT * 0.6);
+
     this.kick = Math.max(0, this.kick - dt * 0.55);
     const k = this.kick;
-    const px = THREE.MathUtils.lerp(this.hipPos.x, this.adsPos.x, this.adsT) + bx + breathX - sp * 0.045 + swayX;
+    const px = THREE.MathUtils.lerp(this.hipPos.x, this.adsPos.x, this.adsT) + bx + breathX - sp * 0.045 + swayX + cant * 0.02;
     const py = THREE.MathUtils.lerp(this.hipPos.y, this.adsPos.y, this.adsT) + by - k * 0.01 + breathY - sp * 0.05;
     const pz = THREE.MathUtils.lerp(this.hipPos.z, this.adsPos.z, this.adsT) + k * this.def.kickback + swayZ;
     this.vm.group.position.lerp(new THREE.Vector3(px, py, pz), Math.min(1, dt * 22));
     const bc = 1 - this.adsT * 0.92; // la cant se endereza al apuntar
     this.vm.group.rotation.x = this.baseRot.x * bc + this.lookSwayX + k * 0.16 + sp * 0.22;
     this.vm.group.rotation.y = this.baseRot.y * bc + this.lookSwayY - sp * 0.5 + swayX * 2;
-    this.vm.group.rotation.z = this.baseRot.z * bc + Math.cos(this.bobT) * 0.006 * bobAmp + sp * 0.28;
+    this.vm.group.rotation.z = this.baseRot.z * bc + Math.cos(this.bobT) * 0.006 * bobAmp + sp * 0.28 - cant * 0.12;
 
     // pose de inspección: el arma se alza y gira mostrando el lado izquierdo
     if (this.inspectT > 0) {
