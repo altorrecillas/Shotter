@@ -502,6 +502,14 @@ export function createWorld(scene, quality) {
     if (Math.abs(w.fogTarget - w.fog) < 0.01) w.fog = w.fogTarget;
     applyFog();
   };
+  // una explosión cerca despierta la alarma de algún coche aparcado
+  world.alarmAt = (pos) => {
+    const cars = world._cars;
+    if (!cars) return;
+    for (const c of cars) {
+      if (c.distanceTo(pos) < 7.5) { sfx.carAlarm(c.distanceTo(pos)); break; }
+    }
+  };
   // ===== tormenta de arena: banco de granos ocre empujado por el viento =====
   {
     const N = 520;
@@ -2299,6 +2307,7 @@ export function createWorld(scene, quality) {
         const along = Math.abs(Math.cos(rotY)) > 0.5;
         collider(x, z, along ? 4.0 : 1.75, along ? 1.75 : 4.0, 1.4);
         ao(x, z, 2.2);
+        (world._cars = world._cars || []).push(new THREE.Vector3(x, 0.8, z));
       };
       // aparcados bordeando la acera sur y la norte de la avenida principal
       parked(-33, 5.6, 0.02, 0, 2);

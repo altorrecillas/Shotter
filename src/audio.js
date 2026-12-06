@@ -137,6 +137,17 @@ export const sfx = {
     tone(60, 0.7, { gain: 0.9 * v, type: "sine", slide: 24 });
   },
   pickup() { tone(880, 0.08, { gain: 0.2, type: "triangle", slide: 1320 }); tone(1320, 0.1, { gain: 0.15, slide: 1760 }); },
+  // alarma de coche aparcado: bip bip grave que despierta al barrio
+  carAlarm(dist = 5) {
+    if (!ensure()) return;
+    const g = Math.max(0.05, 0.4 - dist * 0.03);
+    for (let i = 0; i < 6; i++) {
+      setTimeout(() => {
+        tone(880, 0.09, { gain: g, type: "square" });
+        tone(660, 0.09, { gain: g * 0.8, type: "square" });
+      }, i * 260);
+    }
+  },
   // escopeta enemiga: tronido grave con cola (el abanico suena junto)
   enemyBoom(dist) {
     if (!ensure()) return;

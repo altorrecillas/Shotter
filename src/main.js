@@ -234,6 +234,7 @@ const grenades = new Grenades(scene, fx, world.colliders, {
     sfx.boom(d);
     player.shake = Math.min(1.4, player.shake + Math.max(0, 1 - d / 20) * 0.9);
     fx.scorch(pos); // quemadura + brasa residual en el suelo
+    world.alarmAt?.(pos);
     // las granadas también vuelan barriles (y en cadena)
     for (const b of world.barrels) {
       if (!b.dead && b.pos.distanceTo(pos) < 6.5) explodeBarrel(b);
@@ -452,6 +453,7 @@ function strikeExplode(pos) {
   fx.smoke(new THREE.Vector3(pos.x, 0.4, pos.z), 1.4);
   fx.smoke(new THREE.Vector3(pos.x + 1, 0.2, pos.z - 0.5), 1.0);
   sfx.boom(6);
+  world.alarmAt?.(pos);
   // daño de área a los enemigos por la ruta real (cuenta como bajas con
   // puntuación, killfeed y botín, no como muerte silenciosa)
   for (const e of enemies.enemies) {
@@ -639,6 +641,7 @@ function explodeBarrel(b) {
   player.shake = Math.min(1.4, player.shake + Math.max(0, 1 - d / 18) * 0.8);
   fx.explosion(b.pos);
   fx.scorch(b.pos);
+  world.alarmAt?.(b.pos);
   // el cuerpo del barrile sale volando (visual): lo ocultamos y quitamos colisión
   b.mesh.visible = false;
   if (b.ao) b.ao.visible = false;
