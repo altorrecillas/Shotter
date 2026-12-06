@@ -81,6 +81,7 @@ export const WEAPON_DEFS = {
     kickback: 0.16,
     pellets: 1,
     startReserve: 20,
+    adsZoom: 50,          // la mira telescópica acerca mucho el encuadre
   },
 };
 
@@ -665,7 +666,8 @@ export class Weapon {
     this.adsT += ((this.ads ? 1 : 0) - this.adsT) * Math.min(1, dt * 14);
     const baseFov = settings.fov || 75;
     const hipFov = baseFov + (player.sprint ? 6 : 0);
-    const targetFov = THREE.MathUtils.lerp(hipFov, baseFov - 23, this.adsT);
+    const zoom = Math.max(this.def.adsZoom ?? 23, baseFov - 55);
+    const targetFov = THREE.MathUtils.lerp(hipFov, baseFov - zoom, this.adsT);
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
       camera.updateProjectionMatrix();
