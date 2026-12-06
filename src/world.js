@@ -2758,6 +2758,71 @@ export function createWorld(scene, quality) {
       wall(-41, 1, 1.35, 2.4);
       wall(7, -6.5, 0.05, 2.2);
     }
+
+    // ===== puestos de mercado: mesa con toldo rayado y cajas de fruta =====
+    {
+      const stripeTex = (c1, c2) => {
+        const c = document.createElement("canvas");
+        c.width = 64; c.height = 64;
+        const g2 = c.getContext("2d");
+        for (let i = 0; i < 8; i++) {
+          g2.fillStyle = i % 2 ? c1 : c2;
+          g2.fillRect(i * 8, 0, 8, 64);
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        return t;
+      };
+      const woodM = new THREE.MeshStandardMaterial({ color: 0x7a5f3d, roughness: 0.9 });
+      const stall = (x, z, ry, c1, c2) => {
+        const g = new THREE.Group();
+        // mesa y patas
+        const top = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.9), woodM);
+        top.position.y = 0.78; top.castShadow = S;
+        g.add(top);
+        for (const [lx, lz] of [[-0.8, -0.38], [0.8, -0.38], [-0.8, 0.38], [0.8, 0.38]]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.78, 0.06), woodM);
+          leg.position.set(lx, 0.39, lz);
+          g.add(leg);
+        }
+        // toldo rayado inclinado sobre dos vástagos
+        const awn = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.1, 1.3),
+          new THREE.MeshStandardMaterial({
+            map: stripeTex(c1, c2), roughness: 0.85, side: THREE.DoubleSide,
+          }));
+        awn.position.set(0, 1.75, 0.15);
+        awn.rotation.x = -Math.PI / 2 + 0.45;
+        awn.castShadow = S;
+        g.add(awn);
+        for (const s of [-1, 1]) {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.75, 6), woodM);
+          pole.position.set(s * 0.95, 0.87, -0.4);
+          g.add(pole);
+        }
+        // cajas de fruta: tonos vivos sobre la mesa
+        const fruitCols = [0xd84820, 0xe0a020, 0x70a030];
+        for (let i = 0; i < 3; i++) {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.3), woodM);
+          box.position.set(-0.6 + i * 0.6, 0.89, 0.1);
+          g.add(box);
+          const fm = new THREE.MeshStandardMaterial({ color: fruitCols[i], roughness: 0.8 });
+          for (let k = 0; k < 4; k++) {
+            const f = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), fm);
+            f.position.set(-0.6 + i * 0.6 + (rng() - 0.5) * 0.26, 0.99, 0.1 + (rng() - 0.5) * 0.16);
+            g.add(f);
+          }
+        }
+        g.position.set(x, 0, z);
+        g.rotation.y = ry;
+        scene.add(g);
+        collider(x, z, 2.0, 1.1, 0.9);
+      };
+      stall(-18, 7.5, Math.PI, "#c03030", "#e8e0d0");
+      stall(20, 7.5, Math.PI - 0.08, "#2070a0", "#e8e0d0");
+      stall(35, -7.5, 0.05, "#c08020", "#e8e0d0");
+    }
   }
 
   // ===== ciclo de hora del día (día → atardecer → noche) =====
