@@ -531,6 +531,7 @@ class Enemy {
     this.hitFlash = 0.12;
     this.flinchT = 0.18; // sacudida breve al impacto
     this.showBarT = 3;
+    if (Math.random() < 0.3) sfx.grunt(); // gruñido de esfuerzo al ser tocado
     // parte de la escuadra se repliega a cobertura tras recibir fuego
     if (!this.boss && !this.dog && rng() < 0.22) this.wantCover = true;
     if (this.hp <= 0) {
@@ -707,6 +708,15 @@ class Enemy {
     // --- animación de marcha (articulada: rodillas y codos) ---
     const moving = move.lengthSq() > 0.01;
     this.walkPhase += dt * sp * (moving ? 2.4 : 0.4);
+    // pisada audible: cada medio ciclo de marcha suena una bota (se oye a 16 m)
+    const stepIdx = Math.floor(this.walkPhase / Math.PI);
+    if (stepIdx !== this._stepIdx) {
+      this._stepIdx = stepIdx;
+      if (moving && dist < 16) {
+        const vol = (1 - dist / 16) * (this.dog ? 0.8 : 1);
+        sfx.enemyStep(vol);
+      }
+    }
     const mv = moving ? 1 : 0.22;
     const ph = this.walkPhase;
     const sw = Math.sin(ph);

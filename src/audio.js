@@ -77,6 +77,17 @@ export const sfx = {
     noise(0.09, { gain: 0.6, freq: 3200, type: "highpass" });
     tone(90, 0.22, { gain: 0.7, type: "triangle", slide: 38 });
   },
+  // pasos del enemigo: pisada grave con botas, a distancia (0..1 de ganancia)
+  enemyStep(vol = 0.3) {
+    if (vol <= 0.01) return;
+    noise(0.06, { gain: 0.12 * vol, freq: 240 + Math.random() * 90, decay: 0.05 });
+    noise(0.035, { gain: 0.05 * vol, freq: 1300 + Math.random() * 500, type: "bandpass", q: 1.2, decay: 0.03 });
+  },
+  // gruñido al recibir un impacto (esfuerzo breve y grave)
+  grunt() {
+    tone(140 + Math.random() * 40, 0.12, { gain: 0.16, type: "sawtooth", slide: 90 });
+    noise(0.08, { gain: 0.08, freq: 700, decay: 0.07 });
+  },
   // disparo del francotirador: chasquido seco y grave, con cola metálica
   sniper() {
     noise(0.3, { gain: 1.0, freq: 700, decay: 0.24, attack: 0.002 });
