@@ -1048,6 +1048,71 @@ export function createWorld(scene, quality) {
   ];
   inner.forEach(([x, z, w, d, h], i) => addBuilding(x, z, w, d, h, i + 3));
 
+  // ===== tendederas entre fachadas (sabor de barrio) =====
+  // busca parejas de bloques con callejón estrecho y tiende una cuerda
+  // con colgaduras que ondean; nada colisiona (todo va a 3 m o más)
+  {
+    const clothMats = [0xb8452e, 0x3f6ea8, 0xd8cfbc, 0x6a8a4a, 0xc2a24a, 0x7a4a68].map(
+      (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.92, side: THREE.DoubleSide }));
+    const ropeMat = new THREE.MeshStandardMaterial({ color: 0x5a5148, roughness: 0.95 });
+    const clothGeo = new THREE.PlaneGeometry(0.52, 0.62);
+    clothGeo.translate(0, -0.33, 0); // el borde superior queda en la cuerda
+    const cloths = [];
+    let lines = 0;
+    for (let i = 0; i < inner.length && lines < 5; i++) {
+      for (let j = i + 1; j < inner.length && lines < 5; j++) {
+        const [ax, az, aw, ad, ah] = inner[i];
+        const [bx, bz, bw, bd, bh] = inner[j];
+        const gx = Math.max(0, Math.abs(ax - bx) - (aw + bw) / 2);
+        const gz = Math.max(0, Math.abs(az - bz) - (ad + bd) / 2);
+        const gap = Math.hypot(gx, gz);
+        if (gap < 3 || gap > 12 || Math.min(ah, bh) < 4) continue;
+        // anclajes: centro de la cara que mira al otro bloque
+        let p0, p1;
+        const yA = Math.min(ah, bh) * 0.72;
+        if (gx >= gz) {
+          const sx = ax < bx ? 1 : -1;
+          const z0 = Math.max(az - ad / 2, bz - bd / 2);
+          const z1 = Math.min(az + ad / 2, bz + bd / 2);
+          p0 = new THREE.Vector3(ax + sx * aw / 2, yA, (z0 + z1) / 2);
+          p1 = new THREE.Vector3(bx - sx * bw / 2, yA, (z0 + z1) / 2);
+        } else {
+          const sz = az < bz ? 1 : -1;
+          const x0 = Math.max(ax - aw / 2, bx - bw / 2);
+          const x1 = Math.min(ax + aw / 2, bx + bw / 2);
+          p0 = new THREE.Vector3((x0 + x1) / 2, yA, az + sz * ad / 2);
+          p1 = new THREE.Vector3((x0 + x1) / 2, yA, bz - sz * bd / 2);
+        }
+        const mid = p0.clone().lerp(p1, 0.5);
+        mid.y -= 0.35; // la cuerda cuela en el centro
+        const curve = new THREE.QuadraticBezierCurve3(p0, mid, p1);
+        const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.012, 4), ropeMat);
+        scene.add(rope);
+        // colgaduras repartidas por la cuerda
+        const n = 3 + Math.floor(rng() * 3);
+        for (let c = 0; c < n; c++) {
+          const t = 0.18 + (c / (n - 1 || 1)) * 0.64 + (rng() - 0.5) * 0.06;
+          const m = new THREE.Mesh(clothGeo, clothMats[Math.floor(rng() * clothMats.length)]);
+          const p = curve.getPoint(Math.min(0.92, Math.max(0.08, t)));
+          m.position.copy(p);
+          m.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z) + Math.PI / 2;
+          const s = 0.8 + rng() * 0.5;
+          m.scale.set(s, s, 1);
+          scene.add(m);
+          cloths.push({ m, ph: rng() * 6.28, sp: 1.2 + rng() * 0.9, r0: m.rotation.y });
+        }
+        lines++;
+      }
+    }
+    world.updateCloths = (dt, t) => {
+      for (const c of cloths) {
+        // ondeo doble: balanceo principal y tembleque de la brisa
+        c.m.rotation.y = c.r0 + Math.sin(t * c.sp + c.ph) * 0.28 + Math.sin(t * 3.1 + c.ph * 2) * 0.06;
+        c.m.rotation.x = Math.sin(t * c.sp * 0.7 + c.ph) * 0.1;
+      }
+    };
+  }
+
   // ===== horizonte lejano: siluetas de la gran ciudad al fondo =====
   {
     const skyMat = new THREE.MeshBasicMaterial({ color: 0x8fa3b8, fog: false });

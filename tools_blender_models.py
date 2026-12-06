@@ -9,6 +9,7 @@ for p in (os.path.expanduser("~/.local/lib/python3.13/site-packages"),
         sys.path.insert(0, p)
 from math import radians, sin, cos
 from mathutils import Vector
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(HERE, "assets")
@@ -25,13 +26,19 @@ def clear_scene():
             if b.users == 0:
                 block.remove(b)
 
-def mat(name, color, metallic=0.0, roughness=0.5, alpha=1.0):
+def mat(name, color, metallic=0.0, roughness=0.5, alpha=1.0, tex=None):
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.use_nodes = True
     bsdf = m.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = (*color, 1.0)
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Roughness"].default_value = roughness
+    if tex is not None:
+        # la textura multiplica por el color del material: el juego puede
+        # seguir tiñendo "cloth" sin perder el detalle del tejido
+        node = m.node_tree.nodes.new("ShaderNodeTexImage")
+        node.image = tex
+        m.node_tree.links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
     if alpha < 1.0:
         bsdf.inputs["Alpha"].default_value = alpha
         try:
@@ -117,6 +124,51 @@ def join(objs, name):
     bpy.ops.object.join()
     objs[0].name = name
     return objs[0]
+
+# ---------------------------------------------------------------- texturas
+def tex_image(name, size, fn):
+    """Textura procedural con numpy: fn(X, Y) -> array RGB, coords 0..1."""
+    img = bpy.data.images.new(name, size, size, alpha=False)
+    xs = (np.arange(size) + 0.5) / size
+    X, Y = np.meshgrid(xs, xs)
+    rgb = np.clip(np.asarray(fn(X, Y), dtype=np.float32), 0, 1)
+    px = np.dstack([rgb, np.ones((size, size, 1), np.float32)])
+    img.pixels.foreach_set(px.ravel())
+    img.pack()
+    return img
+
+def _tile_noise(n, cells):
+    """ruido de celdas tileado exactamente a n×n (mayor divisor de n ≤ cells)."""
+    k = max(2, min(d for d in range(2, cells + 1) if n % d == 0))
+    r = n // k
+    return np.kron(np.random.random((k, k)), np.ones((r, r)))
+
+def _fabric_tex(X, Y):
+    """tejido de uniforme: trama fina a taquín + grano de fibra + manchas."""
+    TAU = 2 * math.pi
+    n = X.shape[0]
+    weave = 0.5 + 0.5 * np.sin(X * TAU * 88) * np.sin(Y * TAU * 88)
+    grain = np.random.random(X.shape)
+    blotch = _tile_noise(n, 16)
+    v = 0.82 + 0.09 * (weave - 0.5) + 0.10 * (grain - 0.5)
+    v -= np.clip(blotch - 0.70, 0, 1) * 0.38
+    return np.dstack([v, v, v])
+
+def _nylon_tex(X, Y):
+    """nylon del portaplacas:costillas horizontales + grano."""
+    TAU = 2 * math.pi
+    rib = 0.5 + 0.5 * np.sin(Y * TAU * 130)
+    grain = np.random.random(X.shape)
+    v = 0.84 + 0.07 * (rib - 0.5) + 0.09 * (grain - 0.5)
+    return np.dstack([v, v, v])
+
+def _skin_tex(X, Y):
+    """piel: motas suaves y poro fino (casi blanca: la tiñe el material)."""
+    n = X.shape[0]
+    mottle = _tile_noise(n, 6)
+    grain = np.random.random(X.shape)
+    v = 0.90 + 0.06 * (mottle - 0.5) + 0.05 * (grain - 0.5)
+    return np.dstack([v, v, v])
 # ---------------------------------------------------------------- exportar
 def export_glb(objs, filename):
     # Convención del juego: cañón hacia -Z, +Y arriba. Blender es Z-up,
@@ -485,14 +537,17 @@ def build_soldier():
     # paleta de nivel dios: base teñible por enemigo ("cloth") + dos tonos de
     # camuflaje ("cloth2" claro, "cloth3" oscuro) que el juego tiñe como
     # variantes del mismo color — el uniforme deja de verse pastoso
-    CLOTH = mat("cloth", (0.24, 0.27, 0.21), 0.0, 0.85)
-    CAMO_A = mat("cloth2", (0.34, 0.36, 0.27), 0.0, 0.85)
-    CAMO_B = mat("cloth3", (0.13, 0.15, 0.11), 0.0, 0.88)
-    VEST = mat("vplate", (0.085, 0.09, 0.10), 0.15, 0.62)
+    FAB = tex_image("fabweave", 256, _fabric_tex)
+    NYL = tex_image("nylonrib", 128, _nylon_tex)
+    SKT = tex_image("skinmottle", 128, _skin_tex)
+    CLOTH = mat("cloth", (0.24, 0.27, 0.21), 0.0, 0.85, tex=FAB)
+    CAMO_A = mat("cloth2", (0.34, 0.36, 0.27), 0.0, 0.85, tex=FAB)
+    CAMO_B = mat("cloth3", (0.13, 0.15, 0.11), 0.0, 0.88, tex=FAB)
+    VEST = mat("vplate", (0.085, 0.09, 0.10), 0.15, 0.62, tex=NYL)
     GEAR = MATS["olive"]
     DARK = MATS["black"]
     TAN = MATS["tan"]
-    SKIN = mat("skin", (0.55, 0.42, 0.32), 0.0, 0.7)
+    SKIN = mat("skin", (0.55, 0.42, 0.32), 0.0, 0.7, tex=SKT)
     LENS = MATS["lens"]
     RUBBER = mat("rubber", (0.055, 0.055, 0.06), 0.0, 0.92)
     METAL = mat("vmetal", (0.35, 0.37, 0.40), 0.85, 0.30)
@@ -591,16 +646,39 @@ def build_soldier():
         body.append(box("camo%d" % i, sz, loc, m, bevel=0))
     bodyM = join(body, "body")
 
-    # --- cabeza: cráneo, pasamontañas, gafas con correa y headset con micro ---
+    # --- cabeza: cara descubierta (ojos, cejas, nariz, boca) + headset ---
+    EYEW = mat("eyerwht", (0.82, 0.80, 0.76), 0.0, 0.35)
+    IRIS = mat("iris", (0.16, 0.10, 0.06), 0.0, 0.3)
+    PUPIL = mat("pupil", (0.02, 0.02, 0.02), 0.0, 0.3)
+    BROW = mat("brow", (0.10, 0.07, 0.05), 0.0, 0.8)
+    LIPS = mat("lips", (0.45, 0.28, 0.24), 0.0, 0.6)
     head = []
     head.append(cyl("neck", 0.058, 0.14, (0, 1.52, 0), SKIN, verts=10, bevel=0))
     head.append(sphere("skull", 0.10, (0, 1.645, 0), SKIN, scale=(0.95, 1.02, 1.0)))
-    head.append(box("mask", (0.16, 0.10, 0.16), (0, 1.585, -0.015), DARK, bevel=0.03))
-    head.append(box("chin", (0.11, 0.055, 0.13), (0, 1.535, -0.02), DARK, bevel=0.02))
-    head.append(box("nosebridge", (0.05, 0.045, 0.045), (0, 1.635, -0.085), DARK, bevel=0.012))
-    head.append(box("goggleframe", (0.20, 0.062, 0.035), (0, 1.685, -0.062), DARK, bevel=0.012))
-    head.append(box("goggle", (0.175, 0.045, 0.03), (0, 1.685, -0.082), LENS, bevel=0.01))
-    head.append(box("gogglestrap", (0.19, 0.028, 0.20), (0, 1.685, 0.015), DARK, bevel=0))
+    # mandíbula y mentón (volumen bajo la boca, sin pasamontañas)
+    head.append(box("jaw", (0.13, 0.09, 0.14), (0, 1.575, -0.015), SKIN, bevel=0.03))
+    # ojos: globo blanco + iris y pupila oscuras (se leen a 10 m)
+    for s in (-1, 1):
+        head.append(sphere("eyeball", 0.0165, (s * 0.037, 1.672, -0.075), EYEW))
+        head.append(cyl("iris", 0.0075, 0.004, (s * 0.037, 1.672, -0.089), IRIS, rot=RX, verts=10, bevel=0))
+        head.append(cyl("pupil", 0.0035, 0.005, (s * 0.037, 1.672, -0.090), PUPIL, rot=RX, verts=8, bevel=0))
+        # pliegue del párpado y ceja (ligera inclinación para expresión)
+        head.append(box("lid", (0.040, 0.010, 0.012), (s * 0.037, 1.688, -0.080), SKIN, bevel=0.004))
+        head.append(box("brow", (0.042, 0.009, 0.012), (s * 0.038, 1.704, -0.084), BROW,
+                        rot=(0, 0, s * radians(-8)), bevel=0.003))
+        # oreja asomando bajo la copa del auricular
+        head.append(sphere("ear", 0.026, (s * 0.094, 1.650, 0.01), SKIN, scale=(0.4, 0.95, 0.65)))
+    # nariz: puente y punta en tono de piel
+    head.append(box("nosebridge", (0.026, 0.05, 0.028), (0, 1.652, -0.092), SKIN, bevel=0.008))
+    head.append(sphere("nosetip", 0.015, (0, 1.634, -0.098), SKIN, scale=(1.0, 0.85, 0.9)))
+    # boca: pliegue oscuro y labio inferior
+    head.append(box("mouth", (0.046, 0.007, 0.012), (0, 1.596, -0.086), LIPS, bevel=0.002))
+    head.append(box("lowerlip", (0.036, 0.010, 0.012), (0, 1.585, -0.086), SKIN, bevel=0.003))
+    # buff del cuello bajado bajo la barbilla
+    head.append(cyl("gaiter", 0.075, 0.055, (0, 1.535, 0.005), DARK, verts=12, bevel=0.008))
+    # gafas balísticas aparcadas en el frontal del casco (ya no tapan los ojos)
+    head.append(box("gogframe", (0.15, 0.045, 0.028), (0, 1.775, -0.105), DARK, bevel=0.008))
+    head.append(box("goglens", (0.12, 0.03, 0.02), (0, 1.775, -0.118), LENS, bevel=0.006))
     # auriculares: copa sobre cada oreja + brazo del micrófono hacia la boca
     for s in (-1, 1):
         head.append(cyl("earcup", 0.036, 0.032, (s * 0.108, 1.665, 0.012), DARK,

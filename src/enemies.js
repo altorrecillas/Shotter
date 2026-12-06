@@ -692,7 +692,11 @@ class Enemy {
     let dy = targetYaw - this.group.rotation.y;
     while (dy > Math.PI) dy -= Math.PI * 2;
     while (dy < -Math.PI) dy += Math.PI * 2;
-    this.group.rotation.y += dy * Math.min(1, dt * 6);
+    const yawStep = dy * Math.min(1, dt * 6);
+    this.group.rotation.y += yawStep;
+    // la cabeza va con retardo del giro del cuerpo (asoma al girar)
+    this.headLag = (this.headLag || 0) +
+      (THREE.MathUtils.clamp(-yawStep * 14, -0.55, 0.55) - (this.headLag || 0)) * Math.min(1, dt * 7);
 
     // --- animación de marcha (articulada: rodillas y codos) ---
     const moving = move.lengthSq() > 0.01;
@@ -717,7 +721,7 @@ class Enemy {
       this.marker.material.opacity = this.enraged ? 1 : 0.85;
     }
     // contracción del torso, balanceo y rebote al caminar
-    this.parts.torso.rotation.z = Math.sin(ph * 0.5) * 0.05 * mv;
+    this.parts.torso.rotation.z = Math.sin(ph * 0.5) * 0.05 * mv + THREE.MathUtils.clamp(dy * 0.18, -0.09, 0.09);
     this.parts.torso.rotation.y = sw * 0.07 * mv;
     this.group.position.y = Math.abs(Math.sin(ph)) * 0.03 * mv;
     // los brazos sujetan el fusil delante del pecho; el derecho dispara
@@ -753,6 +757,16 @@ class Enemy {
       const hp = Math.atan2((player.pos.y + 0.6) - 1.6, hdx);
       this.headPitch = (this.headPitch || 0) + (THREE.MathUtils.clamp(-hp, -0.5, 0.5) - (this.headPitch || 0)) * Math.min(1, dt * 5);
       this.parts.head.rotation.x = this.headPitch - fl * 0.3 - (this.dog ? lunge * 0.5 : 0);
+      // mirada viva: retardo del giro + ojeo aleatorio cuando está quieto
+      this.idleScanT = (this.idleScanT || 0) - dt;
+      if (this.idleScanT <= 0) {
+        this.idleScanT = 2 + rng() * 3;
+        this.idleScanTo = moving ? 0 : (rng() - 0.5) * 1.1;
+      }
+      this.idleScan = (this.idleScan || 0) + (this.idleScanTo - (this.idleScan || 0)) * Math.min(1, dt * 1.5);
+      this.parts.head.rotation.y = (this.dog ? 0 : this.headLag) + this.idleScan;
+      // cabeceo lateral al paso (el cráneo amortigua la marcha)
+      this.parts.head.rotation.z = Math.sin(ph * 0.5) * 0.035 * mv;
     }
 
     // --- disparo ---
