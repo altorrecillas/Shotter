@@ -696,6 +696,12 @@ function applyHit(enemy, damage, headshot, point) {
     hud.hitmarker(true);
     hud.points(pts);
     hud.kill(headshot, S.streak, enemy.elite, enemy.boss);
+    // anuncios multi-baja encadenados: dos bajas en 2.5 s siguen, como CoD
+    S.multiN = (S.multiTimer > 0 ? S.multiN : 0) + 1;
+    S.multiTimer = 2.5;
+    const MULTI = ["", "", "DOBLE BAJA", "TRIPLE BAJA", "CUÁDRUPLE BAJA", "MASACRE"];
+    const mk = Math.min(S.multiN, MULTI.length - 1);
+    if (mk >= 2) hud.multiKill(MULTI[mk] + (S.multiN > 5 ? " ×" + S.multiN : ""));
     // botín (el élite suelta algo seguro; a veces un cristal de potenciador)
     const r = Math.random();
     if (enemy.elite) {
@@ -783,6 +789,7 @@ function startGame() {
   S.tod = 0; S.todTarget = 0; S.slowT = 0; S.deathCam = null;
   setTodSky(0); // el menú estaba en hora dorada: el juego arranca de día
   S.strikeKills = 0; S.strikeReady = false;
+  S.multiN = 0; S.multiTimer = 0;
   if (strike) { scene.remove(strike.g); strike = null; }
   world.setRain(false); setRain(false);
   world.setSand(false); setSandAudio(false);
@@ -1156,6 +1163,7 @@ function frame() {
 
     // racha
     if (S.streakTimer > 0) { S.streakTimer -= dt; if (S.streakTimer <= 0) S.streak = 0; }
+    if (S.multiTimer > 0) S.multiTimer -= dt;
 
     // muerte (cualquier fuente de daño)
     if (!player.alive && !S.deathHandled) { S.deathHandled = true; onPlayerDeath(); }

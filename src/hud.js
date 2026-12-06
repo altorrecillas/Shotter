@@ -244,6 +244,19 @@ export class HUD {
     setTimeout(() => item.remove(), 1400);
   }
 
+  // anuncios multi-baja encadenados: DOBLE / TRIPLE / MASACRE...
+  multiKill(text) {
+    if (!this.el.multiPop) {
+      this.el.multiPop = document.getElementById("multi-pop");
+    }
+    if (!this.el.multiPop) return;
+    const item = document.createElement("div");
+    item.className = "mk-item";
+    item.textContent = text;
+    this.el.multiPop.appendChild(item);
+    setTimeout(() => item.remove(), 1750);
+  }
+
   kill(headshot, streak = 0, elite = false, boss = false) {
     const item = document.createElement("div");
     item.className = "kf-item";
