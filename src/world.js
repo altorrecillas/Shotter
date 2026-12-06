@@ -2296,6 +2296,79 @@ export function createWorld(scene, quality) {
       parked(14, -5.7, Math.PI + 0.01, 0);
       parked(-8, -5.6, Math.PI - 0.03, 1, 1);
     }
+
+    // ===== conos y cinta autour del coche patrulla + basura de callejón =====
+    {
+      const coneMat = new THREE.MeshStandardMaterial({ color: 0xd4571e, roughness: 0.7 });
+      const bandMat = new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: 0.6 });
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x8a3510, roughness: 0.8 });
+      const tapeMat = new THREE.MeshStandardMaterial({ color: 0xd8c23a, roughness: 0.75 });
+      const coneTops = [];
+      const cone = (x, z) => {
+        const g = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.34), baseMat);
+        base.position.y = 0.015;
+        const body = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.62, 10), coneMat);
+        body.position.y = 0.34; body.castShadow = S;
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 0.12, 10), bandMat);
+        band.position.y = 0.42;
+        g.add(base, body, band);
+        g.position.set(x, 0, z);
+        g.rotation.y = rng() * 3;
+        scene.add(g);
+        coneTops.push(new THREE.Vector3(x, 0.5, z));
+      };
+      // perímetro suelto autour del patrullín accidentado
+      cone(-20.5, 4.6); cone(-25.8, 4.9); cone(-28.3, 0.4);
+      cone(-26.5, -3.4); cone(-21.0, -2.6);
+      // cinta de advertencia entre conos consecutivos (cuerda recta tensa)
+      for (let i = 0; i < coneTops.length - 1; i++) {
+        const a = coneTops[i], b = coneTops[i + 1];
+        const len = a.distanceTo(b);
+        const tape = new THREE.Mesh(new THREE.BoxGeometry(len, 0.055, 0.008), tapeMat);
+        tape.position.copy(a).lerp(b, 0.5);
+        tape.position.y -= 0.06; // la cinta cuela un poco
+        tape.rotation.y = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2;
+        tape.rotation.z = 0.12;
+        scene.add(tape);
+      }
+      // basura de callejón: neumáticas apiladas, cajones y bidones
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.95 });
+      const tires = (x, z, n) => {
+        for (let i = 0; i < n; i++) {
+          const t = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.19, 12), tireMat);
+          t.position.set(x + (rng() - 0.5) * 0.08, 0.1 + i * 0.19, z + (rng() - 0.5) * 0.08);
+          t.rotation.y = rng() * 3;
+          t.castShadow = S;
+          scene.add(t);
+        }
+      };
+      const crateM = new THREE.MeshStandardMaterial({ color: 0x8a6f45, roughness: 0.9 });
+      const crate = (x, z, s, ry) => {
+        const c = new THREE.Mesh(new THREE.BoxGeometry(s, s * 0.8, s * 0.9), crateM);
+        c.position.set(x, s * 0.4, z);
+        c.rotation.y = ry;
+        c.castShadow = S;
+        scene.add(c);
+      };
+      const drumMat = new THREE.MeshStandardMaterial({ color: 0x3e5a74, roughness: 0.6, metalness: 0.3 });
+      const drum = (x, z) => {
+        const d = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.82, 12), drumMat);
+        d.position.set(x, 0.41, z);
+        d.castShadow = S;
+        scene.add(d);
+        collider(x, z, 0.5, 0.5, 0.8);
+      };
+      // callejón oeste (entre el bloque grande y el bajo, junto a la tendedera)
+      tires(-28.6, -24.5, 4);
+      crate(-27.4, -25.2, 0.55, 0.4);
+      crate(-27.9, -23.8, 0.45, -0.7);
+      drum(-29.0, -20.5);
+      // callejón este, detrás del bloque K
+      tires(24.6, 20.8, 3);
+      crate(23.4, 21.4, 0.6, 1.1);
+      drum(25.8, 21.8);
+    }
   }
 
   // ===== ciclo de hora del día (día → atardecer → noche) =====
