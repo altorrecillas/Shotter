@@ -840,6 +840,8 @@ export class Weapon {
           dmgByEnemy.set(ud.enemy, cur);
         } else if (ud.barrel && !ud.barrel.dead && this.onBarrelHit) {
           this.onBarrelHit(ud.barrel, this.def.damage, endPoint.clone());
+        } else if (ud.lamp && !ud.lamp.fallen && this.onLampHit) {
+          this.onLampHit(ud.lamp); // la farola se descarga a chispas y cae
         }
         this.fx.impact(endPoint, normal, ud.enemy ? "flesh" : "world");
       }

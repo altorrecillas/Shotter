@@ -1367,9 +1367,28 @@ export function createWorld(scene, quality) {
     g.rotation.y = rotY;
     scene.add(g);
     world.rayTargets.push(pole);
-    collider(x, z, 0.4, 0.4, 5.6);
+    const col = { minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, top: 5.6 };
+    world.colliders.push(col);
     ao(x, z, 0.55);
+    // farola derribable: un disparo la tumba hacia el lado del brazo
+    const lampObj = { g, x, z, col, cone: coneMesh, fallen: false, t: 0, yaw: rotY };
+    pole.userData.lamp = lampObj;
+    (world.lamps = world.lamps || []).push(lampObj);
   }
+  // caída de farolas derribadas: giro acelerado con un rebote sutil
+  const ZAXIS = new THREE.Vector3(0, 0, 1);
+  world.updateLamps = (dt) => {
+    for (const l of world.lamps || []) {
+      if (!l.fallen) continue;
+      l.t += dt;
+      const k = Math.min(1, l.t * 1.35);
+      let a = k * k * Math.PI / 2;                    // gravedad: acelera
+      if (k >= 1) a += Math.sin(l.t * 9) * Math.exp(-(l.t - 0.74) * 3) * 0.05;
+      const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), l.yaw);
+      const qt = new THREE.Quaternion().setFromAxisAngle(ZAXIS, -a);
+      l.g.quaternion.copy(qy).multiply(qt);
+    }
+  };
   for (let i = -2; i <= 2; i++) {
     if (i === 0) continue;
     lamp(i * 26, 8.2, -Math.PI / 2);

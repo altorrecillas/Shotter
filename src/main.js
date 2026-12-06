@@ -193,6 +193,26 @@ const weapons = new WeaponManager(camera, scene, fx, () => enemies.getTargets())
 }
 // los disparos también dañan barriles
 for (const w of weapons.list) w.onBarrelHit = (b, dmg) => damageBarrel(b, dmg);
+// disparar (o reventar un barril cerca) derriba farolas: chispas, ruido
+// metálico, la luz se apaga y el collider desaparece
+function toppleLamp(lamp) {
+  if (!lamp || lamp.fallen) return;
+  lamp.fallen = true;
+  lamp.t = 0;
+  const p = new THREE.Vector3(lamp.x, 2.2, lamp.z);
+  fx._emitSparks(p, new THREE.Vector3(0, 1, 0), 18, 0xffd070);
+  fx.smoke(p.clone(), 0.6);
+  sfx.knifeHit();
+  sfx.impact(p.distanceTo(player.pos));
+  if (lamp.col) {
+    lamp.col.minX = lamp.col.maxX = lamp.col.minZ = lamp.col.maxZ = 0;
+    lamp.col.top = 0;
+  }
+  if (lamp.cone) lamp.cone.visible = false; // la luz se apaga al caer
+}
+for (const w of weapons.list) {
+  w.onLampHit = toppleLamp;
+}
 const melee = new Melee(camera, fx);
 const pickups = new Pickups(scene);
 const hud = new HUD();
@@ -500,6 +520,10 @@ function explodeBarrel(b) {
   // cadena: otros barriles cerca revientan también
   for (const o of world.barrels) {
     if (!o.dead && o !== b && o.pos.distanceTo(b.pos) < 7) explodeBarrel(o);
+  }
+  // la onda tumba las farolas de alrededor
+  for (const l of world.lamps || []) {
+    if (!l.fallen && Math.hypot(l.x - b.pos.x, l.z - b.pos.z) < 6) toppleLamp(l);
   }
 }
 
@@ -1016,6 +1040,7 @@ function frame() {
     world.updateFlicker(gdt);
     world.updateBunker(gdt, player.pos);
     world.updateHeli(gdt, player.pos);
+    world.updateLamps(gdt);
 
     // balizas rojas de las antenas: parpadeo lento (más visible de noche)
     {
@@ -1150,6 +1175,7 @@ window.__SHOTTER__ = {
   },
   spawnWave: (n) => { enemies.spawnWave(n, player.pos); },
   spawnBoss: (w) => enemies.spawnBoss(player.pos, w || Math.max(1, S.wave)),
+  toppleLamp: (i) => toppleLamp(world.lamps[i]),
   killEnemy: (e) => onFireResult({ enemy: e, damage: 9999, headshot: true, point: e.pos.clone() }),
   getCareer: () => ({ ...career, runXp, rank: rankInfo(career.xp).name }),
   getMusic: () => musicLevel(),
