@@ -1180,6 +1180,7 @@ function frame() {
     world.updateLamps(gdt);
     world.updatePolice(gdt);
     world.updateSand(gdt, player.pos);
+    world.updateCats?.(gdt, player.pos);
     world.updateCloths(gdt, clock.elapsedTime);
     // rajada de ataque aéreo: salta sola cuando hay un grupo denso
     if (S.strikeReady && !strike && enemies.alive >= 5) launchAirStrike();

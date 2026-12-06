@@ -95,6 +95,13 @@ export const sfx = {
     noise(0.04, { gain: 0.11 * vol, freq: 1900 + Math.random() * 700, type: "bandpass", q: 2.2, decay: 0.035 });
     setTimeout(() => noise(0.03, { gain: 0.06 * vol, freq: 2400 + Math.random() * 600, type: "bandpass", q: 2.5, decay: 0.025 }), 40 + Math.random() * 30);
   },
+  // maullido del gato del barrio: garrotillo breve con dos registros
+  catMeow(vol = 0.5) {
+    if (vol <= 0.02) return;
+    const g = 0.12 * vol;
+    tone(620, 0.16, { gain: g, type: "sawtooth", slide: 880 });
+    setTimeout(() => tone(840, 0.22, { gain: g * 0.8, type: "sawtooth", slide: 420 }), 140);
+  },
   // gruñido al recibir un impacto (esfuerzo breve y grave)
   grunt() {
     tone(140 + Math.random() * 40, 0.12, { gain: 0.16, type: "sawtooth", slide: 90 });

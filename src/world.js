@@ -1,5 +1,6 @@
 // Mundo: arena procedural urbano-desértica, versión detallada (parte 1: texturas, luces, suelo, edificios)
 import * as THREE from "three";
+import { sfx } from "./audio.js";
 import { SUN_DIR } from "./sky.js";
 
 // ---------- utilidades de textura procedural ----------
@@ -2455,6 +2456,90 @@ export function createWorld(scene, quality) {
       tag(24, 1.35, 9.42, Math.PI, 45);         // bloque K, hacia el sur
       tag(30.92, 1.5, 30, -Math.PI / 2, 200);   // bloque D, lado oeste
       tag(-52.92, 1.45, -4, Math.PI / 2, 280);  // bloque G, lado este
+    }
+
+    // ===== gatos callejeros: deambulan por la avenida y huyen a toda velocidad =====
+    world.cats = [];
+    {
+      const furMats = [0x2e2a26, 0x8a6f52, 0x6e6e70].map((c) =>
+        new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }));
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xc8e060 });
+      const makeCat = (x, z, fi) => {
+        const g = new THREE.Group();
+        const m = furMats[fi % furMats.length];
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.22, 3, 8), m);
+        body.rotation.z = Math.PI / 2; body.position.y = 0.16; body.castShadow = S;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), m);
+        head.position.set(0.2, 0.24, 0);
+        const earGeo = new THREE.ConeGeometry(0.03, 0.06, 5);
+        const e1 = new THREE.Mesh(earGeo, m); e1.position.set(0.18, 0.32, 0.04);
+        const e2 = new THREE.Mesh(earGeo, m); e2.position.set(0.18, 0.32, -0.04);
+        const eyeGeo = new THREE.SphereGeometry(0.012, 6, 5);
+        const y1 = new THREE.Mesh(eyeGeo, eyeMat); y1.position.set(0.26, 0.25, 0.03);
+        const y2 = new THREE.Mesh(eyeGeo, eyeMat); y2.position.set(0.26, 0.25, -0.03);
+        const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.26, 6), m);
+        tail.position.set(-0.24, 0.24, 0); tail.rotation.z = 0.7;
+        const legGeo = new THREE.CylinderGeometry(0.018, 0.015, 0.13, 5);
+        const legs = [];
+        for (const [lx, lz] of [[0.12, 0.05], [0.12, -0.05], [-0.12, 0.05], [-0.12, -0.05]]) {
+          const l = new THREE.Mesh(legGeo, m);
+          l.position.set(lx, 0.065, lz);
+          legs.push(l); g.add(l);
+        }
+        g.add(body, head, e1, e2, y1, y2, tail);
+        g.position.set(x, 0, z);
+        scene.add(g);
+        world.cats.push({
+          g, tail, legs,
+          dir: Math.random() * Math.PI * 2,
+          speed: 0, restT: 1 + Math.random() * 3,
+          home: new THREE.Vector2(x, z),
+        });
+      };
+      makeCat(-6, 0.5); makeCat(9, -1); makeCat(-14, 1.5);
+      // el gato huye: update por frame (el jugador llega por parámetro)
+      const inCollider = (x, z) => {
+        for (const c of world.colliders) {
+          if (x > c.minX - 0.15 && x < c.maxX + 0.15 && z > c.minZ - 0.15 && z < c.maxZ + 0.15) return true;
+        }
+        return false;
+      };
+      world.updateCats = (dt, pp) => {
+        for (const c of world.cats) {
+          const g = c.g;
+          const dx = g.position.x - pp.x, dz = g.position.z - pp.z;
+          const d = Math.hypot(dx, dz);
+          // cerca del jugador: escape a toda velocidad en su dirección
+          if (d < 6) {
+            if (!c.fleeing) { c.fleeing = true; sfx.catMeow(Math.min(1, d / 6)); }
+            c.dir = Math.atan2(dz, dx);
+            c.speed = 3.4;
+          } else {
+            if (d > 12) c.fleeing = false;
+            // paseo: anda un rato, descansa otro
+            c.restT -= dt;
+            if (c.restT <= 0) {
+              c.restT = 1.5 + Math.random() * 3.5;
+              c.dir = Math.random() * Math.PI * 2;
+              // volver al barrio de origen si se aleja demasiado
+              const hx = g.position.x - c.home.x, hz = g.position.z - c.home.y;
+              if (Math.hypot(hx, hz) > 16) c.dir = Math.atan2(-hz, -hx);
+            }
+            c.speed = c.restT > 2.5 ? 0 : 0.5;
+          }
+          if (c.speed > 0) {
+            const nx = g.position.x + Math.cos(c.dir) * c.speed * dt;
+            const nz = g.position.z + Math.sin(c.dir) * c.speed * dt;
+            if (!inCollider(nx, nz)) { g.position.x = nx; g.position.z = nz; }
+            else c.dir += Math.PI * (0.5 + Math.random()); // choca: gira
+            // trote: las patas bailan y la cola ondula
+            const t = performance.now() * 0.001 * (c.speed * 6);
+            for (let i = 0; i < 4; i++) c.legs[i].rotation.z = Math.sin(t + i * 1.7) * 0.5;
+            c.tail.rotation.x = Math.sin(t * 0.6) * 0.3;
+          }
+          g.rotation.y = -c.dir;
+        }
+      };
     }
   }
 
