@@ -157,7 +157,7 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **65 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **66 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **carrera (XP y rango)**, daño, pausa, game over, ajustes, calidad, y en móvil emulado:
 los 8 botones, joystick, mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
@@ -168,7 +168,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **65/65 en verde**, 0 errores de consola.
+Estado: **66/66 en verde**, 0 errores de consola.
 
 ## Estructura
 

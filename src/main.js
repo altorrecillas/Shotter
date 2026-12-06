@@ -550,7 +550,10 @@ function onFireResult(hit) {
 function onPlayerDeath() {
   sfx.gameover();
   stopAmbient();
+  // cámara de muerte: órbita lenta alrededor del caer (estilo cine)
+  S.deathCam = { t: 0, cx: player.pos.x, cz: player.pos.z };
   setTimeout(() => {
+    S.deathCam = null;
     S.mode = "gameover";
     touch.setEnabled(false);
     hud.show(false);
@@ -604,7 +607,7 @@ function startGame() {
   S.hs = 0; S.eliteKills = 0; S.bossKills = 0; runXp = 0;
   refreshXpHud();
   hud.hideBoss();
-  S.tod = 0; S.todTarget = 0; S.slowT = 0;
+  S.tod = 0; S.todTarget = 0; S.slowT = 0; S.deathCam = null;
   world.setRain(false); setRain(false);
   world.onThunder = thunder;
   for (const w of weapons.list) { w.shotsFired = 0; w.shotsHit = 0; }
@@ -866,7 +869,7 @@ function frame() {
     }
 
     // --- mirada ---
-    if (input.lookDX || input.lookDY) {
+    if ((input.lookDX || input.lookDY) && !S.deathCam) {
       player.look(input.lookDX, input.lookDY, settings.sens / 100, settings.inverty);
       input.lookDX = 0; input.lookDY = 0;
     }
@@ -874,6 +877,20 @@ function frame() {
 
     // --- sistemas (gdt: tiempo de juego, con cámara lenta) ---
     player.update(gdt, input);
+
+    // --- cámara de muerte: órbita cinematográfica en cámara lenta ---
+    if (S.deathCam) {
+      S.deathCam.t += dt;
+      gdt = Math.min(gdt, dt * 0.4);
+      const a = S.deathCam.t * 0.5;
+      const r = 4.4 - Math.min(1.4, S.deathCam.t * 0.6);
+      camera.position.set(
+        S.deathCam.cx + Math.sin(a) * r,
+        2.6 - Math.min(1.0, S.deathCam.t * 0.4),
+        S.deathCam.cz + Math.cos(a) * r
+      );
+      camera.lookAt(S.deathCam.cx, 1.0, S.deathCam.cz);
+    }
 
     // cambio de arma
     if (input.wpnSwitch) {

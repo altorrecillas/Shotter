@@ -355,8 +355,11 @@ def run_desktop(browser, url, shots):
     page.wait_for_timeout(300)
     check("reanudar funciona", page.evaluate("__SHOTTER__.state.mode") == "playing")
 
-    # muerte → game over
+    # muerte → game over (con cámara de muerte cinematográfica en medio)
     page.evaluate("__SHOTTER__.player.damage(999)")
+    page.wait_for_timeout(500)
+    death_cam = page.evaluate("!!window.__SHOTTER__._S.deathCam")
+    check("la cámara de muerte arranca al morir", death_cam)
     st = wait_state(page, "gameover", timeout=20)
     check("game over al morir", st is not None)
     page.wait_for_timeout(600)
