@@ -150,8 +150,9 @@ Tres niveles seleccionables en Ajustes (persisten):
   entra un jet con estela y bombardea la zona (onda, daño de área, sacudida).
 - **Tormenta de arena**: modificador de oleada con banco de granos ocre,
   niebla densa y sol atenuado por el polvo.
-- **Oleadas especiales** (desde la 3, sin jefe): noche cerrada, tormenta, escuadrón
-  de tiradores o presa rápida (más bots, más veloces). Banner de aviso al empezar.
+- **Oleadas especiales** (desde la 3, sin jefe): noche cerrada, tormenta, banco de
+  niebla, tormenta de arena, escuadrón de tiradores o presa rápida (más bots, más
+  veloces). Banner de aviso al empezar.
 - **IA táctica**: parte de la escuadra flanquea en vez de cargar en línea recta y
   otros se repliegan a cobertura tras recibir fuego; los agresivos te lanzan
   **granadas** en arco (con aviso en pantalla y fuego amigo entre bots).
