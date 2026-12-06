@@ -53,10 +53,10 @@ def run_desktop(browser, url, shots):
     page = ctx.new_page()
     errs = []
     collect(page, errs)
-    page.goto(url, wait_until="networkidle")
+    page.goto(url, wait_until="load", timeout=120000)
     # calidad baja para que el render por software vaya más rápido
     page.evaluate("localStorage.setItem('shotter_settings_v1', JSON.stringify({quality:'low', scale:50}))")
-    page.reload(wait_until="networkidle")
+    page.reload(wait_until="load", timeout=120000)
 
     st = wait_state(page, "menu")
     check("carga hasta el menú", st is not None, str(st))
@@ -615,9 +615,9 @@ def run_mobile(browser, url, shots):
     page = ctx.new_page()
     errs = []
     collect(page, errs)
-    page.goto(url, wait_until="networkidle")
+    page.goto(url, wait_until="load", timeout=120000)
     page.evaluate("localStorage.setItem('shotter_settings_v1', JSON.stringify({quality:'low', scale:50}))")
-    page.reload(wait_until="networkidle")
+    page.reload(wait_until="load", timeout=120000)
     wait_state(page, "menu")
     page.screenshot(path=f"{shots}/mobile_menu.png")
 
@@ -709,7 +709,7 @@ def run_mobile(browser, url, shots):
     check("layout guardado en localStorage", saved is not None and "fire" in saved)
 
     # recargar y comprobar persistencia
-    page.reload(wait_until="networkidle")
+    page.reload(wait_until="load", timeout=120000)
     wait_state(page, "menu")
     page.tap("#btn-play")
     wait_state(page, "playing")
