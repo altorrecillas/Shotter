@@ -476,21 +476,32 @@ export function createWorld(scene, quality) {
   });
 
   // ===== tiempo: lluvia con suelo mojado =====
-  world.weather = { rain: 0, rainTarget: 0, sand: 0, sandTarget: 0 };
-  // la niebla depende de la hora del día, de la lluvia y de la arena
+  world.weather = { rain: 0, rainTarget: 0, sand: 0, sandTarget: 0, fog: 0, fogTarget: 0 };
+  // la niebla depende de la hora, la lluvia, la arena y el banco de niebla
   const rainFogC = new THREE.Color(0x6d7880);
   const sandFogC = new THREE.Color(0xb59a6b);
+  const fogBankC = new THREE.Color(0x9aa4ac);
   function applyFog() {
     const k = world.todK ?? 0;
     const night = THREE.MathUtils.clamp(k - 1, 0, 1);
     const r = world.weather.rain;
     const sd = world.weather.sand;
-    scene.fog.near = fogBaseNear * (1 - night * 0.35) * (1 - r * 0.4) * (1 - sd * 0.78);
-    scene.fog.far = fogBaseFar * (1 - night * 0.3) * (1 - r * 0.35) * (1 - sd * 0.74);
-    // con lluvia la niebla se vuelve gris plomiza; con arena, ocre densa
+    const fg = world.weather.fog;
+    scene.fog.near = fogBaseNear * (1 - night * 0.35) * (1 - r * 0.4) * (1 - sd * 0.78) * (1 - fg * 0.85);
+    scene.fog.far = fogBaseFar * (1 - night * 0.3) * (1 - r * 0.35) * (1 - sd * 0.74) * (1 - fg * 0.8);
+    // con lluvia gris plomiza; con arena ocre densa; el banco, gris lechoso
     scene.fog.color.copy(world._fogBase || rainFogC)
-      .lerp(rainFogC, r * 0.3).lerp(sandFogC, sd * 0.9);
+      .lerp(rainFogC, r * 0.3).lerp(sandFogC, sd * 0.9).lerp(fogBankC, fg * 0.7);
   }
+  // banco de niebla: entra y sale suave (el modificador lo enciende y apaga)
+  world.setFogBank = (on) => { world.weather.fogTarget = on ? 1 : 0; };
+  world.updateFogBank = (dt) => {
+    const w = world.weather;
+    if (w.fog === w.fogTarget) return;
+    w.fog += (w.fogTarget - w.fog) * Math.min(1, dt * 0.5);
+    if (Math.abs(w.fogTarget - w.fog) < 0.01) w.fog = w.fogTarget;
+    applyFog();
+  };
   // ===== tormenta de arena: banco de granos ocre empujado por el viento =====
   {
     const N = 520;
