@@ -83,6 +83,25 @@ export const WEAPON_DEFS = {
     startReserve: 20,
     adsZoom: 50,          // la mira telescópica acerca mucho el encuadre
   },
+  lmg: {
+    id: "lmg",
+    name: "M-249 «TORO»",
+    magSize: 75,
+    reserveMax: 225,
+    damage: 27,
+    headMult: 2.0,
+    fireDelay: 0.075,     // sostén largo: cadencia alta pero retroceso en cadena
+    reloadTime: 3.1,      // caja de munición: recarga lenta
+    spreadHip: 0.038,
+    spreadAds: 0.008,
+    spreadMove: 0.03,
+    range: 180,
+    recoilPitch: 0.013,
+    recoilYaw: 0.005,
+    kickback: 0.07,
+    pellets: 1,
+    startReserve: 150,
+  },
 };
 
 // guante táctico compartido: palma, nudillos, dos falanges por dedo y pulgar.
@@ -916,13 +935,15 @@ export class WeaponManager {
     this.shotgun = new Weapon(camera, scene, fx, getTargets, WEAPON_DEFS.shotgun);
     this.smg = new Weapon(camera, scene, fx, getTargets, WEAPON_DEFS.smg);
     this.sniper = new Weapon(camera, scene, fx, getTargets, WEAPON_DEFS.sniper);
-    this.list = [this.rifle, this.shotgun, this.smg, this.sniper];
+    this.lmg = new Weapon(camera, scene, fx, getTargets, WEAPON_DEFS.lmg);
+    this.list = [this.rifle, this.shotgun, this.smg, this.sniper, this.lmg];
     this.activeIdx = 0;
     this.switchT = 0;
     this.pendingIdx = 0;
     this.shotgun.setVisible(false);
     this.smg.setVisible(false);
     this.sniper.setVisible(false);
+    this.lmg.setVisible(false);
   }
 
   get active() { return this.list[this.activeIdx]; }

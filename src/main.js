@@ -300,6 +300,7 @@ window.addEventListener("keydown", (e) => {
     if (e.code === "Digit2") weapons.switchTo(1);
     if (e.code === "Digit3") weapons.switchTo(2);
     if (e.code === "Digit4") weapons.switchTo(3);
+    if (e.code === "Digit5") weapons.switchTo(4);
     if (e.code === "Space") { input.jump = true; e.preventDefault(); }
     if (e.code === "Escape") pauseGame();
   } else if (S.mode === "paused" && e.code === "Escape") resumeGame();

@@ -498,6 +498,78 @@ def build_sniper():
     return [join(rest, "sniper")] + mag_parts
 
 
+def build_lmg():
+    # ametralladora ligera: receptor ancho, caja de munición, cañón pesado
+    # con bi Pie plegado y freno de boca grande. Misma convención: morro -Z.
+    G, D, B, T = MATS["gunmetal"], MATS["dark"], MATS["black"], MATS["tan"]
+    RX = (0, 0, 0)
+    parts = []
+    # receptor inferior ancho
+    parts.append(box("lower", (0.070, 0.095, 0.36), (0, 0, 0.01), G, bevel=0.006))
+    # empunadura de pistola
+    parts.append(box("grip", (0.036, 0.110, 0.048), (0, -0.090, 0.10), B, rot=(radians(-18), 0, 0), bevel=0.008))
+    # guardamonte y disparador
+    parts.append(box("tguard_b", (0.008, 0.008, 0.08), (0, -0.055, 0.02), D))
+    parts.append(box("tguard_f", (0.008, 0.032, 0.08), (0, -0.055, -0.02), D))
+    parts.append(box("trig", (0.008, 0.032, 0.010), (0, -0.040, 0.018), D, rot=(radians(15), 0, 0)))
+    # caja de munición (el "mag" del viewmodel: cae al recargar)
+    parts.append(box("mag1", (0.050, 0.095, 0.115), (0, -0.095, -0.060), D, bevel=0.006))
+    parts.append(box("magbase", (0.054, 0.014, 0.119), (0, -0.147, -0.060), B, bevel=0.003))
+    # receptor superior + rail largo
+    parts.append(box("upper", (0.062, 0.058, 0.42), (0, 0.058, -0.04), G, bevel=0.005))
+    parts.append(box("railbase", (0.044, 0.010, 0.48), (0, 0.092, -0.06), D))
+    for i in range(15):
+        parts.append(box("notch%d" % i, (0.048, 0.008, 0.014), (0, 0.099, 0.15 - i * 0.031), D, bevel=0.001))
+    # mano gruesa conranuras de ventilación
+    parts.append(cyl("handguard", 0.042, 0.30, (0, 0.038, -0.38), T, rot=RX, verts=10, bevel=0.003))
+    for i in range(5):
+        parts.append(box("vent%d" % i, (0.092, 0.015, 0.036), (0, 0.038, -0.28 - i * 0.05), B, bevel=0.002))
+    # bi Pie plegado hacia atrás bajo el cañón
+    for s in (1, -1):
+        parts.append(cyl("bipod%d" % (s > 0), 0.006, 0.17, (s * 0.020, 0.005, -0.47), D,
+                         rot=(radians(97), 0, s * radians(6)), bevel=0))
+    # cañón pesado con camisa perforada
+    parts.append(cyl("barrel", 0.015, 0.30, (0, 0.038, -0.62), G, rot=RX, bevel=0.001))
+    parts.append(cyl("barrelshroud", 0.024, 0.16, (0, 0.038, -0.53), D, rot=RX, bevel=0.002))
+    for i in range(3):
+        for s in (1, -1):
+            parts.append(box("shport", (0.006, 0.012, 0.030), (s * 0.024, 0.038, -0.49 - i * 0.045), B, bevel=0.001))
+    # mira frontal
+    parts.append(box("fsight_l", (0.006, 0.048, 0.014), (0.016, 0.085, -0.52), D))
+    parts.append(box("fsight_r", (0.006, 0.048, 0.014), (-0.016, 0.085, -0.52), D))
+    parts.append(cyl("fpost", 0.003, 0.038, (0, 0.085, -0.52), G, bevel=0))
+    # freno de boca grande con cámaras
+    parts.append(cyl("brake", 0.022, 0.10, (0, 0.038, -0.80), D, rot=RX, bevel=0.002))
+    parts.append(cyl("brakecrown", 0.025, 0.016, (0, 0.038, -0.845), G, rot=RX))
+    for s in (1, -1):
+        for i in range(3):
+            parts.append(box("bport", (0.007, 0.022, 0.018), (s * 0.020, 0.038, -0.78 - i * 0.026), B, bevel=0.001))
+    # culata fija de francotirador con toca
+    parts.append(box("stockbody", (0.048, 0.095, 0.20), (0, 0.020, 0.29), G, bevel=0.008))
+    parts.append(box("stockhole", (0.054, 0.036, 0.09), (0, 0.028, 0.29), B, bevel=0.006))
+    parts.append(box("cheek", (0.042, 0.032, 0.12), (0, 0.078, 0.28), T, bevel=0.006))
+    parts.append(box("buttpad", (0.050, 0.11, 0.026), (0, 0.016, 0.395), B, bevel=0.006))
+    # asa de transporte plegada sobre el rail
+    parts.append(box("carry_l", (0.008, 0.045, 0.012), (0.028, 0.125, -0.10), D, bevel=0.002))
+    parts.append(box("carry_r", (0.008, 0.045, 0.012), (-0.028, 0.125, -0.10), D, bevel=0.002))
+    parts.append(box("carrybar", (0.064, 0.012, 0.014), (0, 0.148, -0.10), D, bevel=0.002))
+    # mira de punto rojo (mismo esquema que el rifle: rd_dot separada)
+    parts.append(box("rd_base", (0.042, 0.014, 0.09), (0, 0.110, 0.02), D, bevel=0.003))
+    parts.append(box("rd_riser", (0.032, 0.024, 0.055), (0, 0.128, 0.02), D, bevel=0.003))
+    parts.append(box("rd_top", (0.072, 0.012, 0.080), (0, 0.192, 0.02), B, bevel=0.002))
+    parts.append(box("rd_bot", (0.072, 0.012, 0.080), (0, 0.132, 0.02), B, bevel=0.002))
+    for s in (1, -1):
+        parts.append(box("rd_side", (0.012, 0.072, 0.080), (s * 0.030, 0.162, 0.02), B, bevel=0.002))
+    parts.append(cyl("rd_lens", 0.020, 0.004, (0, 0.162, -0.016), MATS["rdglass"], rot=RX, bevel=0))
+    parts.append(sphere("rd_dot", 0.0035, (0, 0.162, -0.012), MATS["red"]))
+    # empuñadura vertical delantera
+    parts.append(box("fgrip", (0.032, 0.090, 0.040), (0, -0.028, -0.36), B, rot=(radians(-8), 0, 0), bevel=0.007))
+    sep = ("mag1", "magbase", "rd_dot")
+    mag_parts = [m for m in parts if m.name in sep]
+    rest = [m for m in parts if m.name not in sep]
+    return [join(rest, "lmg")] + mag_parts
+
+
 def main():
     clear_scene()
     preview = os.environ.get("SHOTTER_MODEL_PREVIEW") == "1"
@@ -506,6 +578,7 @@ def main():
         ("shotgun", build_shotgun, "shotgun.glb"),
         ("smg", build_smg, "smg.glb"),
         ("sniper", build_sniper, "sniper.glb"),
+        ("lmg", build_lmg, "lmg.glb"),
         ("grenade", build_grenade, "grenade.glb"),
         ("ammo", build_ammo, "ammo.glb"),
         ("medkit", build_medkit, "medkit.glb"),
