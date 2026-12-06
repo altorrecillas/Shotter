@@ -432,6 +432,27 @@ def run_desktop(browser, url, shots):
     })()""")
     check("los enemigos informan su visión al radar", los_ok is True, str(los_ok))
 
+    # brújula: se dibuja y su contenido cambia al girar el jugador
+    comp = page.evaluate("""(() => {
+      const cv = document.getElementById("compass");
+      if (!cv || !cv.offsetParent) return { skip: true };
+      const S = window.__SHOTTER__;
+      const grab = () => cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+      S.player.yaw = 0;
+      return new Promise((res) => setTimeout(() => {
+        const a = grab().slice();
+        S.player.yaw = Math.PI / 2;
+        setTimeout(() => {
+          const b = grab();
+          let diff = 0;
+          for (let i = 3; i < a.length; i += 4) if (a[i] !== b[i]) diff++;
+          res({ diff });
+        }, 350);
+      }, 350));
+    })()""")
+    check("la brújula se dibuja y gira con el jugador",
+          comp.get("skip") or comp["diff"] > 200, str(comp))
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;

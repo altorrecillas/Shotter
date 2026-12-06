@@ -59,6 +59,14 @@ body {
 .kf-item .hs { color: #ff5252; font-weight: 700; }
 @keyframes kfIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; } }
 
+/* brújula: tira de rumbos estilo FPS táctico, bajo el centro de la pantalla */
+#compass {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  pointer-events: none; opacity: .92;
+}
+@media (max-width: 760px) { #compass { display: none; } }
+
 #hud-bottom {
   position: absolute; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom));
   display: flex; justify-content: space-between; align-items: flex-end;

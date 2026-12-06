@@ -26,6 +26,7 @@ export class HUD {
       pauseMobile: document.getElementById("btn-pause-mobile"),
       rankLine: document.getElementById("rank-line"),
       xpFill: document.getElementById("xp-fill"),
+      compass: document.getElementById("compass"),
     };
     this.radarCtx = this.el.radar.getContext("2d");
     this._hitT = 0;
@@ -83,6 +84,57 @@ export class HUD {
     }
 
     this._drawRadar(state);
+    this._drawCompass(state);
+  }
+
+  // tira de rumbos: ticks cada 15°, cardinales cada 45°, aguja al centro
+  _drawCompass(state) {
+    const cv = this.el.compass;
+    if (!cv || !cv.offsetParent) return; // oculta (móvil) ni se dibuja
+    const ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    // rumbo en grados: yaw 0 mira a -Z = Norte; girar a la derecha suma
+    const heading = ((-state.yaw * 180 / Math.PI) % 360 + 360) % 360;
+    const span = 120;                    // grados visibles
+    const pxPerDeg = W / span;
+    const cx = W / 2;
+    const CARD = { 0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO" };
+    const first = Math.ceil((heading - span / 2) / 15) * 15;
+    ctx.textAlign = "center";
+    for (let a = first; a <= heading + span / 2; a += 15) {
+      const am = ((a % 360) + 360) % 360;
+      const x = cx + (a - heading) * pxPerDeg;
+      const card = CARD[am];
+      if (card) {
+        ctx.fillStyle = am % 90 === 0 ? "#e8f0f6" : "rgba(200,214,224,0.8)";
+        ctx.font = am % 90 === 0 ? "700 13px 'Segoe UI',sans-serif" : "10px 'Segoe UI',sans-serif";
+        ctx.fillText(card, x, 13);
+        ctx.strokeStyle = "rgba(220,232,240,0.85)";
+        ctx.lineWidth = 1.5;
+      } else {
+        ctx.strokeStyle = "rgba(190,205,215,0.4)";
+        ctx.lineWidth = 1;
+      }
+      ctx.beginPath();
+      ctx.moveTo(x, 18); ctx.lineTo(x, am % 45 === 0 ? 26 : 23);
+      ctx.stroke();
+    }
+    // desvanecer los bordes
+    ctx.globalCompositeOperation = "destination-out";
+    const fade = ctx.createLinearGradient(0, 0, W, 0);
+    fade.addColorStop(0, "rgba(0,0,0,1)");
+    fade.addColorStop(0.18, "rgba(0,0,0,0)");
+    fade.addColorStop(0.82, "rgba(0,0,0,0)");
+    fade.addColorStop(1, "rgba(0,0,0,1)");
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "source-over";
+    // aguja central
+    ctx.fillStyle = "#ffd766";
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, H - 1); ctx.lineTo(cx + 5, H - 1); ctx.lineTo(cx, H - 8);
+    ctx.closePath(); ctx.fill();
   }
 
   hitmarker(kill = false) {
