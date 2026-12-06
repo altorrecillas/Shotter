@@ -816,6 +816,11 @@ function frame() {
       for (const b of world.beacons) {
         b.mat.color.setRGB(0.4 + 0.6 * Math.max(0, Math.sin(ct * 1.6 + b.phase)), 0.05, 0.05);
       }
+      // fluorescente de la tienda: parpadeo irregular (a veces casi se apaga)
+      if (world.tubeMat) {
+        const cut = Math.sin(ct * 2.3 + 1.7) > 0.996 || Math.sin(ct * 13.7) > 0.9985;
+        world.tubeMat.emissiveIntensity = cut ? 0.3 : 1.5 + Math.sin(ct * 40) * 0.07;
+      }
     }
 
     // glare del sol: posición en pantalla + visibilidad (se apaga de noche)

@@ -895,6 +895,17 @@ export function createWorld(scene, quality) {
     }
     box(doorMat, 2.2, 1.0, 0.6, -13.2, 0.5, -21.8);     // mostrador
     collider(-13.2, -21.8, 2.2, 0.6, 1.0);
+    // fluorescente colgante (main.js le da un parpadeo irregular)
+    const tubeMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e0, emissive: 0xfff4d8, emissiveIntensity: 1.5 });
+    box(tubeMat, 2.2, 0.07, 0.16, -15, 3.02, -24, 0, true);
+    box(metalDark, 2.3, 0.05, 0.22, -15, 3.09, -24, 0, true); // soporte
+    world.tubeMat = tubeMat;
+    // expositor refrigerado contra la pared oeste (cristal con luz fría dentro)
+    box(metalDark, 0.5, 1.9, 2.4, -18.6, 0.95, -25.6);
+    collider(-18.6, -25.6, 0.5, 2.4, 1.9);
+    box(new THREE.MeshStandardMaterial({
+      color: 0x9fd4e8, emissive: 0x88c8e0, emissiveIntensity: 0.6, roughness: 0.2, metalness: 0.1,
+    }), 0.05, 1.15, 2.2, -18.32, 1.1, -25.6, 0, true);
     // luz cálida interior (sin sombras: barata)
     const lampIn = new THREE.PointLight(0xffd9a0, 14, 10, 2);
     lampIn.position.set(-15, 2.7, -24);
