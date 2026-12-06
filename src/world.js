@@ -507,7 +507,23 @@ export function createWorld(scene, quality) {
     const cars = world._cars;
     if (!cars) return;
     for (const c of cars) {
-      if (c.distanceTo(pos) < 7.5) { sfx.carAlarm(c.distanceTo(pos)); break; }
+      if (c.pos.distanceTo(pos) < 7.5) {
+        sfx.carAlarm(c.pos.distanceTo(pos));
+        c.t = 6; // 6 s de bip-bip con intermitentes
+      }
+    }
+  };
+  world.updateCarAlarms = (dt) => {
+    for (const c of world._cars || []) {
+      if (c.t <= 0) continue;
+      c.t -= dt;
+      const on = c.t > 0 && (performance.now() % 800) < 400;
+      c.blinkA.material.opacity = on ? 1 : 0;
+      c.blinkB.material.opacity = on ? 1 : 0;
+      if (c.t <= 0) {
+        c.blinkA.material.opacity = 0;
+        c.blinkB.material.opacity = 0;
+      }
     }
   };
   // ===== tormenta de arena: banco de granos ocre empujado por el viento =====
@@ -2307,7 +2323,20 @@ export function createWorld(scene, quality) {
         const along = Math.abs(Math.cos(rotY)) > 0.5;
         collider(x, z, along ? 4.0 : 1.75, along ? 1.75 : 4.0, 1.4);
         ao(x, z, 2.2);
-        (world._cars = world._cars || []).push(new THREE.Vector3(x, 0.8, z));
+        (world._cars = world._cars || []).push({
+          pos: new THREE.Vector3(x, 0.8, z),
+          blinkA: null, blinkB: null, t: 0,
+        });
+        // intermitentes: dos luces naranjas en los faros (se encienden con la alarma)
+        const hzMat = new THREE.MeshBasicMaterial({ color: 0xff8820, transparent: true, opacity: 0 });
+        const car = world._cars[world._cars.length - 1];
+        car.blinkA = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), hzMat.clone());
+        car.blinkB = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), hzMat.clone());
+        const fx2 = Math.cos(rotY) * 1.9, fz2 = -Math.sin(rotY) * 1.9;
+        const sx = Math.sin(rotY) * 0.7, sz = Math.cos(rotY) * 0.7;
+        car.blinkA.position.set(x + fx2 + sx, 0.62, z + fz2 + sz);
+        car.blinkB.position.set(x + fx2 - sx, 0.62, z + fz2 - sz);
+        scene.add(car.blinkA, car.blinkB);
       };
       // aparcados bordeando la acera sur y la norte de la avenida principal
       parked(-33, 5.6, 0.02, 0, 2);
