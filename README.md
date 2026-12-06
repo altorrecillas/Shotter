@@ -36,9 +36,10 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   de piel y de uniforme irrepetibles, texturas de tejido y nylon en Blender,
   estatura y ritmo propios, cabeza que sigue con retardo, ojeo en reposo,
   pisadas audibles, gruñidos, culatazazo a quemarropa y aturdimiento por headshot.
-- **Cuatro armas** con modelos 3D en primera persona: rifle AR-15 «Víbora» (automático, 30+100),
+- **Cinco armas** con modelos 3D en primera persona: rifle AR-15 «Víbora» (automático, 30+100),
   escopeta M-870 «Demónio» (8 perdigones, letal de cerca), SMG «Vespa» (26+90, cadencia
-  brutal) y el francotirador SR-9 «Cuévano» (cerrojo de 5, daño 95 y headshot ×3). Cambio con animación (`Q`/`X`/`1`/`2`/`3` o botón ARMA en móvil).
+  brutal), el francotirador SR-9 «Cuévano» (cerrojo de 5, daño 95 y headshot ×3) y la
+  ametralladora M-249 «Toro» (caja de 75, sostén largo). Cambio con animación (`Q`/`X`/`1`…`5` o botón ARMA en móvil).
 - **Granadas de fragmentación** (`G` o botón GRENA): física con rebotes, mecha de 1.6 s, daño por
   área con caída, bola de fuego, onda de choque, luz dinámica y sacudida de cámara. +1 por oleada.
 - Headshots ×2.2, **vida autorregenerante**, caída de daño con la distancia, dispersión dinámica, **ADS con mira de punto rojo
