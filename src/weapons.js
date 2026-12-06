@@ -444,6 +444,26 @@ export class Weapon {
       if (o.isMesh && (o.name === "mag1" || o.name === "mag2" || o.name === "magbase")) this.magMeshes.push(o);
     });
 
+    // skins: materiales clonados por arma (el GLB comparte plantillas) para
+    // poder teñir este viewmodel sin afectar a las demás armas ni a los bots
+    this._skinMats = [];
+    const cloneCache = new Map();
+    this.vm.group.traverse((o) => {
+      if (!o.isMesh) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      const out = ms.map((m) => {
+        if (!m) return m;
+        if (!cloneCache.has(m)) {
+          const c = m.clone();
+          if (c.color) c.userData.baseColor = c.color.clone();
+          cloneCache.set(m, c);
+          this._skinMats.push(c);
+        }
+        return cloneCache.get(m);
+      });
+      o.material = Array.isArray(o.material) ? out : out[0];
+    });
+
     // posiciones del viewmodel (la escopeta se sujeta más cerca del centro)
     if (def.id === "shotgun") {
       if (glb) {
@@ -486,6 +506,19 @@ export class Weapon {
     // la mano de apoyo vuelve a su sitio al mostrar el arma
     if (on && this.vm.handL && this.vm.handL.userData.rest) {
       this.vm.handL.position.copy(this.vm.handL.userData.rest);
+    }
+  }
+
+  // pinta el viewmodel con la skin desbloqueada (tint=null vuelve al estándar)
+  applySkin(tint, k = 0) {
+    const tc = tint == null ? null : new THREE.Color(tint);
+    for (const m of this._skinMats) {
+      if (!m.color || !m.userData.baseColor) continue;
+      // cristales, miras y fogonazos no se tiñen
+      const n = (m.name || "") + (m.map ? "" : "");
+      if (/lens|glass|rdglass/i.test(n)) continue;
+      if (tc) m.color.copy(m.userData.baseColor).lerp(tc, k);
+      else m.color.copy(m.userData.baseColor);
     }
   }
 
@@ -805,6 +838,11 @@ export class WeaponManager {
   get active() { return this.list[this.activeIdx]; }
   get reloading() { return this.active.reloading; }
   currentSpread() { return this.active.currentSpread(); }
+
+  // aplica una skin { tint, k } (o null para estándar) a las tres armas
+  setSkin(skin) {
+    for (const w of this.list) w.applySkin(skin ? skin.tint : null, skin ? skin.k : 0);
+  }
 
   reset() {
     this.activeIdx = 0;

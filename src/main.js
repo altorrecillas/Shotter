@@ -10,7 +10,7 @@ import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { createSky, buildSkyEnvironment, SUN_DIR } from "./sky.js";
 
 import { settings, loadSettings, saveSettings, resolveQuality, resolveDifficulty, isMobile, VERSION } from "./settings.js";
-import { loadCareer, saveCareer, rankInfo, xpForKill, xpForWave } from "./progression.js";
+import { loadCareer, saveCareer, rankInfo, xpForKill, xpForWave, SKINS, RANKS } from "./progression.js";
 import { createWorld } from "./world.js";
 import { Player } from "./player.js";
 import { WeaponManager } from "./weapons.js";
@@ -185,6 +185,12 @@ player.onStep = (pos, sprint) => {
 };
 const enemies = new EnemyManager(scene, world, fx);
 const weapons = new WeaponManager(camera, scene, fx, () => enemies.getTargets());
+// skin guardada al arrancar (solo si sigue desbloqueada por rango)
+{
+  const rk = rankInfo(loadCareer().xp).index;
+  const sk = SKINS.find((s) => s.id === settings.skin);
+  if (sk && sk.rank <= rk) weapons.setSkin(sk);
+}
 // los disparos también dañan barriles
 for (const w of weapons.list) w.onBarrelHit = (b, dmg) => damageBarrel(b, dmg);
 const melee = new Melee(camera, fx);
@@ -667,6 +673,20 @@ $("app-version").textContent = "v" + VERSION;
 
 function syncSettingsUI() {
   $("set-difficulty").value = settings.difficulty;
+  // skins: las opciones por encima del rango actual quedan candadas
+  {
+    const rk = rankInfo(career.xp).index;
+    const sel = $("set-skin");
+    sel.value = settings.skin;
+    for (const opt of sel.options) {
+      const sk = SKINS.find((s) => s.id === opt.value);
+      const locked = sk ? sk.rank > rk : false;
+      opt.disabled = locked;
+      opt.textContent = sk
+        ? (locked ? `${sk.name} — 🔒 ${RANKS[sk.rank].name}` : sk.name)
+        : opt.value;
+    }
+  }
   $("set-quality").value = settings.quality;
   $("set-scale").value = settings.scale; $("val-scale").textContent = settings.scale + "%";
   $("set-sens").value = settings.sens; $("val-sens").textContent = settings.sens + "%";
@@ -685,6 +705,16 @@ $("set-difficulty").addEventListener("change", (e) => {
   saveSettings();
   // los bots ya nacidos conservan su ajuste hasta morir; la regeneración y
   // las oleadas siguientes ya usan el nuevo nivel al instante
+});
+$("set-skin").addEventListener("change", (e) => {
+  const sk = SKINS.find((s) => s.id === e.target.value);
+  if (!sk) return;
+  // candado: no se puede equipar una skin por encima del rango
+  if (sk.rank > rankInfo(career.xp).index) { e.target.value = settings.skin; return; }
+  settings.skin = sk.id;
+  saveSettings();
+  weapons.setSkin(sk);
+  sfx.click();
 });
 $("set-quality").addEventListener("change", (e) => { settings.quality = e.target.value; saveSettings(); applyQuality(); });
 $("set-scale").addEventListener("input", (e) => { settings.scale = +e.target.value; $("val-scale").textContent = settings.scale + "%"; saveSettings(); applyRendererSize(); });

@@ -24,6 +24,7 @@ const DEFAULTS = {
   fixedjoy: false,
   vol: 70,
   hud: true,
+  skin: "std",               // skin de armas (se desbloquea por rango)
 };
 
 export let settings = { ...DEFAULTS };

@@ -269,6 +269,27 @@ def run_desktop(browser, url, shots):
     check("granada enemiga se lanza y estalla",
           nade_ok.get("skip") or (nade_ok["orbs"] >= 1 and nade_end == 0), f"{nade_ok} end={nade_end}")
 
+    # skins de armas: materiales clonados, candado por rango y tinte aplicable
+    skin_ok = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      const sel = document.getElementById("set-skin");
+      let rejected = "no-sel";
+      if (sel) {
+        sel.value = "gold"; // Oro requiere General: debe rechazarse con rango bajo
+        sel.dispatchEvent(new Event("change"));
+        rejected = S.settings.skin; // debe seguir siendo la anterior
+      }
+      const mats = S.weapons.rifle._skinMats;
+      const before = mats.length ? mats[0].color.getHex() : -1;
+      S.weapons.setSkin({ tint: 0xffc848, k: 0.75 });
+      const tinted = mats.length ? mats[0].color.getHex() !== before : false;
+      S.weapons.setSkin(null);
+      return { rejected, mats: mats.length, tinted, prev: S.settings.skin };
+    })()""")
+    check("las armas tienen materiales propios para skins", skin_ok["mats"] >= 3, str(skin_ok))
+    check("el tinte de skin se aplica y revierte", skin_ok["tinted"] == True, str(skin_ok))
+    check("una skin de rango alto queda candada", skin_ok["rejected"] == skin_ok["prev"], str(skin_ok))
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;

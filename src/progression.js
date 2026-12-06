@@ -66,6 +66,15 @@ export function xpForKill({ headshot = false, elite = false, streak = 0 } = {}) 
   return Math.round(xp);
 }
 
+// Skins de armas: recompensa visible al subir de rango (rank = índice en RANKS)
+export const SKINS = [
+  { id: "std",     name: "Standard",     rank: 0, tint: null },
+  { id: "desert",  name: "Desierto",     rank: 2, tint: 0xc8a870, k: 0.5 },
+  { id: "urban",   name: "Lobo urbano",  rank: 4, tint: 0x93a2b5, k: 0.55 },
+  { id: "crimson", name: "Carmesí",      rank: 6, tint: 0xc03028, k: 0.6 },
+  { id: "gold",    name: "Oro",          rank: 8, tint: 0xffc848, k: 0.75 },
+];
+
 // Bono por superar una oleada
 export function xpForWave(wave) {
   return 120 + wave * 30;
