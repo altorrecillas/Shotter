@@ -1848,8 +1848,77 @@ export function createWorld(scene, quality) {
     const from = new THREE.Vector3(Math.cos(a) * 140, 44 + rng() * 12, Math.sin(a) * 140);
     const to = new THREE.Vector3(-Math.cos(a) * 140, 44 + rng() * 12, -Math.sin(a) * 140);
     g.position.copy(from);
-    world.heli = { g, rotor, tail, hl, ht, hcone, from, to, t: 0, dur: 16 };
+    world.heli = { g, rotor, tail, hl, ht, hcone, from, to, t: 0, dur: 16, dropped: false };
     return true;
+  };
+  // caja de suministro con paracaídas: la suelta el helicóptero a media ruta
+  world.dropSupply = (pos, onLand) => {
+    if (world.supply) return;
+    const g = new THREE.Group();
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.5, 0.62),
+      new THREE.MeshStandardMaterial({ color: 0x6a4a26, roughness: 0.85 }));
+    crate.position.y = 0.25;
+    crate.castShadow = S;
+    g.add(crate);
+    // franjas de aviso en la caja
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.63, 0.1, 0.63),
+      new THREE.MeshStandardMaterial({ color: 0xc8a018, roughness: 0.8 }));
+    stripe.position.y = 0.3;
+    g.add(stripe);
+    // paracaídas: dosel naranja y cuatro cuerdas
+    const canopy = new THREE.Mesh(
+      new THREE.SphereGeometry(1.5, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.2),
+      new THREE.MeshStandardMaterial({ color: 0xd8641e, roughness: 0.8, side: THREE.DoubleSide }));
+    canopy.position.y = 3.1;
+    g.add(canopy);
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xdddddd });
+    for (let i = 0; i < 4; i++) {
+      const a2 = (i / 4) * Math.PI * 2 + 0.4;
+      const line = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 2.75, 4), lineMat);
+      line.position.set(Math.cos(a2) * 0.55, 1.75, Math.sin(a2) * 0.55);
+      line.rotation.z = Math.cos(a2) * 0.38;
+      line.rotation.x = -Math.sin(a2) * 0.38;
+      g.add(line);
+    }
+    scene.add(g);
+    g.position.copy(pos);
+    world.supply = { g, crate, canopy, vy: 0, t: 0, landed: false, onLand };
+  };
+  world.updateSupply = (dt) => {
+    const s = world.supply;
+    if (!s) return;
+    s.t += dt;
+    if (!s.landed) {
+      s.vy = Math.max(-6.5, s.vy - 9 * dt);        // caída con velocidad terminal
+      s.g.position.y += s.vy * dt;
+      s.g.position.x += Math.sin(s.t * 1.1) * 0.5 * dt;  // balanceo
+      s.g.rotation.y += dt * 0.4;
+      if (s.g.position.y <= 0.02) {
+        s.landed = true;
+        s.g.position.y = 0;
+        // el aterrizaje levanta polvo y la caja se queda un rato
+        if (world.fxRef) {
+          for (let i = 0; i < 3; i++) {
+            world.fxRef.smoke(new THREE.Vector3(
+              s.g.position.x + (rng() - 0.5) * 1.2, 0.15, s.g.position.z + (rng() - 0.5) * 1.2), 0.7);
+          }
+        }
+        s.canopy.visible = false;                   // el paracaídas se desinfla
+        for (const o of s.g.children) {
+          if (o.geometry?.type === "CylinderGeometry" && o.material.color.getHex() === 0xdddddd) o.visible = false;
+        }
+        s.onLand?.(s.g.position.clone());
+      }
+    } else if (s.t > 26) {
+      // se hunde y desaparece si nadie la recoge
+      const k = Math.min(1, (s.t - 26) / 1.5);
+      s.g.position.y = -k * 1.2;
+      s.g.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = 1 - k; } });
+      if (k >= 1) {
+        scene.remove(s.g);
+        world.supply = null;
+      }
+    }
   };
   world.updateHeli = (dt, pp) => {
     const h = world.heli;
@@ -1863,6 +1932,11 @@ export function createWorld(scene, quality) {
     h.g.rotation.z = Math.sin(h.t * 0.9) * 0.05;
     h.rotor.rotation.y += dt * 38;
     h.tail.rotation.x += dt * 45;
+    // a media ruta suelta la caja de suministro
+    if (!h.dropped && k >= 0.45) {
+      h.dropped = true;
+      world.onHeliDrop?.(h.g.position.clone());
+    }
     // el foco barre el suelo en diagonal; el cono sólo se ve de noche
     const sweep = Math.sin(h.t * 0.5) * 18;
     h.ht.position.set(h.g.position.x + sweep, 0, h.g.position.z + 6);

@@ -178,6 +178,7 @@ await Promise.race([
 
 const world = createWorld(scene, quality);
 const fx = new FXManager(scene, quality);
+world.fxRef = fx; // el búnker/helicóptero necesitan partículas para el polvo
 const player = new Player(camera, world);
 player.onStep = (pos, sprint) => {
   // polvo bajo los pies al esprintar (toque de peso)
@@ -423,8 +424,17 @@ function startWave() {
     hud.showBanner("⚠ OLEADA DE JEFE ⚠");
     sfx.bossroar();
     // refuerzo aéreo: un helicóptero cruza el mapa avisando con el rotor
+    // y suelta una caja con suministros a media ruta
     setTimeout(() => {
-      if (S.mode === "playing" && world.flyHeli()) sfx.heli(16);
+      if (S.mode !== "playing" || !world.flyHeli()) return;
+      sfx.heli(16);
+      world.onHeliDrop = (pos) => world.dropSupply(pos, (p) => {
+        pickups.drop(p.clone().add(new THREE.Vector3(-0.9, 0, 0.2)), "ammo");
+        pickups.drop(p.clone().add(new THREE.Vector3(0.9, 0, 0.2)), "health");
+        pickups.drop(p.clone().add(new THREE.Vector3(0, 0, -0.9)),
+          Math.random() < 0.5 ? "rapid" : "dmg2");
+        hud.toast("📦 SUMINISTRO AÉREO");
+      });
     }, 4000);
   }
   // spawn progresivo: marcar cuánta oleada va
@@ -1040,6 +1050,7 @@ function frame() {
     world.updateFlicker(gdt);
     world.updateBunker(gdt, player.pos);
     world.updateHeli(gdt, player.pos);
+    world.updateSupply(gdt);
     world.updateLamps(gdt);
 
     // balizas rojas de las antenas: parpadeo lento (más visible de noche)
