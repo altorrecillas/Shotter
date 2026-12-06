@@ -599,6 +599,40 @@ def run_desktop(browser, url, shots):
       const S = window.__SHOTTER__;
       for (const e of S.enemies.enemies) if (e.alive) S.killEnemy(e);
     })()""")
+
+    # fauna del barrio: gatos que huyen y palomas que despegan al susto
+    fauna_ok = page.evaluate("""(async () => {
+      const S = window.__SHOTTER__;
+      const cats = S.world.cats || [], pg = S.world.pigeons || [];
+      if (!cats.length || !pg.length) return { fauna: false };
+      // palomas: el susto global las pone en vuelo
+      S.world.scarePigeons(S.player.pos, 80);
+      await new Promise(r => setTimeout(r, 600));
+      const flying = pg.filter(p => p.state === "fly").length;
+      // gato: pegarse a él lo hace huir
+      const c = cats[0];
+      const p0 = c.g.position.clone();
+      S.player.pos.set(c.g.position.x + 2, 0, c.g.position.z + 2);
+      for (let i = 0; i < 60; i++) {
+        await new Promise(r => setTimeout(r, 200));
+        if (c.g.position.distanceTo(p0) > 2) break;
+      }
+      return { fauna: flying >= 1 && (c.fleeing || c.g.position.distanceTo(p0) > 1.5) };
+    })()""")
+    check("gatos huyen y palomas despegan al susto", fauna_ok.get("fauna"), str(fauna_ok))
+
+    # neón de comercios: los letreros arden solo de noche
+    neon_ok = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      const mats = S.world._neonMats || [];
+      if (!mats.length) return { neon: false };
+      S.setTod(2);
+      const lit = mats.every(m => m.emissiveIntensity > 1);
+      S.setTod(0);
+      const off = mats.every(m => m.emissiveIntensity < 0.1);
+      return { neon: lit && off };
+    })()""")
+    check("los letreros de neón arden de noche y duermen de día", neon_ok.get("neon"), str(neon_ok))
     # limpieza: la horda del test dejaría el render a tontona y estorbaría
     # los tests posteriores (regeneración, pausa…)
     page.evaluate("""(() => {
