@@ -77,6 +77,13 @@ export const sfx = {
     noise(0.09, { gain: 0.6, freq: 3200, type: "highpass" });
     tone(90, 0.22, { gain: 0.7, type: "triangle", slide: 38 });
   },
+  // ametralladora: tronido más grave y con cola metálica del feeding
+  mgshot() {
+    noise(0.26, { gain: 0.95, freq: 620, decay: 0.2 });
+    noise(0.05, { gain: 0.45, freq: 4200, type: "highpass" });
+    tone(110, 0.12, { gain: 0.6, type: "triangle", slide: 45 });
+    tone(2400, 0.03, { gain: 0.08, type: "square", slide: 1500 }); // chasquido del carrusel
+  },
   // jet sobre el barrio: ruido con ataque lento + doppler (sube y se aleja)
   jet(dur = 3) {
     noise(dur, { gain: 0.5, freq: 900, decay: dur * 0.9, attack: dur * 0.35 });

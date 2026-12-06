@@ -838,6 +838,7 @@ export class Weapon {
     this.flashT = 0.045;
     this.inspectT = 0; // disparar cancela la inspección
     if (this.def.id === "shotgun") sfx.shotgun();
+    else if (this.def.id === "lmg") sfx.mgshot();
     else if (this.def.id === "sniper") {
       sfx.sniper();
       // el balín rompe el aire un instante después del disparo
