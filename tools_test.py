@@ -240,6 +240,12 @@ def run_desktop(browser, url, shots):
       return { scale: b.group.scale.x, hp: b.maxHp, type: b.type };
     })()""")
     check("el jefe COLOSUS aparece gigante", boss_ok["scale"] > 1.5 and boss_ok["hp"] > 500 and boss_ok["type"] == "boss", str(boss_ok))
+    boss_marker = page.evaluate("""(() => {
+      const b = window.__SHOTTER__.enemies.enemies.find(e => e.boss && e.alive);
+      return b && b.marker ? { depthTest: b.marker.material.depthTest, order: b.marker.renderOrder } : null;
+    })()""")
+    check("el jefe lleva marcador visible tras muros",
+          boss_marker and boss_marker["depthTest"] == False and boss_marker["order"] == 999, str(boss_marker))
     page.wait_for_timeout(500)
     bar_shown = page.evaluate("!document.getElementById('boss-wrap').classList.contains('hidden')")
     check("la barra del jefe aparece en el HUD", bar_shown)
@@ -262,12 +268,14 @@ def run_desktop(browser, url, shots):
       const e = S.enemies.enemies.find(x => x.alive);
       if (!e) return { skip: true };
       S.enemies.throwNade(e, S.player);
-      return { orbs: S.enemies.orbs.length };
+      const o = S.enemies.orbs[S.enemies.orbs.length - 1];
+      return { orbs: S.enemies.orbs.length, ring: !!(o && o.ring) };
     })()""")
     page.wait_for_timeout(2500)
     nade_end = page.evaluate("__SHOTTER__.enemies.orbs.length")
     check("granada enemiga se lanza y estalla",
           nade_ok.get("skip") or (nade_ok["orbs"] >= 1 and nade_end == 0), f"{nade_ok} end={nade_end}")
+    check("la granada lleva anillo de impacto", nade_ok.get("skip") or nade_ok["ring"] == True, str(nade_ok))
 
     # skins de armas: materiales clonados, candado por rango y tinte aplicable
     skin_ok = page.evaluate("""(() => {

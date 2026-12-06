@@ -57,6 +57,32 @@ function blobShadowTexture() {
 }
 let _blobTex = null;
 
+// textura del marcador del jefe: triángulo de aviso dibujado a mano (sin
+// depender de fuentes del sistema, que en algunos navegadores no tienen el glifo)
+function bossMarkerTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  g.lineJoin = "round";
+  g.shadowColor = "#000";
+  g.shadowBlur = 5;
+  // triángulo rojo
+  g.beginPath();
+  g.moveTo(32, 6); g.lineTo(60, 54); g.lineTo(4, 54); g.closePath();
+  g.fillStyle = "#e83018";
+  g.fill();
+  g.lineWidth = 4;
+  g.strokeStyle = "#7a1408";
+  g.stroke();
+  // exclamación
+  g.shadowBlur = 0;
+  g.fillStyle = "#ffe9c4";
+  g.fillRect(28.5, 20, 7, 20);
+  g.fillRect(28.5, 44, 7, 7);
+  return new THREE.CanvasTexture(c);
+}
+let _bossTex = null;
+
 function buildEnemyMesh(color) {
   const g = new THREE.Group();
   const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
@@ -292,6 +318,15 @@ class Enemy {
       this.maxHp = this.hp;
       this.stompT = 5;
       this.enraged = false;
+      // marcador ☠ sobre la cabeza: se ve a través de los muros (depthTest off)
+      _bossTex = _bossTex || bossMarkerTexture();
+      this.marker = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: _bossTex, depthTest: false, depthWrite: false, transparent: true,
+      }));
+      this.marker.scale.setScalar(0.7);
+      this.marker.position.set(0, 1.85, 0); // en espacio del grupo (ya escalado)
+      this.marker.renderOrder = 999;
+      this.group.add(this.marker);
     }
 
     this.pos = this.group.position.copy(pos);
@@ -534,6 +569,13 @@ class Enemy {
     if (this.parts.kneeL) {
       this.parts.kneeL.rotation.x = -(0.08 + kneeFlexL * 0.9) * mv;
       this.parts.kneeR.rotation.x = -(0.08 + kneeFlexR * 0.9) * mv;
+    }
+    // el marcador del jefe palpita (más rápido y grande en furia)
+    if (this.marker) {
+      const mp = this.enraged ? 6 : 3;
+      this.marker.scale.setScalar(0.62 + Math.sin(performance.now() * 0.001 * mp) * 0.1
+        + (this.enraged ? 0.15 : 0));
+      this.marker.material.opacity = this.enraged ? 1 : 0.85;
     }
     // contracción del torso, balanceo y rebote al caminar
     this.parts.torso.rotation.z = Math.sin(ph * 0.5) * 0.05 * mv;
@@ -866,8 +908,19 @@ export class EnemyManager {
       (tz - mesh.position.z) / T
     );
     this.orbs.push({ mesh, vel, fuse: T, src: from });
+    // anillo rojo en el punto previsto de impacto: avisa sin necesidad de mirar
+    const ring = new THREE.Mesh(
+      this._hitRingGeo || (this._hitRingGeo = new THREE.RingGeometry(0.55, 0.78, 32)),
+      new THREE.MeshBasicMaterial({
+        color: 0xff2810, transparent: true, opacity: 0.6,
+        side: THREE.DoubleSide, depthWrite: false,
+      }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(tx, 0.06, tz);
+    this.scene.add(ring);
+    this.orbs[this.orbs.length - 1].ring = ring;
     sfx.click(); // el anillo sale
-    this.manager.onNadeWarn?.();
+    this.onNadeWarn?.();
   }
 
   _nadeExplode(o, player) {
@@ -905,9 +958,17 @@ export class EnemyManager {
         o.vel.y *= -0.35;
         o.vel.x *= 0.7; o.vel.z *= 0.7;
       }
+      // el anillo rojo sigue a la granada por el suelo y palpita
+      if (o.ring) {
+        o.ring.position.set(o.mesh.position.x, 0.06, o.mesh.position.z);
+        const pu = 1 + Math.sin(performance.now() * 0.02) * 0.25;
+        o.ring.scale.setScalar(pu);
+        o.ring.material.opacity = 0.45 + Math.sin(performance.now() * 0.02) * 0.25;
+      }
       if (o.fuse <= 0) {
         this._nadeExplode(o, player);
         this.scene.remove(o.mesh);
+        if (o.ring) { this.scene.remove(o.ring); o.ring.material.dispose(); }
         this.orbs.splice(i, 1);
       }
     }
@@ -930,7 +991,10 @@ export class EnemyManager {
     this.waveOpts = null;
     for (const e of this.enemies) e.dispose();
     this.enemies.length = 0;
-    for (const o of this.orbs) this.scene.remove(o.mesh);
+    for (const o of this.orbs) {
+      this.scene.remove(o.mesh);
+      if (o.ring) { this.scene.remove(o.ring); o.ring.material.dispose(); }
+    }
     this.orbs.length = 0;
   }
 }
