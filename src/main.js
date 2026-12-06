@@ -240,6 +240,15 @@ enemies.onPlayerHit = (dmg, fromPos) => {
 };
 // los bots también reventán barriles con sus ráfagas
 enemies.onBarrelHit = (b, dmg) => damageBarrel(b, dmg);
+// el búnker surte: al abrir del todo la puerta acorazada cae suministro
+if (world.bunker) {
+  world.bunker.onLoot = (pos) => {
+    if (S.mode !== "playing") return;
+    pickups.drop(pos.clone().add(new THREE.Vector3(-0.6, 0, 0)), "ammo");
+    pickups.drop(pos.clone().add(new THREE.Vector3(0.6, 0, 0.4)), "health");
+    hud.toast("📦 SUMINISTRO DEL BÚNKER");
+  };
+}
 // avisos de contexto: coloso enfurecido y granada enemiga entrante
 enemies.onEnrage = () => { if (S.mode === "playing") hud.toast("⚠ EL COLOSUS ENFURECE"); };
 {
@@ -1001,6 +1010,7 @@ function frame() {
     world.updateBirds(gdt, performance.now() * 0.001, S.tod);
     world.updateSteam(gdt);
     world.updateFlicker(gdt);
+    world.updateBunker(gdt, player.pos);
 
     // balizas rojas de las antenas: parpadeo lento (más visible de noche)
     {

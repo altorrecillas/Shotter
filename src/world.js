@@ -1605,6 +1605,147 @@ export function createWorld(scene, quality) {
     ao(GX, GZ, GW * 0.62, GD * 0.62);
   }
 
+  // ===== búnker con puerta acorazada (set-piece de la referencia) =====
+  // puerta de bóveda con volantes que se abre al acercarse; dentro, un
+  // depósito de suministro (botín con enfriamiento) bajo una bombilla cálida
+  {
+    const BX = 40, BZ = -22, BW = 7, BD = 5, BH = 2.8, T = 0.35;
+    const concB = new THREE.MeshStandardMaterial({ color: 0x7e7c74, roughness: 0.94 });
+    const floorB = new THREE.MeshStandardMaterial({ color: 0x4e4c47, roughness: 0.8, metalness: 0.15 });
+    // suelo elevado y los cuatro muros (el oeste con portal de 1,4 m)
+    box(floorB, BW, 0.16, BD, BX, 0.08, BZ);
+    box(concB, BW, BH, T, BX, BH / 2, BZ - BD / 2); collider(BX, BZ - BD / 2, BW, T, BH);
+    box(concB, BW, BH, T, BX, BH / 2, BZ + BD / 2); collider(BX, BZ + BD / 2, BW, T, BH);
+    box(concB, T, BH, BD, BX + BW / 2, BH / 2, BZ); collider(BX + BW / 2, BZ, T, BD, BH);
+    const segD = (BD - 1.4) / 2;
+    box(concB, T, BH, segD, BX - BW / 2, BH / 2, BZ - BD / 2 + segD / 2);
+    collider(BX - BW / 2, BZ - BD / 2 + segD / 2, T, segD, BH);
+    box(concB, T, BH, segD, BX - BW / 2, BH / 2, BZ + BD / 2 - segD / 2);
+    collider(BX - BW / 2, BZ + BD / 2 - segD / 2, T, segD, BH);
+    box(concB, T, BH - 2.05, 1.4, BX - BW / 2, BH - (BH - 2.05) / 2, BZ); // dintel
+    // techo con alero, respiradero y antena
+    box(concB, BW + 0.6, 0.28, BD + 0.6, BX, BH + 0.14, BZ);
+    const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.7, 10), metalDark);
+    vent.position.set(BX + 2, BH + 0.6, BZ - 1);
+    vent.castShadow = S;
+    scene.add(vent);
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 2.6, 6), metalDark);
+    ant.position.set(BX - 2.4, BH + 1.5, BZ + 1.4);
+    scene.add(ant);
+    // marco de acero del portal
+    box(metalDark, 0.12, 2.05, 0.12, BX - BW / 2, 1.02, BZ - 0.72);
+    box(metalDark, 0.12, 2.05, 0.12, BX - BW / 2, 1.02, BZ + 0.72);
+    box(metalDark, 0.12, 0.12, 1.56, BX - BW / 2, 2.02, BZ);
+
+    // --- puerta de bóveda: disco con pernos, volantes y bisagra lateral ---
+    const vaultMat = new THREE.MeshStandardMaterial({ color: 0x4a5560, metalness: 0.85, roughness: 0.38 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x8a2a22, metalness: 0.6, roughness: 0.45 });
+    const hinge = new THREE.Group();
+    hinge.position.set(BX - BW / 2 - 0.06, 0, BZ + 0.98); // bisagra en el borde sur
+    const door = new THREE.Group();
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 0.98, 0.16, 24), vaultMat);
+    disc.rotation.z = Math.PI / 2; // el eje del cilindro apunta a ±X
+    disc.position.set(0, 1.0, -0.98);
+    disc.castShadow = S;
+    door.add(disc);
+    // aros concéntricos en la cara
+    for (const r of [0.62, 0.8]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.03, 8, 28), vaultMat);
+      ring.rotation.y = Math.PI / 2;
+      ring.position.set(-0.09, 1.0, -0.98);
+      door.add(ring);
+    }
+    // pernos alrededor del borde
+    const boltGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.06, 8);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const bolt = new THREE.Mesh(boltGeo, vaultMat);
+      bolt.rotation.z = Math.PI / 2;
+      bolt.position.set(-0.1, 1.0 + Math.sin(a) * 0.88, -0.98 + Math.cos(a) * 0.88);
+      door.add(bolt);
+    }
+    // volantes: dos rodes con radios (uno grande al centro, uno pequeño arriba)
+    const wheel = (yy, zz, r) => {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.035, 8, 22), wheelMat);
+      rim.rotation.y = Math.PI / 2;
+      rim.position.set(-0.18, yy, zz);
+      door.add(rim);
+      for (let i = 0; i < 3; i++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.04, r * 2, 0.05), wheelMat);
+        spoke.position.set(-0.18, yy, zz);
+        spoke.rotation.x = (i / 3) * Math.PI;
+        door.add(spoke);
+      }
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 10), wheelMat);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.set(-0.18, yy, zz);
+      door.add(hub);
+    };
+    wheel(1.0, -0.98, 0.3);
+    // bisagra: dos muslos de acero uniendo la puerta al marco
+    for (const hy of [0.45, 1.55]) {
+      const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 8), metalDark);
+      knuckle.position.set(0, hy, 0);
+      hinge.add(knuckle);
+    }
+    hinge.add(door);
+    scene.add(hinge);
+
+    // interior: bombilla cálida colgante, estantería y cajas de suministro
+    const bulbMat = new THREE.MeshStandardMaterial({
+      color: 0xf4e8c8, emissive: 0xffd9a0, emissiveIntensity: 2.4, roughness: 0.4,
+    });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), bulbMat);
+    bulb.position.set(BX + 0.5, BH - 0.35, BZ);
+    scene.add(bulb);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.35, 5), metalDark);
+    cord.position.set(BX + 0.5, BH - 0.17, BZ);
+    scene.add(cord);
+    const bl = new THREE.PointLight(0xffc890, 8, 9, 2);
+    bl.position.copy(bulb.position);
+    scene.add(bl);
+    (world.flickers = world.flickers || []).push({ light: bl, mat: bulbMat, base: 8, t: Math.random() * 10 });
+    // estantería con cajas al este
+    const woodB = new THREE.MeshStandardMaterial({ color: 0x6a4a26, roughness: 0.8 });
+    for (const yy of [1.0, 1.7]) {
+      box(metalDark, 0.5, 0.06, 3.2, BX + BW / 2 - 0.55, yy, BZ);
+    }
+    collider(BX + BW / 2 - 0.55, BZ, 0.5, 3.2, 1.8);
+    box(woodB, 0.4, 0.34, 0.4, BX + BW / 2 - 0.55, 1.2, BZ - 1.0);
+    box(woodB, 0.36, 0.3, 0.36, BX + BW / 2 - 0.55, 1.18, BZ + 0.3);
+    box(woodB, 0.4, 0.36, 0.4, BX + BW / 2 - 0.55, 1.9, BZ + 1.1);
+    // cajas de munición en el suelo (el botín sale de aquí)
+    const lootPos = new THREE.Vector3(BX + 0.5, 0, BZ + 1.2);
+    box(woodB, 0.7, 0.45, 0.5, BX + 1.6, 0.38, BZ - 1.4);
+    collider(BX + 1.6, BZ - 1.4, 0.7, 0.5, 0.6);
+    // pintura de aviso en el marco (amarillo/negro)
+    const hazMat = new THREE.MeshStandardMaterial({ color: 0xc8a018, roughness: 0.8 });
+    box(hazMat, 0.06, 0.5, 0.3, BX - BW / 2 - 0.08, 0.3, BZ - 0.85, 0, true);
+    box(hazMat, 0.06, 0.5, 0.3, BX - BW / 2 - 0.08, 0.3, BZ + 0.85, 0, true);
+    // anclaje al suelo
+    ao(BX, BZ, BW * 0.62, BD * 0.62);
+
+    // lógica de puerta: se abre por proximidad, el suministro se recarga solo
+    world.bunker = {
+      pos: new THREE.Vector3(BX - BW / 2 - 1.6, 0, BZ), // punto de disparo del sensor
+      hinge, cooldown: 0, angle: 0,
+      lootPos, onLoot: null,
+    };
+    world.updateBunker = (dt, pp) => {
+      const b = world.bunker;
+      const d = Math.hypot(pp.x - b.pos.x, pp.z - b.pos.z);
+      const want = d < 3.4;
+      b.angle += ((want ? -1.95 : 0) - b.angle) * Math.min(1, dt * 2.6);
+      b.hinge.rotation.y = b.angle;
+      b.cooldown = Math.max(0, b.cooldown - dt);
+      // el suministro aparece cuando la puerta ya está abierta del todo
+      if (want && b.cooldown === 0 && b.angle < -1.7) {
+        b.cooldown = 45;
+        b.onLoot?.(b.lootPos);
+      }
+    };
+  }
+
   // ===== vapor de arquetas y conductos (atmósfera de ciudad) =====
   {
     const steamTex = (() => {
@@ -2207,6 +2348,7 @@ export function createWorld(scene, quality) {
       if (Math.abs(x) < 10 || Math.abs(z) < 10) continue;              // calles libres
       if (x > -20 && x < -10 && z > -28 && z < -20) continue;          // tienda
       if (x > -42 && x < -30 && z > -24 && z < -14) continue;          // garaje
+      if (x > 35 && x < 45 && z > -26 && z < -18) continue;            // búnker
       const s = 0.7 + rng() * 0.9;
       for (let k = 0; k < 2 && gi < GRASS; k++) {
         eu.set(0, rng() * Math.PI + k * Math.PI / 2, 0);
@@ -2300,6 +2442,7 @@ export function createWorld(scene, quality) {
   for (let i = 0; i < rockCount; i++) {
     const x = (rng() - 0.5) * 190, z = (rng() - 0.5) * 190;
     if (x > -42 && x < -30 && z > -24 && z < -14) { i--; continue; } // garaje
+    if (x > 35 && x < 45 && z > -26 && z < -18) { i--; continue; }   // búnker
     eul.set(rng() * 3, rng() * 3, rng() * 3);
     q.setFromEuler(eul);
     const s = 0.4 + rng() * 1.4;
