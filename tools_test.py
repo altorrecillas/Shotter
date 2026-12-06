@@ -425,6 +425,13 @@ def run_desktop(browser, url, shots):
     check("el radar gira con el jugador (arriba a la derecha)",
           radar_ok.get("skip") or (radar_ok["b"] and radar_ok["b"]["x"] > radar_ok["cx"] + 3), str(radar_ok))
 
+    # el radar distingue enemigos tras muros (marca atenuada) vía hasLOS
+    los_ok = page.evaluate("""(() => {
+      const e = window.__SHOTTER__.enemies.enemies.find(x => x.alive);
+      return e ? typeof e.hasLOS === "boolean" : null;
+    })()""")
+    check("los enemigos informan su visión al radar", los_ok is True, str(los_ok))
+
     # dificultad: los enemigos nuevos nacen con el multiplicador del nivel elegido
     diff_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;

@@ -228,8 +228,15 @@ export class HUD {
       const ex = cx + rx * scale;
       const ey = cy + rz * scale;
       ctx.beginPath();
-      ctx.arc(ex, ey, e.alive ? 3.2 : 2, 0, Math.PI * 2);
-      ctx.fillStyle = e.alive ? "#ff4d4d" : "rgba(255,77,77,0.3)";
+      // sin línea de visión la marca se atenúa y encoge: "avistado débil",
+      // como el radar táctico de los FPS reales
+      if (e.alive && e.los === false) {
+        ctx.arc(ex, ey, 2, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255,77,77,0.28)";
+      } else {
+        ctx.arc(ex, ey, e.alive ? 3.2 : 2, 0, Math.PI * 2);
+        ctx.fillStyle = e.alive ? "#ff4d4d" : "rgba(255,77,77,0.3)";
+      }
       ctx.fill();
     }
 

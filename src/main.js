@@ -1058,7 +1058,7 @@ function frame() {
       score: S.score, kills: S.kills,
       spread: weapons.currentSpread(), ads: weapons.active.adsT > 0.5,
       px: player.pos.x, pz: player.pos.z, yaw: player.yaw,
-      enemies: enemies.enemies.map((e) => ({ x: e.pos.x, z: e.pos.z, alive: e.alive })),
+      enemies: enemies.enemies.map((e) => ({ x: e.pos.x, z: e.pos.z, alive: e.alive, los: e.hasLOS })),
     });
     // barra del jefe: sigue al COLOSUS vivo (o se esconde al morir)
     const bossAlive = enemies.enemies.find((e) => e.boss && e.alive);
