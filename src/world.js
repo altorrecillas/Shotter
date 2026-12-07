@@ -2825,6 +2825,7 @@ export function createWorld(scene, quality) {
         world.fires.push({ spot, glow, puffs, t: Math.random() * 10, rumbleT: 5 + Math.random() * 9 });
       }
       // sobrevuelo lejano: una silueta cruza el cielo cada pocos minutos
+      // (ojo: world.heli/updateHeli son el helicóptero de refuerzo del jefe)
       const heliTex = (() => {
         const c = document.createElement("canvas");
         c.width = 128; c.height = 48;
@@ -2837,9 +2838,9 @@ export function createWorld(scene, quality) {
         const t = new THREE.CanvasTexture(c);
         return t;
       })();
-      world.heli = { active: false, t: 40 + Math.random() * 60, x: 0, dir: 1, mesh: null };
-      world.updateHeli = (dt) => {
-        const h = world.heli;
+      world.skyHeli = { active: false, t: 40 + Math.random() * 60, x: 0, dir: 1, mesh: null };
+      world.updateSkyHeli = (dt) => {
+        const h = world.skyHeli;
         if (!h.active) {
           h.t -= dt;
           if (h.t <= 0) {

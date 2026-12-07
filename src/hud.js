@@ -206,6 +206,18 @@ export class HUD {
     document.getElementById("boss-wrap").classList.add("hidden");
   }
 
+  // lista de enemigos para el radar: buffer reutilizado (sin basura por frame)
+  radarList(enemies) {
+    const buf = this._radarBuf || (this._radarBuf = []);
+    buf.length = 0;
+    for (const e of enemies) {
+      let it = buf[buf.length];
+      if (!it) it = buf[buf.length] = { x: 0, z: 0, alive: false, los: false };
+      it.x = e.pos.x; it.z = e.pos.z; it.alive = e.alive; it.los = e.hasLOS;
+    }
+    return buf;
+  }
+
   // aviso breve en el centro (granada enemiga, coloso enfurecido, potenciador)
   toast(text, ms = 2200) {
     const t = document.getElementById("toast");

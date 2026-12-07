@@ -17,7 +17,7 @@ import { WeaponManager } from "./weapons.js";
 import { Melee } from "./melee.js";
 import { preloadModels } from "./models.js";
 import { EnemyManager } from "./enemies.js";
-import { FXManager, DustField } from "./fx.js";
+import { FXManager, DustField, disposeTree } from "./fx.js";
 import { Grenades } from "./grenades.js";
 import { Pickups } from "./pickups.js";
 import { HUD, isTouchDevice } from "./hud.js";
@@ -31,7 +31,31 @@ const S = {
   wave: 0, waveState: "idle", waveTimer: 0, toSpawn: 0, spawnTimer: 0,
   tod: 0, todTarget: 0, slowT: 0,
   fps: 60, fpsAccum: 0, fpsFrames: 0,
+  // campos de partida: definidos desde el inicio (el marcador táctil puede
+  // abrirse antes de jugar ni leer undefined)
+  hs: 0, eliteKills: 0, bossKills: 0, strikeKills: 0, strikeReady: false,
+  modifier: null, deathHandled: false,
 };
+
+// temporizadores atados a la partida: al empezar otra o volver al menú se
+// cancelan todos (nada de toasts o helicópteros fantasma de una partida muerta)
+let runId = 0;
+const runTimers = new Set();
+function afterGame(ms, fn) {
+  const id = runId;
+  const t = setTimeout(() => {
+    runTimers.delete(t);
+    if (id === runId) fn();
+  }, ms);
+  runTimers.add(t);
+  return t;
+}
+function clearRunTimers() {
+  runId++;
+  for (const t of runTimers) clearTimeout(t);
+  runTimers.clear();
+  world.onHeliDrop = null;
+}
 
 loadSettings();
 
@@ -172,7 +196,7 @@ buildComposer();
 // Precarga de los modelos GLB (Blender) antes de construir las armas.
 // Máximo 3 s de espera: si algo falla, se usa la geometría procedural.
 await Promise.race([
-  preloadModels(),
+  preloadModels().catch(() => { /* si falla, cada arma cae a procedural */ }),
   new Promise((r) => setTimeout(r, 3000)),
 ]);
 
@@ -223,7 +247,8 @@ const grenades = new Grenades(scene, fx, world.colliders, {
   onDamage: (pos, radius) => {
     for (const e of enemies.enemies) {
       if (!e.alive) continue;
-      const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
+      // distancia 3D: no debe reventar enemigos a través de tejados
+      const d = e.pos.distanceTo(pos);
       if (d > radius) continue;
       const dmg = 150 * (1 - d / radius) + 25;
       applyHit(e, dmg, false, pos);
@@ -312,7 +337,18 @@ window.addEventListener("keydown", (e) => {
     if (e.code === "Space") { input.jump = true; e.preventDefault(); }
     if (e.code === "Tab") { showScoreboard(true); e.preventDefault(); }
     if (e.code === "Escape") pauseGame();
-  } else if (S.mode === "paused" && e.code === "Escape") resumeGame();
+  } else if (S.mode === "paused" && e.code === "Escape") {
+    // si Escape llega con los ajustes abiertos desde la pausa, se queda en
+    // pausa: reanudar dejaría el panel flotando sobre la partida
+    const setEl = document.getElementById("settings");
+    if (S._settingsFrom === "pause" && setEl && !setEl.classList.contains("hidden")) {
+      hideAllOverlays();
+      setEl.classList.remove("hidden");
+      syncSettingsUI();
+    } else {
+      resumeGame();
+    }
+  }
 });
 window.addEventListener("keyup", (e) => {
   keys.delete(e.code);
@@ -357,6 +393,11 @@ function clearHeldInputs() {
   input.touchMoveX = 0; input.touchMoveY = 0;
   input.joySprint = false;
   input.lookDX = 0; input.lookDY = 0;
+  // los pulsos de un solo uso no deben dispararse al volver (Alt+Tab)
+  input.grenade = false; input.melee = false; input.reload = false;
+  input.inspect = false; input.wpnSwitch = false; input.jump = false;
+  // la mecha en la mano se apaga: si el keyup se perdió, la granada no vuela sola
+  cooking = false; cookT = 0;
   touch.resetAll();
 }
 window.addEventListener("blur", clearHeldInputs);
@@ -383,28 +424,33 @@ document.addEventListener("pointerlockchange", () => {
   mouseLocked = document.pointerLockElement === canvas;
   if (!mouseLocked && S.mode === "playing" && !isTouchDevice()) pauseGame();
 });
+// si Chrome rechaza el lock (cooldown tras salir), mejor pausar que dejar
+// una partida con la cámara muerta
+document.addEventListener("pointerlockerror", () => {
+  if (S.mode === "playing" && !isTouchDevice()) pauseGame();
+});
 
 function requestLock() {
   if (!isTouchDevice()) canvas.requestPointerLock?.();
 }
 
 // ---------------- asistencia de apuntado (rotacional, suave) ----------------
-const _fwd = new THREE.Vector3(), _toE = new THREE.Vector3();
+const _fwd = new THREE.Vector3(), _toE = new THREE.Vector3(), _aim = new THREE.Vector3();
 function applyAimAssist(dt) {
   if (!settings.aimassist || !(input.ads || input.fire)) return;
   if (!isTouchDevice()) return;
   camera.getWorldDirection(_fwd);
   let best = null, bestAngle = 0.085; // ~5°
-  const eye = player.getEyePos(_toE.clone());
+  const eye = player.getEyePos(_toE);
   for (const e of enemies.enemies) {
     if (!e.alive) continue;
     const d = _toE.distanceTo(e.pos);
     if (d > 70) continue;
-    const ang = _fwd.angleTo(new THREE.Vector3(e.pos.x - eye.x, e.pos.y + 1.3 - eye.y, e.pos.z - eye.z).normalize());
+    const ang = _fwd.angleTo(_aim.set(e.pos.x - eye.x, e.pos.y + 1.3 - eye.y, e.pos.z - eye.z).normalize());
     if (ang < bestAngle) { bestAngle = ang; best = e; }
   }
   if (!best) return;
-  const targetDir = new THREE.Vector3(best.pos.x - eye.x, best.pos.y + 1.35 - eye.y, best.pos.z - eye.z).normalize();
+  const targetDir = _aim.set(best.pos.x - eye.x, best.pos.y + 1.35 - eye.y, best.pos.z - eye.z).normalize();
   const tYaw = Math.atan2(-targetDir.x, -targetDir.z);
   const tPitch = Math.asin(THREE.MathUtils.clamp(targetDir.y, -1, 1));
   let dy = tYaw - player.yaw;
@@ -496,6 +542,7 @@ function updateStrike(dt) {
   }
   if (s.t >= s.dur + 0.5) {
     scene.remove(s.g);
+    disposeTree(s.g); // el jet no deja GPU colgada tras cada rajada
     strike = null;
   }
 }
@@ -559,10 +606,10 @@ function startWave() {
     enemies.spawnBoss(player.pos, S.wave);
     hud.showBanner("⚠ OLEADA DE JEFE ⚠");
     sfx.bossroar();
-    setTimeout(() => hud.toast("📻 «EL COLOSUS ENTRÓ — TODOS AL SUELO»", 3200), 1600);
+    afterGame(1600, () => hud.toast("📻 «EL COLOSUS ENTRÓ — TODOS AL SUELO»", 3200));
     // refuerzo aéreo: un helicóptero cruza el mapa avisando con el rotor
     // y suelta una caja con suministros a media ruta
-    setTimeout(() => {
+    afterGame(4000, () => {
       if (S.mode !== "playing" || !world.flyHeli()) return;
       sfx.heli(16);
       world.onHeliDrop = (pos) => world.dropSupply(pos, (p) => {
@@ -572,7 +619,7 @@ function startWave() {
           Math.random() < 0.5 ? "rapid" : "dmg2");
         hud.toast("📦 SUMINISTRO AÉREO");
       });
-    }, 4000);
+    });
   }
   // spawn progresivo: marcar cuánta oleada va
   S.waveTotal = S.toSpawn;
@@ -586,19 +633,21 @@ function spawnNext() {
   if (S.toSpawn <= 0) S.waveState = "fighting";
 }
 
+const elWaveNext = document.getElementById("wave-next");
+const elNadeCook = document.getElementById("nade-cook");
+const elNadeCookFill = document.getElementById("nade-cook-fill");
 function updateWaves(dt) {
-  const wn = document.getElementById("wave-next");
   if (S.waveState === "idle") {
     S.waveTimer -= dt;
-    if (wn) {
-      wn.classList.remove("hidden");
+    if (elWaveNext) {
+      elWaveNext.classList.remove("hidden");
       const n = Math.max(1, Math.ceil(S.waveTimer));
       const txt = `SIGUIENTE OLEADA EN ${n}…`;
-      if (wn.textContent !== txt) wn.textContent = txt;
+      if (elWaveNext.textContent !== txt) elWaveNext.textContent = txt;
     }
     if (S.waveTimer <= 0) startWave();
   } else {
-    wn?.classList.add("hidden");
+    elWaveNext?.classList.add("hidden");
   }
   if (S.waveState === "spawning") {
     S.spawnTimer -= dt;
@@ -637,12 +686,12 @@ function waveCleared() {
     "📻 «SOBRAN SEIS. ASÍ SE HACE»",
   ];
   if (Math.random() < 0.55) {
-    setTimeout(() => hud.toast(cheers[Math.floor(Math.random() * cheers.length)], 3000), 2000);
+    afterGame(2000, () => hud.toast(cheers[Math.floor(Math.random() * cheers.length)], 3000));
   }
   const el = document.getElementById("wave-text");
   el.textContent = "ZONA DESPEJADA +" + (200 + S.wave * 100);
   document.getElementById("wave-banner").classList.remove("hidden");
-  setTimeout(() => document.getElementById("wave-banner").classList.add("hidden"), 2600);
+  afterGame(2600, () => document.getElementById("wave-banner").classList.add("hidden"));
 }
 
 // ---------------- puntuación y daño ----------------
@@ -800,7 +849,8 @@ function onPlayerDeath() {
   stopAmbient();
   // cámara de muerte: órbita lenta alrededor del caer (estilo cine)
   S.deathCam = { t: 0, cx: player.pos.x, cz: player.pos.z };
-  setTimeout(() => {
+  // atado a la partida: si algo reinicia el run, el gameover fantasma no cae
+  afterGame(2300, () => {
     S.deathCam = null;
     S.mode = "gameover";
     weapons.active.setVisible(false); // sin arma tras la caída
@@ -836,12 +886,13 @@ function onPlayerDeath() {
       (rk.next ? ` <span style='opacity:0.7'>(${rk.toNext} XP para ${rk.next})</span>` : " <span style='opacity:0.7'>(máximo)</span>") +
       `<br><span style='opacity:0.75;font-size:0.9em'>Vida: ${career.games} partidas · ${career.kills} bajas · ${career.headshots} headshots · ${(career.bosses || 0)} jefes · mejor oleada ${career.bestWave}</span>`;
     document.getElementById("gameover").classList.remove("hidden");
-  }, 2300);
+  });
 }
 
 // ---------------- controles de estado ----------------
 function startGame() {
   resumeAudio();
+  clearRunTimers(); // nada de toasts/helicópteros/gameovers de la partida anterior
   // entrada limpia: ningún interruptor heredado de la partida anterior
   input.fire = false; input.ads = false; input.crouch = false;
   input.sprintToggle = false; input.joySprint = false;
@@ -852,7 +903,7 @@ function startGame() {
   input.lookDX = 0; input.lookDY = 0;
   S.mode = "playing";
   S.deathHandled = false;
-  S.score = 0; S.kills = 0; S.streak = 0; S.wave = 0;
+  S.score = 0; S.kills = 0; S.streak = 0; S.streakTimer = 0; S._radioCd = 0; S.wave = 0;
   S.hs = 0; S.eliteKills = 0; S.bossKills = 0; runXp = 0;
   buffs.dmg2 = 0; buffs.rapid = 0; weapons.setRate(1);
   S.musicSm = 0; S.musicLast = -1;
@@ -864,7 +915,7 @@ function startGame() {
   S.strikeKills = 0; S.strikeReady = false;
   S.multiN = 0; S.multiTimer = 0;
   cooking = false; cookT = 0;
-  if (strike) { scene.remove(strike.g); strike = null; }
+  if (strike) { scene.remove(strike.g); disposeTree(strike.g); strike = null; }
   world.setRain(false); setRain(false);
   world.setSand(false); setSandAudio(false);
   world.setFogBank(false);
@@ -877,6 +928,18 @@ function startGame() {
       if (b.ao) b.ao.visible = true;
       world.colliders.push(b.collider);
     }
+  }
+  // farolas derribadas: se levantan otra vez (collider, caída y cono)
+  for (const l of world.lamps || []) {
+    if (!l.fallen) continue;
+    l.fallen = false; l.t = 0;
+    l.g.rotation.set(0, l.yaw, 0); // endereza conservando el giro original
+    if (l.col) {
+      l.col.minX = l.x - 0.2; l.col.maxX = l.x + 0.2;
+      l.col.minZ = l.z - 0.2; l.col.maxZ = l.z + 0.2;
+      l.col.top = 5.6;
+    }
+    if (l.cone) l.cone.visible = false; // de día los conos duermen
   }
   S.waveState = "idle"; S.waveTimer = 2.5; S.toSpawn = 0;
   enemies.clear();
@@ -897,7 +960,9 @@ function startGame() {
 }
 
 function pauseGame() {
-  if (S.mode !== "playing") return;
+  // con el jugador caído no se pausa: el gameover ya viene de camino y la
+  // pausa abriría la puerta a salir al menú antes del timeout
+  if (S.mode !== "playing" || !player.alive) return;
   S.mode = "paused";
   S._boardOn = false; showScoreboard(false); // el marcador no pisa la pausa
   clearHeldInputs(); // nada debe seguir pulsado al pausar
@@ -924,6 +989,7 @@ function setTodSky(v) {
 
 function quitToMenu() {
   S.mode = "menu";
+  clearRunTimers(); // sin toasts ni helicópteros fantasma sobre el menú
   // el menú vuelve a la hora dorada del fly-by
   S.tod = 0.7; setTodSky(0.7);
   // refrescar el récord del menú (la partida puede haber batido el anterior)
@@ -934,6 +1000,7 @@ function quitToMenu() {
   touch.setEnabled(false);
   hud.show(false);
   stopAmbient();
+  cooking = false; cookT = 0; // la mecha no sobrevive al menú
   enemies.clear();
   pickups.clear();
   grenades.reset();
@@ -1084,6 +1151,13 @@ window.addEventListener("resize", () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
   if (composer) composer.setSize(window.innerWidth, window.innerHeight);
   if (smaaPass) smaaPass.setSize(window.innerWidth * renderer.getPixelRatio(), window.innerHeight * renderer.getPixelRatio());
+  // el grano/glare filtran con la resolución: sincronizar o estiran tras girar
+  gradePass.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+  if (fxaaPass) {
+    const pr = renderer.getPixelRatio();
+    fxaaPass.material.uniforms.resolution.value.set(
+      1 / (window.innerWidth * pr), 1 / (window.innerHeight * pr));
+  }
 });
 
 document.addEventListener("visibilitychange", () => {
@@ -1104,7 +1178,8 @@ function frame() {
 
   // gobierno de resolución: en hardware flojo (móviles) baja la escala interna
   // antes que perder fluidez; se recupera sola cuando vuelve el margen
-  S.govCool = Math.max(0, (S.govCool ?? 4) - 0.5);
+  // el enfriamiento se descuenta en segundos reales, no por frame
+  S.govCool = Math.max(0, (S.govCool ?? 4) - dt);
   if (S.mode === "playing" && S.govCool <= 0) {
     if (S.fps > 0 && S.fps < 26 && dynScale > 0.6) {
       dynScale = Math.max(0.6, dynScale - 0.15);
@@ -1185,9 +1260,15 @@ function frame() {
       input.wpnSwitch = false;
       weapons.cycle();
     }
+    // el dedo no aprieta el gatillo: caído (cámara de muerte) o con el
+    // cuchillo fuera no se dispara
+    if (!player.alive || melee.busy) { input.fire = false; input.ads = false; }
     const wasActive = weapons.activeIdx;
     weapons.update(gdt, input, player, camera, onFireResult);
     if (wasActive !== weapons.activeIdx) hud.setWeaponName(weapons.active.def.name);
+    // el jugador apunta de verdad: la velocidad de ADS del player solo existe
+    // si algo se lo pone (antes era código muerto)
+    player.ads = input.ads && weapons.active.adsT > 0.5;
 
     // granadas
     if (input.grenade) {
@@ -1204,12 +1285,11 @@ function frame() {
     grenades.update(gdt);
 
     // la granada cocinada en la mano: pasa sola si te quedas muy quieto
-    const ncook = document.getElementById("nade-cook");
     if (cooking) {
       cookT += gdt;
-      if (ncook) {
-        ncook.classList.remove("hidden");
-        document.getElementById("nade-cook-fill").style.width =
+      if (elNadeCook) {
+        elNadeCook.classList.remove("hidden");
+        elNadeCookFill.style.width =
           Math.min(100, (cookT / (FUSE_NADE - 0.35)) * 100) + "%";
       }
       if (cookT >= FUSE_NADE - 0.35) {
@@ -1220,8 +1300,8 @@ function frame() {
           hud.setGrenades(grenades.count);
         }
       }
-    } else if (ncook) {
-      ncook.classList.add("hidden");
+    } else if (elNadeCook) {
+      elNadeCook.classList.add("hidden");
     }
 
     // cuerpo a cuerpo
@@ -1296,7 +1376,7 @@ function frame() {
     world.updateCarAlarms(gdt);
     world.updateNeon(gdt);
     world.updateFires?.(gdt);
-    world.updateHeli?.(gdt);
+    world.updateSkyHeli?.(gdt);
     world.updateLitter?.(gdt, performance.now() * 0.001);
     world.updateCats?.(gdt, player.pos, enemies.enemies);
     world.updatePigeons?.(gdt, player.pos);
@@ -1363,7 +1443,7 @@ function frame() {
       score: S.score, kills: S.kills,
       spread: weapons.currentSpread(), ads: weapons.active.adsT > 0.5,
       px: player.pos.x, pz: player.pos.z, yaw: player.yaw,
-      enemies: enemies.enemies.map((e) => ({ x: e.pos.x, z: e.pos.z, alive: e.alive, los: e.hasLOS })),
+      enemies: hud.radarList(enemies.enemies), // buffer reutilizado, sin basura por frame
     });
     // barra del jefe: sigue al COLOSUS vivo (o se esconde al morir)
     const bossAlive = enemies.enemies.find((e) => e.boss && e.alive);

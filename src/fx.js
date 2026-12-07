@@ -2,6 +2,21 @@
 import * as THREE from "three";
 import { sfx } from "./audio.js";
 
+// libera la GPU de un grupo temporal que se va a descartar: geometrías y
+// materiales propios (los compartidos no se tocan — el llamador los pasa
+// en `keep` si procede)
+export function disposeTree(root, keep = null) {
+  root.traverse((o) => {
+    if (keep && keep.has(o.geometry)) return;
+    o.geometry?.dispose?.();
+    const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of mats) {
+      if (keep && keep.has(m)) continue;
+      m.dispose?.();
+    }
+  });
+}
+
 function softCircleTexture() {
   const c = document.createElement("canvas");
   c.width = c.height = 64;
