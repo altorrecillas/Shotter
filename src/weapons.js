@@ -5,6 +5,11 @@ import { sfx } from "./audio.js";
 import { cloneModel } from "./models.js";
 import { settings } from "./settings.js";
 
+// scratch del viewmodel: sin Vector3 ni closures nuevas por frame
+const _wp = new THREE.Vector3();
+const _magRest = new THREE.Vector3(0.0, -0.16, -0.1);
+const smooth01 = (x) => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+
 export const WEAPON_DEFS = {
   rifle: {
     id: "rifle",
@@ -632,6 +637,10 @@ export class Weapon {
     this.bobT = 0;
     this.shotsFired = 0;
     this.shotsHit = 0;
+    // la racha de retroceso de la M-249 y los gestos no se llevan a la
+    // siguiente partida
+    this._spray = 0; this._sprayT = 0;
+    this.throwT = 0; this.inspectT = 0;
     if (this.magMeshes) for (const m of this.magMeshes) m.visible = true;
     if (this.vm.handL && this.vm.handL.userData.rest) this.vm.handL.position.copy(this.vm.handL.userData.rest);
   }
@@ -763,7 +772,8 @@ export class Weapon {
     const px = THREE.MathUtils.lerp(this.hipPos.x, this.adsPos.x, this.adsT) + bx + breathX - sp * 0.045 + swayX + cant * 0.02;
     const py = THREE.MathUtils.lerp(this.hipPos.y, this.adsPos.y, this.adsT) + by - k * 0.01 + breathY - sp * 0.05;
     const pz = THREE.MathUtils.lerp(this.hipPos.z, this.adsPos.z, this.adsT) + k * this.def.kickback + swayZ;
-    this.vm.group.position.lerp(new THREE.Vector3(px, py, pz), Math.min(1, dt * 22));
+    _wp.set(px, py, pz); // scratch: sin Vector3 nuevo por frame
+    this.vm.group.position.lerp(_wp, Math.min(1, dt * 22));
     const bc = 1 - this.adsT * 0.92; // la cant se endereza al apuntar
     this.vm.group.rotation.x = this.baseRot.x * bc + this.lookSwayX + k * 0.16 + sp * 0.22;
     this.vm.group.rotation.y = this.baseRot.y * bc + this.lookSwayY - sp * 0.5 + swayX * 2;
@@ -802,7 +812,7 @@ export class Weapon {
       const h = this.vm.handL;
       if (h && h.userData.rest) {
         const rest = h.userData.rest;
-        const sm = (x) => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+        const sm = smooth01;
         if (this.def.id === "shotgun") {
           // bomba: se retrae y avanza una vez (ciclo de recarga a percutor)
           let dz = 0;
@@ -812,7 +822,7 @@ export class Weapon {
           h.position.z = rest.z + dz;
         } else {
           // rifle: la mano baja a la recámara, suelta la vieja y empotra la nueva
-          const mag = new THREE.Vector3(0.0, -0.16, -0.1);
+          const mag = _magRest;
           let k;
           if (t < 0.3) k = sm(t / 0.3);
           else if (t < 0.72) k = 1;
@@ -875,7 +885,7 @@ export class Weapon {
 
     // acumula daño por enemigo (varios perdigones pueden dar al mismo)
     const dmgByEnemy = new Map();
-    let anyFlesh = false, anyHead = false;
+
 
     const pellets = this.def.pellets || 1;
     for (let p = 0; p < pellets; p++) {
@@ -895,9 +905,7 @@ export class Weapon {
         const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : dir.clone().negate();
         const ud = h.object.userData || {};
         if (ud.enemy) {
-          anyFlesh = true;
           const isHead = ud.part === "head";
-          anyHead = anyHead || isHead;
           const dist = h.distance;
           const falloff = this.def.id === "shotgun"
             ? Math.max(0.15, 1 - dist / this.def.range)
@@ -998,10 +1006,20 @@ export class WeaponManager {
 
   switchTo(idx) {
     if (idx === this.activeIdx || this.switchT > 0 || idx < 0 || idx >= this.list.length) return false;
+    // la recarga que queda pendiente se cancela (estilo CoD): al volver el
+    // arma ametralladora arranca con el cargador que tenía, no a medias
+    const old = this.active;
+    if (old._reloading) {
+      old._reloading = false;
+      old.reloadT = 0;
+      for (const m of old.magMeshes || []) m.visible = true;
+      old._magOut = false;
+      if (old.vm.handL?.userData.rest) old.vm.handL.position.copy(old.vm.handL.userData.rest);
+    }
+    old.inspectT = 0;
     this.switchT = 0.55;
     this.pendingIdx = idx;
     this.active.setVisible(false);
-    this.active.inspectT = 0;
     sfx.click();
     return true;
   }
@@ -1021,7 +1039,9 @@ export class WeaponManager {
       const dip = Math.sin(phase * Math.PI);
       this.active.vm.group.position.y -= dip * 0.2;
       this.active.vm.group.rotation.x += dip * 0.65;
-      input.fire = false; // no se puede disparar mientras cambias
+      // ni gatillo ni recarga durante el cambio de arma
+      input.fire = false;
+      input.reload = false;
     }
     this.active.update(dt, input, player, camera, onFireResult);
   }

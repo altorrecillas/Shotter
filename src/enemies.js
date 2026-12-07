@@ -9,6 +9,10 @@ import { resolveDifficulty } from "./settings.js";
 
 const rng = mulberry32(20240);
 const UP = new THREE.Vector3(0, 1, 0);
+// vectors de trabajo del update: compartidos, sin basura por frame por bot
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(),
+  _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3();
+const _qYaw = new THREE.Quaternion(), _qFall = new THREE.Quaternion();
 
 // cono de linterna compartido (haz aditivo, mismo estilo que los de farola)
 let _flashGeo = null, _flashMat = null;
@@ -460,6 +464,8 @@ class Enemy {
     this.burst = 0;
     this.accuracy = Math.min(0.78, (0.24 + wave * 0.035)) * T.acc * D.acc;
     if (this.elite) this.accuracy = Math.min(0.86, this.accuracy + 0.08);
+    // clamp final: por encima de 1 el cono del disparo se invertía
+    this.accuracy = Math.min(0.9, this.accuracy);
     this.fireRange = T.range;
     this.preferredDist = T.prefMin + rng() * (T.prefMax - T.prefMin);
     this.walkPhase = rng() * 10;
@@ -479,8 +485,8 @@ class Enemy {
     this._swing = 0;
     if (this.dog) {
       sfx.dog(); // avisa de que entra un perro
-      // la manada a veces aúlla al entrar
-      if (Math.random() < 0.35) setTimeout(() => sfx.dogHowl(), 700);
+      // la manada a veces aúlla al entrar (si el perro sigue en pie)
+      if (Math.random() < 0.35) setTimeout(() => { if (this.alive) sfx.dogHowl(); }, 700);
     }
     this.hitFlash = 0;
     this.showBarT = 0;
@@ -552,7 +558,15 @@ class Enemy {
     if (!this.boss && !this.dog && rng() < 0.22) this.wantCover = true;
     if (this.hp <= 0) {
       this.alive = false;
+      // sale de la lista de objetivos de inmediato: las balas ya no dan
+      // en el cadáver (espera a la poda para liberarse de verdad)
+      this.manager._targetsDirty = true;
       this.dying = 0;
+      // si caía con el flash de impacto encendido, nadie lo apagaría: el
+      // cadáver se quedaría rojo hasta hundirse
+      this.hitFlash = 0;
+      this.parts.torso.material.emissive?.setHex(this.enraged ? 0x551010 : 0x000000);
+      this.parts.head.material?.emissive?.setHex(0x000000);
       if (this.dog) sfx.dogDeath(); // el perro se queja al caer
       else if (!this.boss) sfx.deathCry(); // el soldado cae con un grito ahogado
       // caída mortal: dirección y eje aleatorios (cuerpo hacia el frente o
@@ -595,9 +609,10 @@ class Enemy {
       this.dying += dt;
       const t = Math.min(1, this.dying * 2.2);
       const e = 1 - Math.pow(1 - t, 3);
-      const qYaw = new THREE.Quaternion().setFromAxisAngle(UP, this.deathYaw || 0);
-      const qFall = new THREE.Quaternion().setFromAxisAngle(this.fallAxis, this.fallSign * e * Math.PI / 2);
-      this.group.quaternion.copy(qYaw).multiply(qFall);
+      // scratch: los cadáveres no generan basura por frame
+      _qYaw.setFromAxisAngle(UP, this.deathYaw || 0);
+      _qFall.setFromAxisAngle(this.fallAxis, this.fallSign * e * Math.PI / 2);
+      this.group.quaternion.copy(_qYaw).multiply(_qFall);
       this.group.position.y = -e * 0.1;
       // extremidades se relajan siguiendo la caída (pseudo-rágalido)
       if (this.slump) {
@@ -620,13 +635,19 @@ class Enemy {
         const k = Math.min(1, (this.dying - 4.2) / 1.6);
         this.group.position.y = -0.1 - k * 1.6;
         (this.parts.torso.material).transparent = true;
-        this.group.traverse((o) => { if (o.isMesh || o.isSprite) { if (!o.material) { console.warn("FADE sin material:", o.type, o.name, o.uuid); return; } o.material.transparent = true; o.material.opacity = 1 - k; } });
+        // el cono de la linterna y la sombra comparten material/geometría con
+        // los vivos: desvanecerlos aquí los apagaba a todos
+        this.group.traverse((o) => {
+          if (!(o.isMesh || o.isSprite)) return;
+          if (o === this.flashCone || o === this.parts.blob || !o.material) return;
+          o.material.transparent = true; o.material.opacity = 1 - k;
+        });
         if (k >= 1) return false; // eliminar
       }
       return true;
     }
 
-    const toPlayer = new THREE.Vector3().subVectors(player.pos, this.pos);
+    const toPlayer = _v1.subVectors(player.pos, this.pos);
     const dist = toPlayer.length();
 
     // --- línea de visión (throttle) ---
@@ -654,7 +675,7 @@ class Enemy {
       this.strafeDir *= rng() > 0.35 ? -1 : 1;
     }
 
-    const dir = toPlayer.clone().setY(0).normalize();
+    const dir = _v2.copy(toPlayer).setY(0).normalize();
     // flanqueo: parte de la escuadra rodea en vez de cargar en línea recta
     if (this.flankSide && (!this.hasLOS || dist > this.preferredDist + 6)) {
       const a = this.flankSide * 0.55;
@@ -663,8 +684,8 @@ class Enemy {
       dir.z = dir.x * sa + dir.z * ca;
       dir.x = nx;
     }
-    const side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(this.strafeDir);
-    const move = new THREE.Vector3();
+    const side = _v3.set(-dir.z, 0, dir.x).multiplyScalar(this.strafeDir);
+    const move = _v4.set(0, 0, 0);
 
     if (this.dog) {
       // galope directo: ignora strafe y cobertura, zigzag leve para no ir en línea
@@ -683,7 +704,7 @@ class Enemy {
     } else if (this.coverT > 0 && this.coverPoint) {
       // repliegue: corre al punto de cobertura y espera allí
       this.coverT -= dt;
-      const cv = new THREE.Vector3(this.coverPoint.x - this.pos.x, 0, this.coverPoint.z - this.pos.z);
+      const cv = _v5.set(this.coverPoint.x - this.pos.x, 0, this.coverPoint.z - this.pos.z);
       if (cv.length() < 0.7) this.coverT = 0;
       else move.addScaledVector(cv.normalize(), 1);
     } else if (!this.hasLOS || dist > this.preferredDist + 6) {
@@ -923,11 +944,13 @@ class Enemy {
       if (this.glintT <= 0) this.glint.visible = false;
     }
 
-    // flash de impacto
+    // flash de impacto: al apagarse devuelve el torso al rojo de la furia
+    // (si la hay) en vez de negro
     if (this.hitFlash > 0) {
       this.hitFlash -= dt;
       const on = this.hitFlash > 0;
-      this.parts.torso.material.emissive?.setHex(on ? 0x661111 : 0x000000);
+      this.parts.torso.material.emissive?.setHex(
+        on ? 0x661111 : (this.enraged ? 0x551010 : 0x000000));
       this.parts.head.material?.emissive?.setHex(on ? 0x661111 : 0x000000);
     }
 
@@ -1067,15 +1090,23 @@ class Enemy {
 
   dispose() {
     this.manager.scene.remove(this.group);
-    const shared = new Set(Object.values(GEO));
+    // lo que sobrevive a este cadáver: geometría del GEO, el cono de
+    // linterna (geometría y material son singletons) y la geometría interna
+    // de los sprites de three.js (única y global)
+    const sharedGeo = new Set(Object.values(GEO));
+    sharedGeo.add(_flashConeGeo());
+    const sharedMat = new Set();
+    if (this.flashCone) sharedMat.add(this.flashCone.material);
     this.group.traverse((o) => {
-      if (o.isMesh || o.isSprite) {
-        // la geometría de los GLB es compartida entre clones: no disposing
-        if (o.geometry && !shared.has(o.geometry) && !o.geometry.userData.glbShared) o.geometry.dispose?.();
-        if (o.material !== undefined) {
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          mats.forEach((m) => m.dispose?.());
-        }
+      if (!(o.isMesh || o.isSprite)) return;
+      // los GLB comparten geometría entre clones y los sprites la geometría
+      // global: solo se disposea lo propio de este enemigo
+      if (o.isMesh && o.geometry && !sharedGeo.has(o.geometry) && !o.geometry.userData.glbShared) {
+        o.geometry.dispose?.();
+      }
+      if (o.material !== undefined) {
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) if (!sharedMat.has(m)) m.dispose?.();
       }
     });
   }
@@ -1177,6 +1208,7 @@ export class EnemyManager {
     );
     const boss = new Enemy(this, pos, wave, "boss");
     this.enemies.push(boss);
+    this._targetsDirty = true;
     for (let k = 0; k < 5; k++) {
       this.fx.smoke(new THREE.Vector3(
         pos.x + (rng() - 0.5) * 1.6, 0.3 + k * 0.7, pos.z + (rng() - 0.5) * 1.6), 0.9);
@@ -1210,10 +1242,12 @@ export class EnemyManager {
       const elite = (w >= 8 || (WO && WO.elite)) &&
         rng() < (WO && WO.elite ? WO.elite : Math.min(0.22, 0.10 + w * 0.01));
       this.enemies.push(new Enemy(this, pos, w, type, elite));
+      this._targetsDirty = true;
       // manada: desde la oleada 8 los perros llegan en pares
       if (type === "dog" && w >= 8 && rng() < 0.5) {
         const pos2 = pos.clone().add(new THREE.Vector3((rng() - 0.5) * 4, 0, (rng() - 0.5) * 4));
         this.enemies.push(new Enemy(this, pos2, w, "dog"));
+        this._targetsDirty = true;
       }
       // polvo de aparición: no surgen de la nada, llegan por la calle
       for (let k = 0; k < 3; k++) {
@@ -1265,7 +1299,12 @@ export class EnemyManager {
     for (const e of this.enemies) {
       if (!e.alive || e === o.src) continue;
       const d = e.pos.distanceTo(p);
-      if (d < R) e.takeDamage(Math.round(40 * (1 - d / R)), e.pos.clone());
+      if (d < R) {
+        // por la ruta del manager: la baja por fuego amigo cuenta igual
+        // (puntos, killfeed, botín) que una baja normal
+        if (this.onBotDamage) this.onBotDamage(e, Math.round(40 * (1 - d / R)), e.pos.clone());
+        else e.takeDamage(Math.round(40 * (1 - d / R)), e.pos.clone());
+      }
     }
   }
 
@@ -1308,6 +1347,7 @@ export class EnemyManager {
       if (!ok) {
         this.enemies[i].dispose();
         this.enemies.splice(i, 1);
+        this._targetsDirty = true;
       }
     }
     // asignación de las linternas: los 3 vivos más cercanos alumbran de verdad
@@ -1338,15 +1378,23 @@ export class EnemyManager {
   }
 
   getTargets() {
-    const arr = [];
+    // lista cacheada: se reconstruye solo cuando cambia la escuadra (antes
+    // la escopeta la copiaba entera por cada perdigón)
+    if (!this._targetsDirty && this._targetsCache) return this._targetsCache;
+    this._targetsDirty = false;
+    const arr = this._targetsCache || (this._targetsCache = []);
+    arr.length = 0;
     for (const e of this.enemies) if (e.alive) arr.push(...e.hitMeshes);
-    return arr.concat(this.world.rayTargets);
+    arr.push(...this.world.rayTargets);
+    return arr;
   }
 
   clear() {
     this.waveOpts = null;
+    this.flashLight.intensity = 0; // sin luz colgada al volver al menú
     for (const e of this.enemies) e.dispose();
     this.enemies.length = 0;
+    this._targetsDirty = true;
     for (const o of this.orbs) {
       this.scene.remove(o.mesh);
       if (o.ring) { this.scene.remove(o.ring); o.ring.material.dispose(); }

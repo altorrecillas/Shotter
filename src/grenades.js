@@ -7,14 +7,15 @@ const GRAVITY = 18;
 const FUSE = 1.6;
 const RADIUS = 7.5;
 
-let geo = null, matBody = null, matLever = null;
+let geo = null, matBody = null, matLever = null, leverGeo = null;
 function grenadeGeo() {
   if (!geo) {
     geo = new THREE.SphereGeometry(0.09, 10, 8);
     matBody = new THREE.MeshStandardMaterial({ color: 0x3d4a35, metalness: 0.4, roughness: 0.6 });
     matLever = new THREE.MeshStandardMaterial({ color: 0x777c82, metalness: 0.8, roughness: 0.3 });
+    leverGeo = new THREE.BoxGeometry(0.02, 0.05, 0.1);
   }
-  return { geo, matBody, matLever };
+  return { geo, matBody, matLever, leverGeo };
 }
 
 // malla de la granada: GLB de Blender si está disponible, si no la procedural
@@ -25,11 +26,11 @@ function makeGrenadeMesh() {
     g.add(glb);
     return g;
   }
-  const { geo, matBody, matLever } = grenadeGeo();
+  const { geo, matBody, matLever, leverGeo } = grenadeGeo();
   const g = new THREE.Group();
   const body = new THREE.Mesh(geo, matBody);
   g.add(body);
-  const lever = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.1), matLever);
+  const lever = new THREE.Mesh(leverGeo, matLever);
   lever.position.y = 0.09;
   g.add(lever);
   return g;
@@ -54,6 +55,9 @@ export class Grenades {
     for (const it of this.items) this.scene.remove(it.mesh);
     this.items.length = 0;
     this.count = 2;
+    // la luz de la última explosión no pisa la partida siguiente
+    this.lightT = 0;
+    this.light.intensity = 0;
   }
 
   canThrow() { return this.count > 0; }

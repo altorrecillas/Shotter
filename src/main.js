@@ -209,6 +209,8 @@ player.onStep = (pos, sprint) => {
   if (sprint) fx._puff(pos.clone().add(new THREE.Vector3(0, 0.08, 0)), 0.3, 0.5, 0x9a8f7a, 0.22);
 };
 const enemies = new EnemyManager(scene, world, fx);
+// fuego amigo de granada enemiga: la baja cuenta por la ruta de puntuación
+enemies.onBotDamage = (e, dmg, point) => applyHit(e, dmg, false, point);
 const weapons = new WeaponManager(camera, scene, fx, () => enemies.getTargets());
 // skin guardada al arrancar (solo si sigue desbloqueada por rango)
 {
@@ -1311,7 +1313,7 @@ function frame() {
     }
     melee.update(gdt, () => enemies.enemies, (res) => {
       onFireResult({ enemy: res.enemy, damage: res.headshot ? 500 : 400, headshot: res.headshot, point: res.point, melee: true });
-    }, () => weapons.active.setVisible(true));
+    }, () => weapons.active.setVisible(true), null, enemies.losBlockers);
 
     enemies.update(gdt, player, camera);
     pickups.update(gdt, player.pos, (kind) => {

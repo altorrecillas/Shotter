@@ -63,12 +63,13 @@ export class Pickups {
       crys.scale.setScalar(1.4);
       crys.position.y = 0.45;
       const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.06, 0.14, 3.2, 8, 1, true),
+        new THREE.CylinderGeometry(0.06, 0.14, 3.2, 8, 1, true), // geometría propia: se disposea al recogerlo
         new THREE.MeshBasicMaterial({
           color: col, transparent: true, opacity: 0.16,
           side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
         }));
       beam.position.y = 1.6;
+      beam.geometry.userData.own = true; // geometría propia del drop
       grp.add(crys, beam);
       mesh = grp;
     } else {
@@ -108,19 +109,37 @@ export class Pickups {
       if (dx * dx + dz * dz < 1.6 && Math.abs(playerPos.y) < 2) {
         onPickup(it.kind);
         sfx.pickup();
-        this.scene.remove(it.mesh);
+        this._drop(it.mesh);
         this.items.splice(i, 1);
         continue;
       }
       if (it.life <= 0) {
-        this.scene.remove(it.mesh);
+        this._drop(it.mesh);
         this.items.splice(i, 1);
       }
     }
   }
 
+  // libera la GPU del botín: los materiales clones del GLB y los del haz
+  // son propios de cada drop; la geometría compartida (PICKUP_GEO, cristales)
+  // se queda
+  _drop(mesh) {
+    this.scene.remove(mesh);
+    mesh.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (m === this.matAmmo || m === this.matHeal) continue;
+        m.dispose?.();
+      }
+      // solo se disposea la geometría marcada como propia: los GLB y los
+      // cristales comparten geometría entre drops
+      if (o.geometry?.userData?.own) o.geometry.dispose?.();
+    });
+  }
+
   clear() {
-    for (const it of this.items) this.scene.remove(it.mesh);
+    for (const it of this.items) this._drop(it.mesh);
     this.items.length = 0;
   }
 }

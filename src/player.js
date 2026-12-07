@@ -56,6 +56,14 @@ export class Player {
     this.deathTimer = 0;
     this.hurtT = 99;
     this.roll = 0;
+    // nada de sacudida, cabeceo ni latidos heredados de la partida anterior
+    this.shake = 0;
+    this.bobPhase = 0;
+    this.landDip = 0;
+    this.sprint = false;
+    this.ads = false;
+    if (this.stepTimer !== undefined) this.stepTimer = 0;
+    if (this.heartT !== undefined) this.heartT = 0;
     this.camera.rotation.set(0, 0, 0);
   }
 

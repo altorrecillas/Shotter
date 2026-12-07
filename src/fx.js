@@ -5,6 +5,8 @@ import { sfx } from "./audio.js";
 // libera la GPU de un grupo temporal que se va a descartar: geometrías y
 // materiales propios (los compartidos no se tocan — el llamador los pasa
 // en `keep` si procede)
+const _smokeTmp = new THREE.Vector3();
+
 export function disposeTree(root, keep = null) {
   root.traverse((o) => {
     if (keep && keep.has(o.geometry)) return;
@@ -111,10 +113,13 @@ export class FXManager {
     this.sparkPos = new Float32Array(this.maxSparks * 3);
     this.sparkVel = new Float32Array(this.maxSparks * 3);
     this.sparkLife = new Float32Array(this.maxSparks);
+    // color por chispa: dos colores emitidos el mismo frame no se pisan
+    this.sparkCol = new Float32Array(this.maxSparks * 3);
     this.sparkGeo = new THREE.BufferGeometry();
     this.sparkGeo.setAttribute("position", new THREE.BufferAttribute(this.sparkPos, 3));
+    this.sparkGeo.setAttribute("color", new THREE.BufferAttribute(this.sparkCol, 3));
     const sparkMat = new THREE.PointsMaterial({
-      color: 0xffc860, size: 0.09, map: this.softTex, transparent: true,
+      color: 0xffffff, vertexColors: true, size: 0.09, map: this.softTex, transparent: true,
       blending: THREE.AdditiveBlending, depthWrite: false,
     });
     this.sparks = new THREE.Points(this.sparkGeo, sparkMat);
@@ -229,13 +234,16 @@ export class FXManager {
   }
 
   _emitSparks(point, normal, count, color) {
-    this.sparks.material.color.setHex(color);
+    const cr = ((color >> 16) & 255) / 255, cg = ((color >> 8) & 255) / 255, cb = (color & 255) / 255;
     for (let i = 0; i < count; i++) {
       const idx = this.sparkCursor;
       this.sparkCursor = (this.sparkCursor + 1) % this.maxSparks;
       this.sparkPos[idx * 3] = point.x;
       this.sparkPos[idx * 3 + 1] = point.y;
       this.sparkPos[idx * 3 + 2] = point.z;
+      this.sparkCol[idx * 3] = cr;
+      this.sparkCol[idx * 3 + 1] = cg;
+      this.sparkCol[idx * 3 + 2] = cb;
       const sp = 2 + Math.random() * 5;
       this.sparkVel[idx * 3] = (normal.x + (Math.random() - 0.5) * 1.4) * sp;
       this.sparkVel[idx * 3 + 1] = (normal.y + (Math.random() - 0.5) * 1.4 + 0.4) * sp;
@@ -243,6 +251,7 @@ export class FXManager {
       this.sparkLife[idx] = 0.35 + Math.random() * 0.3;
     }
     this.sparkGeo.attributes.position.needsUpdate = true;
+    this.sparkGeo.attributes.color.needsUpdate = true;
   }
 
   _addDecal(point, normal) {
@@ -268,6 +277,13 @@ export class FXManager {
   }
 
   _puff(point, size, life, color, opacity) {
+    // tope duro: con fuego sostenido los sprites vivos no se disparan
+    while (this.puffs.length >= 40) {
+      const old = this.puffs.shift();
+      old.sprite.visible = false;
+      this.scene.remove(old.sprite);
+      this.puffPool.push(old.sprite);
+    }
     let s = this.puffPool.pop();
     if (!s) {
       s = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -285,7 +301,11 @@ export class FXManager {
 
   smoke(pos, size = 0.5) {
     this._puff(pos, size, 1.4, 0x9a948a, 0.3);
-    this._puff(pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.1, 0.05, (Math.random() - 0.5) * 0.1)), size * 0.7, 1.0, 0xb5aea2, 0.25);
+    _smokeTmp.copy(pos);
+    _smokeTmp.x += (Math.random() - 0.5) * 0.1;
+    _smokeTmp.y += 0.05;
+    _smokeTmp.z += (Math.random() - 0.5) * 0.1;
+    this._puff(_smokeTmp, size * 0.7, 1.0, 0xb5aea2, 0.25);
   }
 
   explosion(pos) {
@@ -642,6 +662,13 @@ export class FXManager {
     this.scorches.length = 0;
     this._shockT = 0;
     if (this._shockRing) this._shockRing.visible = false;
+    // ni la bola de fuego, ni el anillo, ni las trazadoras sobreviven al
+    // reinicio: arrancan partidas nuevas limpias
+    this._fbT = 0;
+    if (this._fireball) this._fireball.visible = false;
+    this._ringT = 0;
+    if (this._ring) this._ring.visible = false;
+    for (const t of this.tracers || []) { t.life = 0; t.mesh.visible = false; }
     for (const s of this.stains) this.scene.remove(s);
     this.stains.length = 0;
     this.smolders.length = 0;

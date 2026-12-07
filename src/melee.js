@@ -74,7 +74,7 @@ export class Melee {
   }
 
   // aplica el daño en el punto medio; devuelve {enemy, headshot, point} o null
-  _doHit(getEnemies) {
+  _doHit(getEnemies, blockers) {
     const cam = this.camera;
     const eye = new THREE.Vector3();
     cam.getWorldPosition(eye);
@@ -96,12 +96,17 @@ export class Melee {
     const hits = rc.intersectObjects(meshes, false);
     if (!hits.length) return null;
     const h = hits[0];
+    // un muro entre medias manda: el cuchillo no atraviesa fachadas
+    if (blockers && blockers.length) {
+      const wall = rc.intersectObjects(blockers, false);
+      if (wall.length && wall[0].distance < h.distance - 0.05) return null;
+    }
     const enemy = h.object.userData.enemy;
     if (!enemy || !enemy.alive) return null;
     return { enemy, headshot: h.object.userData.part === "head", point: h.point.clone() };
   }
 
-  update(dt, getEnemies, onHit, onShowGun, onHideGun) {
+  update(dt, getEnemies, onHit, onShowGun, onHideGun, blockers) {
     this.cd = Math.max(0, this.cd - dt);
     if (this.t < 0) return;
     this.t += dt / SWING_TIME;
@@ -137,7 +142,7 @@ export class Melee {
 
     if (!this._hitDone && t >= HIT_AT) {
       this._hitDone = true;
-      const res = this._doHit(getEnemies);
+      const res = this._doHit(getEnemies, blockers);
       if (res) {
         sfx.knifeHit();
         const eye = new THREE.Vector3();
