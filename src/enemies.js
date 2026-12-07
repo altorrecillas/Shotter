@@ -554,6 +554,7 @@ class Enemy {
       this.alive = false;
       this.dying = 0;
       if (this.dog) sfx.dogDeath(); // el perro se queja al caer
+      else if (!this.boss) sfx.deathCry(); // el soldado cae con un grito ahogado
       // caída mortal: dirección y eje aleatorios (cuerpo hacia el frente o
       // hacia atrás), conservando el girasol hacia el jugador
       this.deathYaw = this.group.rotation.y;

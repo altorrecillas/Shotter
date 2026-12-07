@@ -121,6 +121,13 @@ export const sfx = {
     tone(140 + Math.random() * 40, 0.12, { gain: 0.16, type: "sawtooth", slide: 90 });
     noise(0.08, { gain: 0.08, freq: 700, decay: 0.07 });
   },
+  // grito de caída: sílaba grave que se quiebra y se apaga
+  deathCry() {
+    const f = 200 + Math.random() * 60;
+    tone(f, 0.16, { gain: 0.2, type: "sawtooth", slide: f * 1.5, attack: 0.02 });
+    tone(f * 1.4, 0.4, { gain: 0.16, type: "sawtooth", slide: f * 0.5, attack: 0.04 });
+    noise(0.3, { gain: 0.06, freq: 500, decay: 0.28, attack: 0.08 });
+  },
   // disparo del francotirador: chasquido seco y grave, con cola metálica
   sniper() {
     noise(0.3, { gain: 1.0, freq: 700, decay: 0.24, attack: 0.002 });
