@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { sfx } from "./audio.js";
 import { SUN_DIR } from "./sky.js";
+import { disposeTree } from "./fx.js";
 
 // ---------- utilidades de textura procedural ----------
 function canvasTexture(size, draw, repeat = 1) {
@@ -469,11 +470,8 @@ export function createWorld(scene, quality) {
   const roadMat = new THREE.MeshStandardMaterial({
     map: roadTex, normalMap: roadNrm, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.92,
   });
-  const sidewalkTex = makeSidewalkTexture();
-  const sidewalkNrm = normalFromHeight(makeSidewalkNormal(), 1.8);
-  const sidewalkMat = new THREE.MeshStandardMaterial({
-    map: sidewalkTex, normalMap: sidewalkNrm, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.9,
-  });
+  // (las aceras reales usan swMatH/swMatV más abajo; aquí no hacía falta
+  // construir un tercer juego de texturas de acera que nadie pintaba)
 
   // ===== tiempo: lluvia con suelo mojado =====
   world.weather = { rain: 0, rainTarget: 0, sand: 0, sandTarget: 0, fog: 0, fogTarget: 0 };
@@ -518,8 +516,8 @@ export function createWorld(scene, quality) {
       return;
     }
     f.ft -= dt;
-    // el tubo tiembla entre casi apagado y full
-    f.sign.emissiveIntensity = (performance.now() % 90) < 45 ? 0.15 : 1.6;
+    // el tubo tiembla entre casi apagado y full (al brillo de la hora actual)
+    f.sign.emissiveIntensity = (performance.now() % 90) < 45 ? 0.15 : 1.6 * night;
     if (f.ft <= 0) { f.sign.emissiveIntensity = 1.6 * night; f.sign = null; }
   };
 
@@ -536,15 +534,12 @@ export function createWorld(scene, quality) {
   };
   world.updateCarAlarms = (dt) => {
     for (const c of world._cars || []) {
-      if (c.t <= 0) continue;
+      if (c.t <= 0 && !c.blinkA.visible) continue;
       c.t -= dt;
       const on = c.t > 0 && (performance.now() % 800) < 400;
-      c.blinkA.material.opacity = on ? 1 : 0;
-      c.blinkB.material.opacity = on ? 1 : 0;
-      if (c.t <= 0) {
-        c.blinkA.material.opacity = 0;
-        c.blinkB.material.opacity = 0;
-      }
+      // con visible=false la malla ni entra en el pass transparente
+      c.blinkA.visible = on;
+      c.blinkB.visible = on;
     }
   };
   // ===== tormenta de arena: banco de granos ocre empujado por el viento =====
@@ -620,11 +615,13 @@ export function createWorld(scene, quality) {
       color: 0xbccfe0, transparent: true, opacity: 0, depthWrite: false, fog: false,
     });
     const splashes = new THREE.InstancedMesh(splashGeo, splashMat, SPN);
+    splashes.visible = false; // solo con lluvia
     splashes.frustumCulled = false;
     scene.add(splashes);
     const splashState = [];
     for (let i = 0; i < SPN; i++) splashState.push({ t: Math.random(), x: 0, z: 0 });
-    const sm4 = new THREE.Matrix4(), sq = new THREE.Quaternion(), ssc = new THREE.Vector3();
+    const sm4 = new THREE.Matrix4(), sq = new THREE.Quaternion(), ssc = new THREE.Vector3(),
+      _splashPos = new THREE.Vector3();
     world.setRain = (on) => { world.weather.rainTarget = on ? 1 : 0; };
     world.boltT = 0; world.boltNext = 6; // relámpagos
     world.onThunder = null; // main.js engancha el audio
@@ -638,10 +635,8 @@ export function createWorld(scene, quality) {
       rainLines.visible = on;
       // el suelo mojado brilla y se oscurece (calles y aceras primero)
       roadMat.roughness = 0.92 - w.rain * 0.6;
-      sidewalkMat.roughness = 0.9 - w.rain * 0.55;
       groundMat.roughness = 0.96 - w.rain * 0.5;
       roadMat.color.setScalar(1 - w.rain * 0.35);
-      sidewalkMat.color.setScalar(1 - w.rain * 0.3);
       // la calzada vertical y las aceras por tramos también se mojan
       roadVMat.roughness = 0.92 - w.rain * 0.6;
       roadVMat.color.setScalar(1 - w.rain * 0.35);
@@ -671,10 +666,15 @@ export function createWorld(scene, quality) {
         world.boltT -= dt;
         if (world.boltT <= 0) hemi.intensity = world._hemiBase ?? hemi.intensity;
       }
-      if (!on) { splashMat.opacity = 0; return; }
+      if (!on) {
+        splashMat.opacity = 0;
+        splashes.visible = false; // sin lluvia ni un anillo gastado
+        return;
+      }
       rainMat.opacity = w.rain * 0.38;
       // salpicaduras: cada anillo vive ~0.4 s y reaparece cerca del jugador
       splashMat.opacity = w.rain * 0.16;
+      splashes.visible = true;
       for (let i = 0; i < SPN; i++) {
         const s = splashState[i];
         s.t += dt * 2.5;
@@ -685,7 +685,7 @@ export function createWorld(scene, quality) {
         }
         const g = 0.35 + s.t * 0.75;
         ssc.set(g, 1, g);
-        sm4.compose(new THREE.Vector3(s.x, 0.03, s.z), sq, ssc);
+        sm4.compose(_splashPos.set(s.x, 0.03, s.z), sq, ssc);
         splashes.setMatrixAt(i, sm4);
       }
       splashes.instanceMatrix.needsUpdate = true;
@@ -757,10 +757,12 @@ export function createWorld(scene, quality) {
   scene.add(roadH);
   world.rayTargets.push(roadH);
 
-  const roadVTex = makeRoadTexture();
+  // clon del asfalto horizontal: misma imagen en CPU, solo cambia la rotación
+  const roadVTex = roadTex.clone();
   roadVTex.repeat.set(11, 1);
   roadVTex.rotation = Math.PI / 2;
   roadVTex.center.set(0.5, 0.5);
+  roadVTex.needsUpdate = true;
   const roadVMat = new THREE.MeshStandardMaterial({
     map: roadVTex, normalMap: roadNrm, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.92,
   });
@@ -801,7 +803,9 @@ export function createWorld(scene, quality) {
 
   // aceras a lo largo de las calles (con hueco en el cruce central)
   const swTexH = makeSidewalkTexture(); swTexH.repeat.set(40, 1);
-  const swTexV = makeSidewalkTexture(); swTexV.repeat.set(1, 40);
+  // clon: misma imagen, distinto repeat — un canvas menos en VRAM
+  const swTexV = swTexH.clone(); swTexV.repeat.set(1, 40);
+  swTexV.needsUpdate = true;
   const swMatH = new THREE.MeshStandardMaterial({ map: swTexH, roughness: 0.9 });
   const swMatV = new THREE.MeshStandardMaterial({ map: swTexV, roughness: 0.9 });
   for (const side of [-1, 1]) {
@@ -1033,6 +1037,8 @@ export function createWorld(scene, quality) {
     // dos veces (la del portal y la perpendicular). El cuerpo reutiliza los
     // nombres originales mediante alias para no reescribir la geometría.
     const dressFacade = (fX, fZ, fW, isX) => {
+      // db: como box pero fuera de los raycasts (decorado fino)
+      const db = (mat, sx, sy, sz, x, y, z, ry2 = 0) => box(mat, sx, sy, sz, x, y, z, ry2, true);
       const dirX = isX ? Math.sign(fX - x) : 0;
       const dirZ = isX ? 0 : Math.sign(fZ - z);
       const ry = isX ? 1 : 0;
@@ -1047,9 +1053,9 @@ export function createWorld(scene, quality) {
         pipe.position.set(px, ph / 2 + 0.25, pz);
         pipe.castShadow = S;
         scene.add(pipe);
-        box(metalDark, 0.16, 0.3, 0.16, px, 0.4, pz);       // codo a la bases
-        box(metalDark, 0.13, 0.09, 0.13, px, ph * 0.5, pz); // abrazadera
-        box(metalDark, 0.13, 0.09, 0.13, px, ph * 0.85, pz);
+        db(metalDark, 0.16, 0.3, 0.16, px, 0.4, pz);       // codo a la bases
+        db(metalDark, 0.13, 0.09, 0.13, px, ph * 0.5, pz); // abrazadera
+        db(metalDark, 0.13, 0.09, 0.13, px, ph * 0.85, pz);
       }
       // clones de aire acondicionado de ventana con rejilla oscura
       const nAC = 1 + Math.floor(rng() * 2.4);
@@ -1058,8 +1064,8 @@ export function createWorld(scene, quality) {
         const t = (rng() - 0.5) * 0.65;
         const ax2 = ry === 0 ? doorX + t * w : doorX + dirX * 0.30;
         const az2 = ry === 0 ? doorZ + dirZ * 0.30 : doorZ + t * d;
-        box(acMat, ry === 0 ? 0.95 : 0.45, 0.62, ry === 0 ? 0.45 : 0.95, ax2, yy, az2);
-        box(metalDark, ry === 0 ? 0.68 : 0.05, 0.4, ry === 0 ? 0.05 : 0.68,
+        db(acMat, ry === 0 ? 0.95 : 0.45, 0.62, ry === 0 ? 0.45 : 0.95, ax2, yy, az2);
+        db(metalDark, ry === 0 ? 0.68 : 0.05, 0.4, ry === 0 ? 0.05 : 0.68,
           ax2 + (ry ? dirX * 0.24 : 0), yy, az2 + (ry ? 0 : dirZ * 0.24));
       }
       // mancha de suciedad y goteo en la base
@@ -1079,22 +1085,22 @@ export function createWorld(scene, quality) {
         for (const yy of levels) {
           if (ry === 0) {
             const cx = doorX + tOff * w, cz = doorZ + dirZ * 0.56;
-            box(metalDark, 2.3, 0.07, 1.0, cx, yy, cz);
-            box(metalDark, 2.3, 0.05, 0.05, cx, yy + 0.92, cz + dirZ * 0.47);
-            box(metalDark, 2.3, 0.04, 0.04, cx, yy + 0.5, cz + dirZ * 0.47);
-            box(metalDark, 0.05, 0.05, 0.95, cx - 1.12, yy + 0.92, cz);
-            box(metalDark, 0.05, 0.05, 0.95, cx + 1.12, yy + 0.92, cz);
-            box(metalDark, 0.045, 0.92, 0.045, cx - 1.1, yy + 0.46, cz + dirZ * 0.47);
-            box(metalDark, 0.045, 0.92, 0.045, cx + 1.1, yy + 0.46, cz + dirZ * 0.47);
+            db(metalDark, 2.3, 0.07, 1.0, cx, yy, cz);
+            db(metalDark, 2.3, 0.05, 0.05, cx, yy + 0.92, cz + dirZ * 0.47);
+            db(metalDark, 2.3, 0.04, 0.04, cx, yy + 0.5, cz + dirZ * 0.47);
+            db(metalDark, 0.05, 0.05, 0.95, cx - 1.12, yy + 0.92, cz);
+            db(metalDark, 0.05, 0.05, 0.95, cx + 1.12, yy + 0.92, cz);
+            db(metalDark, 0.045, 0.92, 0.045, cx - 1.1, yy + 0.46, cz + dirZ * 0.47);
+            db(metalDark, 0.045, 0.92, 0.045, cx + 1.1, yy + 0.46, cz + dirZ * 0.47);
           } else {
             const cx = doorX + dirX * 0.56, cz = doorZ + tOff * d;
-            box(metalDark, 1.0, 0.07, 2.3, cx, yy, cz);
-            box(metalDark, 0.05, 0.05, 2.3, cx + dirX * 0.47, yy + 0.92, cz);
-            box(metalDark, 0.04, 0.04, 2.3, cx + dirX * 0.47, yy + 0.5, cz);
-            box(metalDark, 0.95, 0.05, 0.05, cx, yy + 0.92, cz - 1.12);
-            box(metalDark, 0.95, 0.05, 0.05, cx, yy + 0.92, cz + 1.12);
-            box(metalDark, 0.045, 0.92, 0.045, cx + dirX * 0.47, yy + 0.46, cz - 1.1);
-            box(metalDark, 0.045, 0.92, 0.045, cx + dirX * 0.47, yy + 0.46, cz + 1.1);
+            db(metalDark, 1.0, 0.07, 2.3, cx, yy, cz);
+            db(metalDark, 0.05, 0.05, 2.3, cx + dirX * 0.47, yy + 0.92, cz);
+            db(metalDark, 0.04, 0.04, 2.3, cx + dirX * 0.47, yy + 0.5, cz);
+            db(metalDark, 0.95, 0.05, 0.05, cx, yy + 0.92, cz - 1.12);
+            db(metalDark, 0.95, 0.05, 0.05, cx, yy + 0.92, cz + 1.12);
+            db(metalDark, 0.045, 0.92, 0.045, cx + dirX * 0.47, yy + 0.46, cz - 1.1);
+            db(metalDark, 0.045, 0.92, 0.045, cx + dirX * 0.47, yy + 0.46, cz + 1.1);
           }
         }
         // tramos de escalera inclinados entre plataformas (alternan lado)
@@ -1105,11 +1111,11 @@ export function createWorld(scene, quality) {
           const ang = Math.atan2(rise, run);
           const sgn = li % 2 ? 1 : -1;
           if (ry === 0) {
-            const st = box(metalDark, len, 0.05, 0.5,
+            const st = db(metalDark, len, 0.05, 0.5,
               doorX + tOff * w + sgn * 0.1, (y0 + y1) / 2, doorZ + dirZ * 0.56);
             st.rotation.z = -sgn * ang;
           } else {
-            const st = box(metalDark, 0.5, 0.05, len,
+            const st = db(metalDark, 0.5, 0.05, len,
               doorX + dirX * 0.56, (y0 + y1) / 2, doorZ + tOff * d + sgn * 0.1);
             st.rotation.x = sgn * ang;
           }
@@ -1120,13 +1126,13 @@ export function createWorld(scene, quality) {
           const lx = ry === 0 ? doorX + tOff * w + 1.35 : doorX + dirX * 0.35;
           const lz = ry === 0 ? doorZ + dirZ * 0.35 : doorZ + tOff * d + 1.35;
           if (ry === 0) {
-            box(metalDark, 0.05, yy, 0.05, lx - 0.25, yy / 2, lz);
-            box(metalDark, 0.05, yy, 0.05, lx + 0.25, yy / 2, lz);
-            for (let r = 0.4; r < yy; r += 0.45) box(metalDark, 0.5, 0.04, 0.04, lx, r, lz);
+            db(metalDark, 0.05, yy, 0.05, lx - 0.25, yy / 2, lz);
+            db(metalDark, 0.05, yy, 0.05, lx + 0.25, yy / 2, lz);
+            for (let r = 0.4; r < yy; r += 0.45) db(metalDark, 0.5, 0.04, 0.04, lx, r, lz);
           } else {
-            box(metalDark, 0.05, yy, 0.05, lx, yy / 2, lz - 0.25);
-            box(metalDark, 0.05, yy, 0.05, lx, yy / 2, lz + 0.25);
-            for (let r = 0.4; r < yy; r += 0.45) box(metalDark, 0.04, 0.04, 0.5, lx, r, lz);
+            db(metalDark, 0.05, yy, 0.05, lx, yy / 2, lz - 0.25);
+            db(metalDark, 0.05, yy, 0.05, lx, yy / 2, lz + 0.25);
+            for (let r = 0.4; r < yy; r += 0.45) db(metalDark, 0.04, 0.04, 0.5, lx, r, lz);
           }
         }
       }
@@ -1555,16 +1561,20 @@ export function createWorld(scene, quality) {
   }
   // caída de farolas derribadas: giro acelerado con un rebote sutil
   const ZAXIS = new THREE.Vector3(0, 0, 1);
+  const _lyaw = new THREE.Quaternion(), _ltilt = new THREE.Quaternion();
+  const YAXIS = new THREE.Vector3(0, 1, 0);
   world.updateLamps = (dt) => {
     for (const l of world.lamps || []) {
       if (!l.fallen) continue;
+      // derribada y asentada (rebote extinto): deja de animarse para siempre
+      if (l.t > 3) continue;
       l.t += dt;
       const k = Math.min(1, l.t * 1.35);
       let a = k * k * Math.PI / 2;                    // gravedad: acelera
       if (k >= 1) a += Math.sin(l.t * 9) * Math.exp(-(l.t - 0.74) * 3) * 0.05;
-      const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), l.yaw);
-      const qt = new THREE.Quaternion().setFromAxisAngle(ZAXIS, -a);
-      l.g.quaternion.copy(qy).multiply(qt);
+      _lyaw.setFromAxisAngle(YAXIS, l.yaw);
+      _ltilt.setFromAxisAngle(ZAXIS, -a);
+      l.g.quaternion.copy(_lyaw).multiply(_ltilt);
     }
   };
   for (let i = -2; i <= 2; i++) {
@@ -1585,7 +1595,7 @@ export function createWorld(scene, quality) {
     const sandMat2 = new THREE.MeshStandardMaterial({ color: 0x77683f, roughness: 1 });
     const palletMat = new THREE.MeshStandardMaterial({ color: 0x77552e, roughness: 0.85 });
     const rustMat = new THREE.MeshStandardMaterial({ color: 0x5e3a24, roughness: 0.8, metalness: 0.3 });
-    // textura de mallaSoldar: rejilla diagonal con alfa
+    // textura de malla soldada: rejilla diagonal con alfa
     const chainTex = canvasTexture(64, (g, s) => {
       g.clearRect(0, 0, s, s);
       g.strokeStyle = "rgba(190,200,205,0.9)";
@@ -2094,6 +2104,7 @@ export function createWorld(scene, quality) {
       s.g.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = 1 - k; } });
       if (k >= 1) {
         scene.remove(s.g);
+        disposeTree(s.g); // la caja y el paracaídas liberan su GPU
         world.supply = null;
       }
     }
@@ -2132,6 +2143,10 @@ export function createWorld(scene, quality) {
     h.hcone.rotateX(-Math.PI / 2); // el ápice queda arriba, en el fuselaje
     if (h.t >= h.dur) {
       scene.remove(h.g, h.hl, h.hl.target, h.hcone);
+      // el helicóptero de refuerzo se construyó para esta pasada: fuera de
+      // escena, fuera de la GPU (la luz y su objetivo no son mesh)
+      disposeTree(h.g);
+      if (h.hcone) disposeTree(h.hcone);
       world.heli = null;
     }
   };
@@ -2349,7 +2364,7 @@ export function createWorld(scene, quality) {
           blinkA: null, blinkB: null, t: 0,
         });
         // intermitentes: dos luces naranjas en los faros (se encienden con la alarma)
-        const hzMat = new THREE.MeshBasicMaterial({ color: 0xff8820, transparent: true, opacity: 0 });
+        const hzMat = new THREE.MeshBasicMaterial({ color: 0xff8820 });
         const car = world._cars[world._cars.length - 1];
         car.blinkA = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), hzMat.clone());
         car.blinkB = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), hzMat.clone());
@@ -2357,6 +2372,8 @@ export function createWorld(scene, quality) {
         const sx = Math.sin(rotY) * 0.7, sz = Math.cos(rotY) * 0.7;
         car.blinkA.position.set(x + fx2 + sx, 0.62, z + fz2 + sz);
         car.blinkB.position.set(x + fx2 - sx, 0.62, z + fz2 - sz);
+        car.blinkA.visible = false; // sin alarma no gastan rasterizado
+        car.blinkB.visible = false;
         scene.add(car.blinkA, car.blinkB);
       };
       // aparcados bordeando la acera sur y la norte de la avenida principal
@@ -2530,6 +2547,7 @@ export function createWorld(scene, quality) {
 
     // ===== gatos callejeros: deambulan por la avenida y huyen a toda velocidad =====
     world.cats = [];
+    const _catPuff = new THREE.Vector3(); // scratch: scares sin basura por frame
     {
       const furMats = [0x2e2a26, 0x8a6f52, 0x6e6e70].map((c) =>
         new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }));
@@ -2616,7 +2634,8 @@ export function createWorld(scene, quality) {
             else c.dir += Math.PI * (0.5 + Math.random()); // choca: gira
             // un gato a toda velocidad despega a las palomas de alrededor
             if (c.speed > 2 && world.scarePigeons) {
-              world.scarePigeons(new THREE.Vector3(g.position.x, 0, g.position.z), 3);
+              _catPuff.set(g.position.x, 0, g.position.z);
+              world.scarePigeons(_catPuff, 3);
             }
             // trote: las patas bailan y la cola ondula
             const t = performance.now() * 0.001 * (c.speed * 6);
@@ -2732,9 +2751,12 @@ export function createWorld(scene, quality) {
         ["BAR LA ESQ.", 280, 20, 2.4, -27.9, 0],
       ];
       for (const [txt, hue, x, y, z, ry] of signs) {
+        // una sola textura para color y emisivo: el canvas idéntico dos veces
+        // duplicaba 6 lienzos de 256×96 en VRAM
+        const tex = signTex(txt, hue);
         const mat = new THREE.MeshStandardMaterial({
-          map: signTex(txt, hue),
-          emissive: 0xffffff, emissiveMap: signTex(txt, hue),
+          map: tex,
+          emissive: 0xffffff, emissiveMap: tex,
           emissiveIntensity: 0, transparent: false,
           polygonOffset: true, polygonOffsetFactor: -2,
         });
@@ -3027,6 +3049,7 @@ export function createWorld(scene, quality) {
   const hemiDayGnd = new THREE.Color(0x9a8a66), hemiDuskGnd = new THREE.Color(0x5a4438), hemiNightGnd = new THREE.Color(0x0c0f16);
   const fogDay = new THREE.Color(0xc8d4dc), fogDusk = new THREE.Color(0xc98a5e), fogNight = new THREE.Color(0x0a0e18);
   const pudDusk = new THREE.Color(0xc98a5e), pudNight = new THREE.Color(0x141c2a);
+  const _skDusk = new THREE.Color(0x5a4a55), _skNight = new THREE.Color(0x0a0e1a);
   const tmpC = new THREE.Color();
   // k: 0 día, 1 atardecer, 2 noche (se interpola desde main)
   world.setTimeOfDay = (k) => {
@@ -3067,8 +3090,9 @@ export function createWorld(scene, quality) {
     }
     // los anuncios de azotea también se iluminan
     for (const m of world.adMats) m.emissiveIntensity = Math.max(0, k - 0.4) * 0.5;
-    // el horizonte lejano se tiñe con la hora
-    tmpC.set(0x8fa3b8).lerp(new THREE.Color(0x5a4a55), Math.min(1, k)).lerp(new THREE.Color(0x0a0e1a), night);
+    // el horizonte lejano se tiñe con la hora (scratch: la transición corre
+    // cada frame y no debe sembrar dos Colors por llamada)
+    tmpC.set(0x8fa3b8).lerp(_skDusk, Math.min(1, k)).lerp(_skNight, night);
     world.skylineMat.color.copy(tmpC);
   };
 
