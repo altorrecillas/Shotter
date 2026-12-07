@@ -2,7 +2,10 @@
 import * as THREE from "three";
 import { sfx } from "./audio.js";
 import { SUN_DIR } from "./sky.js";
+
+export const SHADOW_HALF = 62; // semiancho del encuadre de sombras del sol (m)
 import { disposeTree } from "./fx.js";
+import { applyWeathering, setWeatherQuality } from "./weathering.js";
 
 // ---------- utilidades de textura procedural ----------
 function canvasTexture(size, draw, repeat = 1) {
@@ -273,12 +276,8 @@ function makeFacadeTexture(base, opts = {}) {
         g2.fillRect(x + 2, y + 2, w - 4, hh - 4);
       }
     }
-    // suciedad abajo
-    const grad = g.createLinearGradient(0, s * 0.7, 0, s);
-    grad.addColorStop(0, "rgba(0,0,0,0)");
-    grad.addColorStop(1, "rgba(45,34,20,0.4)");
-    g.fillStyle = grad;
-    g.fillRect(0, 0, s, s);
+    // (la suciedad del arranque del muro la pone weathering.js en espacio de
+    // mundo: aquí se repetiría en cada tesela de ventanas)
   }, 1);
 
   const emissive = new THREE.CanvasTexture(ec);
@@ -397,13 +396,18 @@ export function resolveCollision(pos, radius, feetY, colliders) {
 
 // ---------- construcción del mundo ----------
 export function createWorld(scene, quality) {
+  setWeatherQuality(quality);
   const world = { colliders: [], rayTargets: [], spawnPoints: [], losOnly: [], limit: 105, beacons: [], todK: 0 };
   // ¿es calzada? (las calles centrales; el resto es tierra y hierba)
   world.isRoad = (x, z) =>
     (Math.abs(z) < 7 && Math.abs(x) < world.limit) ||
     (Math.abs(x) < 7 && Math.abs(z) < world.limit);
   const rng = mulberry32(1337);
-  const S = quality.shadows;
+  // las mallas declaran SIEMPRE si proyectan/reciben sombra: con una calidad
+  // sin sombras el renderer ni las pinta (shadowMap apagado = coste cero), y
+  // así un cambio de calidad en caliente las enciende sin reconstruir el mundo
+  // (antes, arrancar en baja dejaba el juego sin sombras aunque subieras a alta)
+  const S = true;
 
   // ===== luces =====
   const hemi = new THREE.HemisphereLight(0xcfe0f2, 0x9a8a66, 0.95);
@@ -413,11 +417,14 @@ export function createWorld(scene, quality) {
   scene.add(fill);
   const sun = new THREE.DirectionalLight(0xffe2b8, 3.1);
   sun.position.copy(SUN_DIR).multiplyScalar(120);
-  if (S) {
-    sun.castShadow = true;
+  {
+    sun.castShadow = quality.shadows;
     sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
-    sun.shadow.camera.left = -95; sun.shadow.camera.right = 95;
-    sun.shadow.camera.top = 95; sun.shadow.camera.bottom = -95;
+    // encuadre ceñido (±62 m en espacio de luz): main.js lo adelanta hacia
+    // donde mira el jugador y lo fija a la rejilla de texeles. Con 2048 px son
+    // ~6 cm por texel (antes ±95 m centrado: ~9 cm, y medio mapa a la espalda)
+    sun.shadow.camera.left = -SHADOW_HALF; sun.shadow.camera.right = SHADOW_HALF;
+    sun.shadow.camera.top = SHADOW_HALF; sun.shadow.camera.bottom = -SHADOW_HALF;
     sun.shadow.camera.near = 20; sun.shadow.camera.far = 300;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.03;
@@ -437,25 +444,40 @@ export function createWorld(scene, quality) {
     const fn = normalFromHeight(makeFacadeNormal(), 0.8);
     fn.wrapS = fn.wrapT = THREE.RepeatWrapping;
     fn.repeat.set(3, 3); // grano fino de estuco
-    return new THREE.MeshStandardMaterial({
+    const fm = new THREE.MeshStandardMaterial({
       map: ft.map, emissiveMap: ft.emissive,
       emissive: new THREE.Color(0xffffff), emissiveIntensity: 0, // se enciende de noche
       normalMap: fn, normalScale: new THREE.Vector2(0.5, 0.5),
       roughness: 0.88,
     });
+    fm.userData.grid = { cols: 3 + (i % 3), rows: 4 + (i % 3) }; // ventanas por tesela
+    return applyWeathering(fm, "facade");
   });
   world.facadeMats = facadeMats;
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x6f604a, roughness: 1 });
+  applyWeathering(roofMat, "trim"); // desgaste en espacio de mundo
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x8a7a60, roughness: 0.9 });
+  applyWeathering(trimMat, "trim"); // desgaste en espacio de mundo
   const doorMat = new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 0.7 });
+  applyWeathering(doorMat, "prop"); // desgaste en espacio de mundo
+  doorMat.userData.surface = "wood"; // impactos (fx.surfaceOf)
   const acMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.6, roughness: 0.5 });
+  applyWeathering(acMat, "metal"); // desgaste en espacio de mundo
   const awningMats = [0x9c3d2e, 0x2e6b8a, 0x7a6b2e, 0x3d7a4f, 0x8a4a6b]
     .map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
   const crateMat = new THREE.MeshStandardMaterial({ map: makeCrateTexture(), roughness: 0.85 });
+  applyWeathering(crateMat, "prop"); // desgaste en espacio de mundo
+  crateMat.userData.surface = "wood"; // impactos (fx.surfaceOf)
   const sandbagMat = new THREE.MeshStandardMaterial({ map: makeSandbagTexture(), roughness: 0.95 });
+  applyWeathering(sandbagMat, "prop"); // desgaste en espacio de mundo
+  sandbagMat.userData.surface = "dirt"; // impactos (fx.surfaceOf)
   const plankMat = new THREE.MeshStandardMaterial({ map: makePlankTexture(), roughness: 0.9 });
+  applyWeathering(plankMat, "prop"); // desgaste en espacio de mundo
+  plankMat.userData.surface = "wood"; // impactos (fx.surfaceOf)
   const metalDark = new THREE.MeshStandardMaterial({ color: 0x33383e, metalness: 0.75, roughness: 0.4 });
+  applyWeathering(metalDark, "metal"); // desgaste en espacio de mundo
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0xa5a094, roughness: 0.95 });
+  applyWeathering(concreteMat, "concrete"); // desgaste en espacio de mundo
   const groundNrm = normalFromHeight(makeGroundNormal(), 1.0);
   groundNrm.wrapS = groundNrm.wrapT = THREE.RepeatWrapping;
   groundNrm.repeat.set(26, 26);
@@ -463,6 +485,8 @@ export function createWorld(scene, quality) {
     map: makeGroundTexture(), roughnessMap: makeGroundRoughness(), roughness: 0.96, metalness: 0,
     normalMap: groundNrm, normalScale: new THREE.Vector2(0.6, 0.6),
   });
+  applyWeathering(groundMat, "ground"); // desgaste en espacio de mundo
+  groundMat.userData.surface = "dirt"; // impactos (fx.surfaceOf)
   const roadTex = makeRoadTexture();
   roadTex.repeat.set(11, 1);
   const roadNrm = normalFromHeight(makeRoadNormal(), 1.6);
@@ -470,6 +494,7 @@ export function createWorld(scene, quality) {
   const roadMat = new THREE.MeshStandardMaterial({
     map: roadTex, normalMap: roadNrm, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.92,
   });
+  applyWeathering(roadMat, "road"); // desgaste en espacio de mundo
   // (las aceras reales usan swMatH/swMatV más abajo; aquí no hacía falta
   // construir un tercer juego de texturas de acera que nadie pintaba)
 
@@ -648,8 +673,8 @@ export function createWorld(scene, quality) {
       swMatV.roughness = 0.9 - w.rain * 0.5;
       // los charcos se hinch de agua: casi espejo
       if (world.puddleMat) {
-        world.puddleMat.roughness = 0.08 - w.rain * 0.05;
-        world.puddleMat.opacity = 0.5 + w.rain * 0.3;
+        world.puddleMat.roughness = 0.03 - w.rain * 0.02;
+        world.puddleMat.opacity = 0.85 + w.rain * 0.12;
       }
       // algo de metalness: las farolas y el cielo dejan reflejo especular en el agua
       roadMat.metalness = w.rain * 0.3;
@@ -769,6 +794,7 @@ export function createWorld(scene, quality) {
   const roadVMat = new THREE.MeshStandardMaterial({
     map: roadVTex, normalMap: roadNrm, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.92,
   });
+  applyWeathering(roadVMat, "road"); // desgaste en espacio de mundo
   const roadV = new THREE.Mesh(new THREE.PlaneGeometry(14, 220), roadVMat);
   roadV.rotation.x = -Math.PI / 2;
   roadV.position.y = 0.021;
@@ -778,9 +804,29 @@ export function createWorld(scene, quality) {
 
   // ===== charcos permanentes: discos planos muy reflectantes sobre la calzada =====
   {
+    // agua de verdad: dieléctrica (metalness 0) y oscura. El reflejo lo pone
+    // el Fresnel: casi espejo del cielo en rasante, asfalto mojado mirando
+    // hacia abajo. Antes, metálica y clara: discos grises de pintura.
+    // Borde irregular y suave con un alphaMap (nada de círculos perfectos).
+    const pudAlpha = canvasTexture(128, (g, s) => {
+      g.fillStyle = "#000"; g.fillRect(0, 0, s, s);
+      const c = s / 2;
+      for (let i = 0; i < 26; i++) {
+        const a = Math.random() * Math.PI * 2, r = Math.random() * s * 0.2;
+        const x = c + Math.cos(a) * r, y = c + Math.sin(a) * r, rr = s * (0.12 + Math.random() * 0.16);
+        const gr = g.createRadialGradient(x, y, 0, x, y, rr);
+        gr.addColorStop(0, "rgba(255,255,255,0.9)");
+        gr.addColorStop(0.6, "rgba(255,255,255,0.55)");
+        gr.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = gr;
+        g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
+      }
+    });
+    pudAlpha.colorSpace = THREE.NoColorSpace;
+    pudAlpha.wrapS = pudAlpha.wrapT = THREE.ClampToEdgeWrapping;
     const pudMat = new THREE.MeshStandardMaterial({
-      color: 0xb8ccdc, roughness: 0.06, metalness: 0.6,
-      transparent: true, opacity: 0.38,
+      color: 0x161b20, roughness: 0.03, metalness: 0.0,
+      transparent: true, opacity: 0.85, alphaMap: pudAlpha, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -1,
     });
     world.puddleMat = pudMat;
@@ -810,7 +856,9 @@ export function createWorld(scene, quality) {
   const swTexV = swTexH.clone(); swTexV.repeat.set(1, 40);
   swTexV.needsUpdate = true;
   const swMatH = new THREE.MeshStandardMaterial({ map: swTexH, roughness: 0.9 });
+  applyWeathering(swMatH, "sidewalk"); // desgaste en espacio de mundo
   const swMatV = new THREE.MeshStandardMaterial({ map: swTexV, roughness: 0.9 });
+  applyWeathering(swMatV, "sidewalk"); // desgaste en espacio de mundo
   for (const side of [-1, 1]) {
     // horizontal: dos tramos separados por el cruce
     for (const seg of [-1, 1]) {
@@ -827,7 +875,42 @@ export function createWorld(scene, quality) {
   }
 
   // paso de peatones (cebras) en el cruce
-  const zebraMat = new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2 });
+  // pintura vieja: blanco roto, desconchones por donde asoma el asfalto y
+  // las rodadas de los coches comiéndose las bandas (alphaTest: borde nítido)
+  // lienzo 128×512: la banda mide 1,1 × 4,6 m y así el píxel es casi cuadrado
+  const zebraTex = (() => {
+    const c = document.createElement("canvas");
+    c.width = 128; c.height = 512;
+    const g = c.getContext("2d");
+    g.fillStyle = "rgba(226,222,208,1)"; g.fillRect(0, 0, 128, 512);
+    for (let i = 0; i < 1600; i++) {
+      const v = 170 + Math.random() * 70;
+      g.fillStyle = `rgba(${v},${v * 0.98},${v * 0.92},0.3)`;
+      g.fillRect(Math.random() * 128, Math.random() * 512, 1 + Math.random() * 4, 1 + Math.random() * 4);
+    }
+    g.globalCompositeOperation = "destination-out";
+    // rodadas: la pintura solo se pierde donde se acumulan muchas pasadas
+    for (const u of [0.3, 0.72]) {
+      for (let i = 0; i < 140; i++) {
+        const x = 128 * u + (Math.random() - 0.5) * 30, y = Math.random() * 512;
+        g.fillStyle = `rgba(0,0,0,${0.12 + Math.random() * 0.3})`;
+        g.beginPath(); g.ellipse(x, y, 1 + Math.random() * 3, 4 + Math.random() * 16, 0, 0, Math.PI * 2); g.fill();
+      }
+    }
+    // desconchones sueltos, pequeños
+    for (let i = 0; i < 40; i++) {
+      g.fillStyle = `rgba(0,0,0,${0.6 + Math.random() * 0.4})`;
+      g.beginPath(); g.arc(Math.random() * 128, Math.random() * 512, 1 + Math.random() * 3.5, 0, Math.PI * 2); g.fill();
+    }
+    g.globalCompositeOperation = "source-over";
+    const t = new THREE.CanvasTexture(c);
+    t.anisotropy = 8;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  zebraTex.wrapS = zebraTex.wrapT = THREE.ClampToEdgeWrapping;
+  const zebraMat = new THREE.MeshStandardMaterial({ map: zebraTex, alphaTest: 0.45, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 });
+  applyWeathering(zebraMat, "road"); // misma variación de tono que el asfalto
   for (let i = -3; i <= 3; i++) {
     const z1 = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 4.6), zebraMat);
     z1.rotation.x = -Math.PI / 2;
@@ -851,11 +934,15 @@ export function createWorld(scene, quality) {
   // ===== basura callejera: contenedores, bolsas y cartón junto a las aceras =====
   {
     const dumpsterMat = new THREE.MeshStandardMaterial({ color: 0x2e4636, roughness: 0.7, metalness: 0.35 });
+    applyWeathering(dumpsterMat, "metal"); // desgaste en espacio de mundo
     const dumpsterMat2 = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.7, metalness: 0.35 });
     const lidMat = new THREE.MeshStandardMaterial({ color: 0x22332a, roughness: 0.65, metalness: 0.4 });
+    applyWeathering(lidMat, "metal"); // desgaste en espacio de mundo
     const bagMat = new THREE.MeshStandardMaterial({ color: 0x1c1e21, roughness: 0.6, metalness: 0.15 });
+    bagMat.userData.surface = "soft"; // impactos (fx.surfaceOf)
     const bagMat2 = new THREE.MeshStandardMaterial({ color: 0x2a2620, roughness: 0.75 });
     const cardboardMat = new THREE.MeshStandardMaterial({ color: 0x9a7d4e, roughness: 0.95 });
+    cardboardMat.userData.surface = "wood"; // impactos (fx.surfaceOf)
     const paperMat = new THREE.MeshStandardMaterial({ color: 0xc9c4b4, roughness: 1, side: THREE.DoubleSide });
     const dumpster = (x, z, rotY, mat) => {
       const g = new THREE.Group();
@@ -958,7 +1045,26 @@ export function createWorld(scene, quality) {
   function addBuilding(x, z, w, d, h, matIdx) {
     const mat = facadeMats[matIdx % facadeMats.length];
     const mats = [mat, mat, roofMat, roofMat, mat, mat];
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
+    const geo = new THREE.BoxGeometry(w, h, d);
+    {
+      // cada cara repetía la textura entera: las ventanas medían lo que el
+      // edificio. Ahora la tesela se repite a escala real (ventanas de
+      // tamaño constante, en número entero para no cortarlas en las aristas)
+      const { cols, rows } = mat.userData.grid || { cols: 4, rows: 5 };
+      const ru = (len) => Math.max(1, Math.round(len / (cols * 3.2)));
+      const rv = Math.max(1, Math.round(h / (rows * 3.1)));
+      const uv = geo.attributes.uv;
+      // orden de caras de BoxGeometry: +x, -x, +y, -y, +z, -z (4 vértices cada una)
+      const faceU = [ru(d), ru(d), 1, 1, ru(w), ru(w)];
+      for (let f = 0; f < 6; f++) {
+        if (f === 2 || f === 3) continue; // azotea y suelo: material liso
+        for (let k = 0; k < 4; k++) {
+          const vi = f * 4 + k;
+          uv.setXY(vi, uv.getX(vi) * faceU[f], uv.getY(vi) * rv);
+        }
+      }
+    }
+    const mesh = new THREE.Mesh(geo, mats);
     mesh.position.set(x, h / 2, z);
     mesh.castShadow = S; mesh.receiveShadow = S;
     scene.add(mesh);
@@ -1173,6 +1279,7 @@ export function createWorld(scene, quality) {
     const clothMats = [0xb8452e, 0x3f6ea8, 0xd8cfbc, 0x6a8a4a, 0xc2a24a, 0x7a4a68].map(
       (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.92, side: THREE.DoubleSide }));
     const ropeMat = new THREE.MeshStandardMaterial({ color: 0x5a5148, roughness: 0.95 });
+    ropeMat.userData.surface = "soft"; // impactos (fx.surfaceOf)
     const clothGeo = new THREE.PlaneGeometry(0.52, 0.62);
     clothGeo.translate(0, -0.33, 0); // el borde superior queda en la cuerda
     const cloths = [];
@@ -1216,6 +1323,7 @@ export function createWorld(scene, quality) {
           m.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z) + Math.PI / 2;
           const s = 0.8 + rng() * 0.5;
           m.scale.set(s, s, 1);
+          m.userData.dynamic = true; // ondea cada frame: fuera del agrupado estático
           scene.add(m);
           cloths.push({ m, ph: rng() * 6.28, sp: 1.2 + rng() * 0.9, r0: m.rotation.y });
         }
@@ -1233,8 +1341,54 @@ export function createWorld(scene, quality) {
 
   // ===== horizonte lejano: siluetas de la gran ciudad al fondo =====
   {
-    const skyMat = new THREE.MeshBasicMaterial({ color: 0x8fa3b8, fog: false });
+    const skyMat = new THREE.MeshBasicMaterial({ color: 0x8395a9, fog: false });
     world.skylineMat = skyMat;
+    // sin ventanas eran cajas lisas de color niebla; con plantas y ventanas
+    // (y luces de noche) se leen como ciudad. Todo en el shader, en metros
+    // reales de cada instancia: ventanas de 3,4 × 3,3 m, con antialiasing
+    world.skylineU = { value: 0 }; // 0 día … 1 noche (lo mueve setTimeOfDay)
+    skyMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uNight = world.skylineU;
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vSkyL;\nvarying vec3 vSkyN;\nvarying float vSkyId;")
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            vec3 skS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+            vSkyL = position * skS + vec3(0.0, skS.y * 0.5, 0.0);
+            vSkyId = instanceMatrix[3].x * 0.137 + instanceMatrix[3].z * 0.291;
+          #else
+            vSkyL = position; vSkyId = 0.0;
+          #endif
+          vSkyN = normal;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", `#include <common>
+          uniform float uNight;
+          varying vec3 vSkyL;
+          varying vec3 vSkyN;
+          varying float vSkyId;
+          float skH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+        .replace("#include <color_fragment>", `#include <color_fragment>
+          {
+            float side = step(0.5, abs(vSkyN.x));
+            float roof = step(0.5, abs(vSkyN.y));
+            vec2 cell = vec2(mix(vSkyL.x, vSkyL.z, side) / 3.4, vSkyL.y / 3.3);
+            vec2 cf = fract(cell), fw = fwidth(cell);
+            float wx = smoothstep(0.22 - fw.x, 0.22 + fw.x, cf.x) * (1.0 - smoothstep(0.78 - fw.x, 0.78 + fw.x, cf.x));
+            float wy = smoothstep(0.32 - fw.y, 0.32 + fw.y, cf.y) * (1.0 - smoothstep(0.82 - fw.y, 0.82 + fw.y, cf.y));
+            // de lejos (o a baja resolución) el patrón se funde en un tono medio
+            float far = smoothstep(0.22, 0.5, max(fw.x, fw.y));
+            float win = wx * wy * (1.0 - roof);
+            vec3 base = diffuseColor.rgb;
+            diffuseColor.rgb *= 0.84 + 0.16 * skH(vec2(vSkyId, 1.7));     // tono por edificio
+            diffuseColor.rgb *= mix(1.0, 0.88, side);                       // volumen: lateral más oscuro
+            diffuseColor.rgb *= mix(1.0, 1.08, roof);
+            diffuseColor.rgb = mix(diffuseColor.rgb, base * 0.7, mix(win, 0.25 * (1.0 - roof), far) * (1.0 - uNight * 0.6));
+            // de noche, una de cada cuatro ventanas encendida (cálida, con variación)
+            float lit = step(0.74, skH(floor(cell) + vSkyId)) * win * (1.0 - far * 0.6);
+            vec3 warm = mix(vec3(1.0, 0.72, 0.38), vec3(0.85, 0.9, 1.0), step(0.93, skH(floor(cell) - vSkyId)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, warm * 0.8, lit * uNight);
+          }`);
+    };
     const skyGeo = new THREE.BoxGeometry(1, 1, 1);
     const skyline = new THREE.InstancedMesh(skyGeo, skyMat, 64);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
@@ -1383,6 +1537,7 @@ export function createWorld(scene, quality) {
 
   // ===== contenedores de basura =====
   const dumpMat = new THREE.MeshStandardMaterial({ color: 0x3d5545, roughness: 0.7, metalness: 0.3 });
+  applyWeathering(dumpMat, "metal"); // desgaste en espacio de mundo
   for (const [x, z, rot] of [[-12, 22, 0.4], [28, 36, 2.4], [-40, -30, 1.1]]) {
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.3, 1.1), dumpMat);
@@ -1428,6 +1583,7 @@ export function createWorld(scene, quality) {
 
   // ===== bolsas de basura (junto a contenedores y cajas) =====
   const bagMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.35, metalness: 0.05 });
+  bagMat.userData.surface = "soft"; // impactos (fx.surfaceOf)
   const bagGeo = new THREE.SphereGeometry(0.34, 8, 6);
   for (const [x, z] of [[-13.5, 23], [-11, 23.4], [29.5, 35], [-41, -29], [7.5, 26], [-7, -25]]) {
     const b = new THREE.Mesh(bagGeo, bagMat);
@@ -1595,9 +1751,14 @@ export function createWorld(scene, quality) {
     const concObs = new THREE.MeshStandardMaterial({ color: 0x9b968c, roughness: 0.9 });
     const concDark = new THREE.MeshStandardMaterial({ color: 0x6f6b63, roughness: 0.92 });
     const sandMat = new THREE.MeshStandardMaterial({ color: 0x8a7a52, roughness: 1 });
+    applyWeathering(sandMat, "prop"); // desgaste en espacio de mundo
+    sandMat.userData.surface = "dirt"; // impactos (fx.surfaceOf)
     const sandMat2 = new THREE.MeshStandardMaterial({ color: 0x77683f, roughness: 1 });
     const palletMat = new THREE.MeshStandardMaterial({ color: 0x77552e, roughness: 0.85 });
+    applyWeathering(palletMat, "prop"); // desgaste en espacio de mundo
+    palletMat.userData.surface = "wood"; // impactos (fx.surfaceOf)
     const rustMat = new THREE.MeshStandardMaterial({ color: 0x5e3a24, roughness: 0.8, metalness: 0.3 });
+    applyWeathering(rustMat, "metal"); // desgaste en espacio de mundo
     // textura de malla soldada: rejilla diagonal con alfa
     const chainTex = canvasTexture(64, (g, s) => {
       g.clearRect(0, 0, s, s);
@@ -1729,7 +1890,10 @@ export function createWorld(scene, quality) {
     const GX = -36, GZ = -19, GW = 10, GD = 8, GH = 3.4, T = 0.3;
     const conc = new THREE.MeshStandardMaterial({ color: 0x8a877e, roughness: 0.92 });
     const floorMat = new THREE.MeshStandardMaterial({ color: 0x55534e, roughness: 0.82, metalness: 0.12 });
+    applyWeathering(floorMat, "concrete"); // desgaste en espacio de mundo
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x6a4a26, roughness: 0.75 });
+    applyWeathering(woodMat, "prop"); // desgaste en espacio de mundo
+    woodMat.userData.surface = "wood"; // impactos (fx.surfaceOf)
     // suelo con mancha de aceite
     box(floorMat, GW, 0.14, GD, GX, 0.07, GZ);
     const oil = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 3.2), grimeMat);
@@ -1770,6 +1934,7 @@ export function createWorld(scene, quality) {
     // neumáticos apilados en la esquina noreste
     const tireGeo = new THREE.TorusGeometry(0.32, 0.13, 8, 16);
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.95 });
+    tireMat.userData.surface = "soft"; // impactos (fx.surfaceOf)
     for (let i = 0; i < 3; i++) {
       const tire = new THREE.Mesh(tireGeo, tireMat);
       tire.rotation.x = Math.PI / 2;
@@ -1849,6 +2014,7 @@ export function createWorld(scene, quality) {
 
     // --- puerta de bóveda: disco con pernos, volantes y bisagra lateral ---
     const vaultMat = new THREE.MeshStandardMaterial({ color: 0x4a5560, metalness: 0.85, roughness: 0.38 });
+    applyWeathering(vaultMat, "metal"); // desgaste en espacio de mundo
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x8a2a22, metalness: 0.6, roughness: 0.45 });
     const hinge = new THREE.Group();
     hinge.position.set(BX - BW / 2 - 0.06, 0, BZ + 0.98); // bisagra en el borde sur
@@ -1963,6 +2129,7 @@ export function createWorld(scene, quality) {
     const g = new THREE.Group();
     const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2c332a, roughness: 0.6, metalness: 0.3 });
     const glassMat = new THREE.MeshStandardMaterial({ color: 0x101820, roughness: 0.15, metalness: 0.6 });
+    glassMat.userData.surface = "glass"; // impactos (fx.surfaceOf)
     // fuselaje, morro y cabina
     const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.7, 4.6), bodyMat);
     g.add(body);
@@ -2148,7 +2315,9 @@ export function createWorld(scene, quality) {
       scene.remove(h.g, h.hl, h.hl.target, h.hcone);
       // el helicóptero de refuerzo se construyó para esta pasada: fuera de
       // escena, fuera de la GPU (la luz y su objetivo no son mesh)
-      disposeTree(h.g);
+      // (patines y riostas usan metalDark, compartido con medio barrio y con
+      // sus lotes fusionados: liberarlo forzaba a recompilarlo)
+      disposeTree(h.g, new Set([metalDark]));
       if (h.hcone) disposeTree(h.hcone);
       world.heli = null;
     }
@@ -2425,6 +2594,7 @@ export function createWorld(scene, quality) {
       }
       // basura de callejón: neumáticas apiladas, cajones y bidones
       const tireMat = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.95 });
+      tireMat.userData.surface = "soft"; // impactos (fx.surfaceOf)
       const tires = (x, z, n) => {
         for (let i = 0; i < n; i++) {
           const t = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.19, 12), tireMat);
@@ -3046,12 +3216,24 @@ export function createWorld(scene, quality) {
   // una farola averiada: su resplandor titila con material propio (main.js lo anima)
   world.lampGlows[5].material = glowMat.clone();
   world.badGlow = world.lampGlows[5];
-  const fogBaseNear = quality.fogNear, fogBaseFar = quality.fogFar;
+  let fogBaseNear = quality.fogNear, fogBaseFar = quality.fogFar;
+  // cambio de calidad en caliente: sombra del sol (tamaño de mapa incluido) y
+  // alcance de la niebla; el resto (partículas, tope de enemigos) al reiniciar
+  world.applyQuality = (q) => {
+    sun.castShadow = q.shadows;
+    if (sun.shadow.mapSize.x !== q.shadowSize) {
+      sun.shadow.mapSize.set(q.shadowSize, q.shadowSize);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null; // el renderer lo recrea con el tamaño nuevo
+    }
+    fogBaseNear = q.fogNear; fogBaseFar = q.fogFar;
+    applyFog();
+  };
   const sunDay = new THREE.Color(0xffe2b8), sunDusk = new THREE.Color(0xff9a50), sunNight = new THREE.Color(0x9fb6ff);
-  const hemiDaySky = new THREE.Color(0xcfe0f2), hemiDuskSky = new THREE.Color(0x8a6a7a), hemiNightSky = new THREE.Color(0x16203a);
-  const hemiDayGnd = new THREE.Color(0x9a8a66), hemiDuskGnd = new THREE.Color(0x5a4438), hemiNightGnd = new THREE.Color(0x0c0f16);
+  const hemiDaySky = new THREE.Color(0xcfe0f2), hemiDuskSky = new THREE.Color(0x8a6a7a), hemiNightSky = new THREE.Color(0x2c3d60);
+  const hemiDayGnd = new THREE.Color(0x9a8a66), hemiDuskGnd = new THREE.Color(0x5a4438), hemiNightGnd = new THREE.Color(0x161b26);
   const fogDay = new THREE.Color(0xc8d4dc), fogDusk = new THREE.Color(0xc98a5e), fogNight = new THREE.Color(0x0a0e18);
-  const pudDusk = new THREE.Color(0xc98a5e), pudNight = new THREE.Color(0x141c2a);
+  const pudDusk = new THREE.Color(0x241a16), pudNight = new THREE.Color(0x07090d);
   const _skDusk = new THREE.Color(0x5a4a55), _skNight = new THREE.Color(0x0a0e1a);
   const tmpC = new THREE.Color();
   // k: 0 día, 1 atardecer, 2 noche (se interpola desde main)
@@ -3064,9 +3246,18 @@ export function createWorld(scene, quality) {
     sun.intensity *= 1 - (world.weather?.sand || 0) * 0.5;
     hemi.color.copy(hemiDaySky).lerp(hemiDuskSky, dusk).lerp(hemiNightSky, night);
     hemi.groundColor.copy(hemiDayGnd).lerp(hemiDuskGnd, dusk).lerp(hemiNightGnd, night);
-    hemi.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.95, 0.55, dusk), 0.3, night);
+    // de noche queda una luz de luna azulada: los volúmenes se leen (antes las
+    // fachadas a contraluz y el arma eran negro puro) sin perder la noche
+    // relleno de cielo contenido: las sombras del sol tienen que pesar (con
+    // 0.95 el barrio se veía plano, sin un lado de sombra claro)
+    hemi.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.72, 0.5, dusk), 0.56, night);
     world._hemiBase = hemi.intensity; // base para el destello de los relámpagos
-    fill.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.5, 0.25, dusk), 0.14, night);
+    fill.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.38, 0.22, dusk), 0.14, night);
+    // el entorno PBR es el cielo de DÍA: de noche no puede reflejarse igual
+    // (metales y charcos devolvían cielo azul a medianoche y aplanaban todo)
+    const envK = THREE.MathUtils.lerp(THREE.MathUtils.lerp(1, 0.6, dusk), 0.34, night);
+    scene.environmentIntensity = 0.5 * envK;
+    if (world.puddleMat) world.puddleMat.envMapIntensity = 1.2 * envK;
     tmpC.copy(fogDay).lerp(fogDusk, dusk).lerp(fogNight, night);
     world._fogBase = (world._fogBase || new THREE.Color()).copy(tmpC);
     scene.fog.color.copy(tmpC);
@@ -3084,7 +3275,7 @@ export function createWorld(scene, quality) {
     for (const m of world.facadeMats) m.emissiveIntensity = Math.max(0, k - 0.4) * 0.9;
     // los charcos reflejan el color del cielo de cada hora
     if (world.puddleMat) {
-      world.puddleMat.color.set(0xb8ccdc).lerp(pudDusk, dusk).lerp(pudNight, night);
+      world.puddleMat.color.set(0x161b20).lerp(pudDusk, dusk).lerp(pudNight, night);
     }
     // neones: se encienden al caer la tarde (el parpadeo lo pone main)
     for (const n of world.neons) {
@@ -3095,8 +3286,9 @@ export function createWorld(scene, quality) {
     for (const m of world.adMats) m.emissiveIntensity = Math.max(0, k - 0.4) * 0.5;
     // el horizonte lejano se tiñe con la hora (scratch: la transición corre
     // cada frame y no debe sembrar dos Colors por llamada)
-    tmpC.set(0x8fa3b8).lerp(_skDusk, Math.min(1, k)).lerp(_skNight, night);
+    tmpC.set(0x8395a9).lerp(_skDusk, Math.min(1, k)).lerp(_skNight, night);
     world.skylineMat.color.copy(tmpC);
+    world.skylineU.value = night;
   };
 
   // ===== cables tendidos entre farolas (profundidad urbana) =====
@@ -3153,6 +3345,7 @@ export function createWorld(scene, quality) {
       wr.rotation.y = Math.PI;
       g.add(wl); g.add(wr);
       g.visible = false;
+      g.userData.dynamic = true; // vuela en órbita: fuera del agrupado estático
       scene.add(g);
       flock.push({
         g, wl, wr,
@@ -3327,7 +3520,9 @@ export function createWorld(scene, quality) {
 
   // ===== palmeras =====
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a6f4d, roughness: 0.95 });
+  trunkMat.userData.surface = "wood"; // impactos (fx.surfaceOf)
   const frondMat = new THREE.MeshStandardMaterial({ color: 0x4f7a3a, roughness: 0.85, side: THREE.DoubleSide });
+  frondMat.userData.instanceable = true; // su shader admite instancing (batch.js)
   const frondGeo = new THREE.PlaneGeometry(0.55, 2.6, 1, 4);
   // curvar la fronda
   {
@@ -3346,7 +3541,14 @@ export function createWorld(scene, quality) {
         shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `
           #include <begin_vertex>
           {
-            float fph = modelMatrix[3].x * 0.8 + modelMatrix[3].z * 0.5;
+            // fase por palmera: posición de mundo del nodo (o de la instancia,
+            // cuando batch.js junta todas las frondas en un InstancedMesh)
+            #ifdef USE_INSTANCING
+              vec4 fOrg = modelMatrix * instanceMatrix[3];
+            #else
+              vec4 fOrg = modelMatrix[3];
+            #endif
+            float fph = fOrg.x * 0.8 + fOrg.z * 0.5;
             float fw = sin(uTime * 1.4 + fph) * 0.6 + sin(uTime * 2.7 + fph * 1.3) * 0.4;
             transformed.x += fw * 0.05 * max(0.0, transformed.y);
             transformed.z += fw * 0.035 * max(0.0, transformed.y);
@@ -3403,7 +3605,9 @@ export function createWorld(scene, quality) {
   // ===== coches aparcados =====
   const carCols = [0x7a2f2a, 0x2f4a6b, 0x6b6252, 0x3a4a3a, 0x5a5a60];
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x18222e, metalness: 0.9, roughness: 0.15 });
+  glassMat.userData.surface = "glass"; // impactos (fx.surfaceOf)
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.9 });
+  tireMat.userData.surface = "soft"; // impactos (fx.surfaceOf)
   const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12);
   function car(x, z, rot, colIdx) {
     const g = new THREE.Group();
@@ -3506,8 +3710,14 @@ export function createWorld(scene, quality) {
         const x = s * (0.12 + Math.random() * 0.76);
         const hgt = s * (0.45 + Math.random() * 0.5);
         const lean = (Math.random() - 0.5) * s * 0.3;
-        const v = Math.floor(150 + Math.random() * 70);
-        g.strokeStyle = `rgba(${v},${Math.floor(v * 0.86)},${Math.floor(v * 0.4)},1)`;
+        // paja apagada (antes amarillo limón) con la base en sombra: la raíz de
+        // una mata nunca recibe la luz de lleno
+        const v = Math.floor(118 + Math.random() * 50);
+        const gr = g.createLinearGradient(0, s, 0, s - hgt);
+        gr.addColorStop(0, `rgba(${Math.floor(v * 0.42)},${Math.floor(v * 0.4)},${Math.floor(v * 0.26)},1)`);
+        gr.addColorStop(0.55, `rgba(${v},${Math.floor(v * 0.88)},${Math.floor(v * 0.56)},1)`);
+        gr.addColorStop(1, `rgba(${Math.floor(v * 1.12)},${Math.floor(v * 1.0)},${Math.floor(v * 0.68)},1)`);
+        g.strokeStyle = gr;
         g.lineWidth = 9 + Math.random() * 5;
         g.lineCap = "round";
         g.beginPath();
@@ -3637,6 +3847,7 @@ export function createWorld(scene, quality) {
   // ===== escombros y piedras (instanciado) =====
   const rockGeo = new THREE.DodecahedronGeometry(0.22, 0);
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8272, roughness: 1 });
+  applyWeathering(rockMat, "concrete"); // desgaste en espacio de mundo
   const rockCount = Math.floor(60 * quality.particles);
   const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eul = new THREE.Euler(), v3 = new THREE.Vector3(), sc = new THREE.Vector3();

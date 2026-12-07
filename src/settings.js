@@ -1,7 +1,7 @@
 // Ajustes persistentes + perfiles de calidad
 // Versión del juego: se muestra en la esquina del panel de AJUSTES.
 // Súbelo en cada tanda de cambios.
-export const VERSION = "1.79";
+export const VERSION = "1.83";
 const LS_KEY = "shotter_settings_v1";
 const LS_TOUCH = "shotter_touch_v1";
 
@@ -93,10 +93,11 @@ export function saveTouchLayout(layout) {
 
 // Perfiles de calidad. `pixelRatio` se multiplica por el devicePixelRatio y por `scale`.
 export const QUALITY_PRESETS = {
-  low:     { pixelRatio: 0.75, shadows: false, shadowSize: 1024, bloom: false, fogNear: 30, fogFar: 130, enemiesCap: 10, particles: 0.5, antialias: false },
-  medium:  { pixelRatio: 1.0,  shadows: true,  shadowSize: 1024, bloom: false, fogNear: 40, fogFar: 190, enemiesCap: 14, particles: 0.75, antialias: false },
-  high:    { pixelRatio: 1.5,  shadows: true,  shadowSize: 2048, bloom: true,  fogNear: 55, fogFar: 260, enemiesCap: 18, particles: 1.0, antialias: true },
-  extreme: { pixelRatio: 2.0,  shadows: true,  shadowSize: 4096, bloom: true,  fogNear: 70, fogFar: 340, enemiesCap: 24, particles: 1.0, antialias: true },
+// `ao`: oclusión ambiental GTAO (0 = no, 0.5 = a media resolución, 1 = completa)
+  low:     { pixelRatio: 0.75, shadows: false, shadowSize: 1024, bloom: false, fogNear: 30, fogFar: 130, enemiesCap: 10, particles: 0.5, antialias: false, ao: 0 },
+  medium:  { pixelRatio: 1.0,  shadows: true,  shadowSize: 1024, bloom: false, fogNear: 40, fogFar: 190, enemiesCap: 14, particles: 0.75, antialias: false, ao: 0 },
+  high:    { pixelRatio: 1.5,  shadows: true,  shadowSize: 2048, bloom: true,  fogNear: 55, fogFar: 260, enemiesCap: 18, particles: 1.0, antialias: true, ao: 0.5 },
+  extreme: { pixelRatio: 2.0,  shadows: true,  shadowSize: 4096, bloom: true,  fogNear: 70, fogFar: 340, enemiesCap: 24, particles: 1.0, antialias: true, ao: 1 },
 };
 
 export function pickAutoQuality() {

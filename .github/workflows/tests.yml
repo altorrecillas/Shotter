@@ -9,7 +9,9 @@ on:
 jobs:
   playwright:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # render por software: las esperas van en tiempo de JUEGO (a 1-5 fps un
+    # segundo de juego son varios de reloj) y los shaders se precompilan
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 

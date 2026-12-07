@@ -26,7 +26,52 @@ def collect(page, bag):
     page.on("pageerror", lambda e: bag.append(("pageerror", str(e))))
 
 
+def wait_game(page, seconds, timeout=None):
+    """Espera `seconds` de TIEMPO DE JUEGO, no de reloj. Con render por
+    software el juego va a 2-5 fps y el dt se limita a 0,05 s por frame, así
+    que un segundo de juego puede tardar varios reales: las esperas fijas con
+    reloj de pared fallaban en máquinas lentas sin que el juego tuviera culpa."""
+    t0 = page.evaluate("__SHOTTER__.playTime")
+    limit = time.time() + (timeout or max(30.0, seconds * 15))
+    while time.time() < limit:
+        if page.evaluate("__SHOTTER__.playTime") - t0 >= seconds:
+            return True
+        time.sleep(0.1)
+    # el reloj de juego no avanzó (partida en pausa o terminada): que se vea
+    print(f"  ! wait_game({seconds}) agotó la espera: modo={page.evaluate('__SHOTTER__.state.mode')}")
+    return False
+
+
+def wait_frames(page, n=2):
+    """Espera `n` fotogramas reales del navegador (requestAnimationFrame): lo
+    justo para que el juego procese un cambio, a cualquier fps."""
+    page.evaluate("""(n) => new Promise((r) => {
+      const t = () => (n-- > 0 ? requestAnimationFrame(t) : r()); t(); })""", n)
+
+
+def wait_game_until(page, cond_js, seconds, timeout=None):
+    """Espera hasta que `cond_js` sea cierta o pasen `seconds` de TIEMPO DE
+    JUEGO (lo que ocurra antes). Devuelve si la condición se cumplió."""
+    t0 = page.evaluate("__SHOTTER__.playTime")
+    limit = time.time() + (timeout or max(30.0, seconds * 15))
+    while time.time() < limit:
+        if page.evaluate(cond_js):
+            return True
+        if page.evaluate("__SHOTTER__.playTime") - t0 >= seconds:
+            return bool(page.evaluate(cond_js))
+        time.sleep(0.15)
+    return bool(page.evaluate(cond_js))
+
+
+def real_errors(errs):
+    """Errores de verdad: excepciones y console.error (la CSP bloqueando las
+    texturas de los GLB o una malla fusionada que alguien intenta mover salen
+    por console.error, no como pageerror)."""
+    return [e for e in errs if e[0] in ("pageerror", "console.error")]
+
+
 def wait_state(page, mode, timeout=15):
+    """Espera a que el juego entre en `mode` (reloj de pared)."""
     t0 = time.time()
     while time.time() - t0 < timeout:
         st = page.evaluate("window.__SHOTTER__ && window.__SHOTTER__.state")
@@ -58,21 +103,56 @@ def run_desktop(browser, url, shots):
     page.evaluate("localStorage.setItem('shotter_settings_v1', JSON.stringify({quality:'low', scale:50}))")
     page.reload(wait_until="load", timeout=120000)
 
-    st = wait_state(page, "menu")
+    # el juego precompila los shaders antes de mostrar el menú: con render por
+    # software (sin compilación paralela) eso son decenas de segundos
+    st = wait_state(page, "menu", timeout=180)
     check("carga hasta el menú", st is not None, str(st))
     check("sin errores de JS al cargar", page.evaluate("window.__SHOTTER__?.errors.length || 0") == 0,
           str(page.evaluate("window.__SHOTTER__?.errors")))
 
-    # menú renderiza
-    page.wait_for_timeout(1200)
+    # menú renderiza: que AVANCEN los fotogramas. (state.fps es
+    # round(fotogramas/segundos): con render por software un fotograma de más
+    # de 1 s lo redondea a 0 aunque el juego esté pintando)
+    f0 = page.evaluate("window.__SHOTTER__.renderer.info.render.frame")
+    advanced = False
+    for _ in range(150):
+        if page.evaluate("window.__SHOTTER__.renderer.info.render.frame") > f0 + 2:
+            advanced = True
+            break
+        time.sleep(0.2)
     fps_menu = page.evaluate("window.__SHOTTER__.state.fps")
-    check("renderiza en el menú (fps>0)", fps_menu > 0, f"fps={fps_menu}")
+    check("renderiza en el menú (fps>0)", advanced, f"fps={fps_menu}")
     page.screenshot(path=f"{shots}/desktop_menu.png")
 
     # iniciar partida
     page.click("#btn-play")
     st = wait_state(page, "playing")
     check("inicia la partida", st is not None)
+
+    # rendimiento: la geometría quieta del barrio va fusionada (batch.js); si
+    # alguien rompe el agrupado, el frame vuelve a las ~3.000 llamadas. Es un
+    # guardia de regresión en calidad baja al arrancar, no un techo absoluto:
+    # de noche, con lluvia y enemigos, o en alta (pase de AO), sube más
+    binfo = page.evaluate("__SHOTTER__.batchInfo")
+    check("geometría estática agrupada", bool(binfo) and binfo["meshes"] > 1500, str(binfo))
+    fstats = page.evaluate("__SHOTTER__.frameStats()")
+    check("presupuesto de draw calls (<900)", fstats["calls"] < 900, str(fstats))
+
+    # impactos por superficie: el mapa tiene de todo y las balas lo distinguen
+    surfs = page.evaluate("""(() => {
+      const S = __SHOTTER__, rc = S.weapons.active.raycaster, seen = {};
+      const o = S.player.pos.clone();
+      for (const t of S.world.rayTargets) {
+        const c = new o.constructor(); t.geometry.boundingSphere || t.geometry.computeBoundingSphere();
+        c.copy(t.geometry.boundingSphere.center).applyMatrix4(t.matrixWorld);
+        const from = c.clone().add(new o.constructor(0.3, 2.5, 0.4));
+        rc.set(from, c.clone().sub(from).normalize()); rc.far = 10;
+        const h = rc.intersectObject(t, false)[0];
+        if (h) { const k = S.surfaceOf(h); seen[k] = (seen[k] || 0) + 1; }
+      }
+      return seen;
+    })()""")
+    check("superficies de impacto variadas", all(k in surfs for k in ("metal", "wood", "dirt", "concrete")), str(surfs))
     # modo invulnerable: el jugador queda quieto durante las fases y los
     # enemigos reales no deben matarlo a mitad de la prueba
     page.evaluate("__SHOTTER__.setGod(true)")
@@ -80,7 +160,7 @@ def run_desktop(browser, url, shots):
     # movimiento con teclado
     p0 = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
     page.keyboard.down("w")
-    page.wait_for_timeout(2500)
+    wait_game(page, 1.2)
     page.keyboard.up("w")
     p1 = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
     moved = ((p1["x"] - p0["x"]) ** 2 + (p1["z"] - p0["z"]) ** 2) ** 0.5
@@ -88,11 +168,11 @@ def run_desktop(browser, url, shots):
 
     # tecla pegada: si la ventana pierde el foco con W pulsada, el jugador debe PARAR
     page.keyboard.down("w")
-    page.wait_for_timeout(400)
+    wait_game(page, 0.4)
     page.evaluate("window.dispatchEvent(new Event('blur'))")
-    page.wait_for_timeout(600)
+    wait_game(page, 0.6)
     pa = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
-    page.wait_for_timeout(1200)
+    wait_game(page, 1.2)
     pb = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
     drift = ((pb["x"] - pa["x"]) ** 2 + (pb["z"] - pa["z"]) ** 2) ** 0.5
     check("blur detiene el movimiento (sin tecla pegada)", drift < 0.35, f"deriva={drift:.2f}")
@@ -100,16 +180,18 @@ def run_desktop(browser, url, shots):
 
     # disparo automático via input
     page.evaluate("__SHOTTER__.input.fire = true")
-    page.wait_for_timeout(2500)
+    wait_game(page, 2.5)
     page.evaluate("__SHOTTER__.input.fire = false")
     ammo = page.evaluate("__SHOTTER__.weapon.ammo")
     check("disparar consume munición", ammo < 30, f"ammo={ammo}")
-    shots = 30 - ammo
-    check("cadencia automática (~10 disp/s)", 8 <= shots <= 30, f"shots={shots}")
+    # (ojo: `shots` es la carpeta de capturas; reutilizar el nombre mandaba la
+    # captura de game over a carpetas sueltas llamadas 13/, 14/, 26/...)
+    fired = 30 - ammo
+    check("cadencia automática (~10 disp/s)", 8 <= fired <= 30, f"disparos={fired}")
 
     # recarga
     page.evaluate("__SHOTTER__.input.reload = true")
-    page.wait_for_timeout(6000)
+    wait_game(page, 4.0)
     ammo2 = page.evaluate("__SHOTTER__.weapon.ammo")
     check("recarga completa el cargador", ammo2 == 30, f"ammo={ammo2}")
 
@@ -174,7 +256,7 @@ def run_desktop(browser, url, shots):
       S._S.waveState = "idle"; S._S.waveTimer = 4;
       return true;
     })()""")
-    page.wait_for_timeout(500)
+    wait_frames(page, 3)  # el HUD se refresca por fotograma
     wn_txt = page.evaluate("""(() => {
       const el = document.getElementById("wave-next");
       return { vis: el && !el.classList.contains("hidden"), txt: el ? el.textContent : "" };
@@ -215,8 +297,9 @@ def run_desktop(browser, url, shots):
     })()""")
     page.wait_for_timeout(700)
     page.evaluate("__SHOTTER__.input.fire = true")
-    page.wait_for_timeout(2000)
+    wait_game(page, 1.2)  # ráfaga en tiempo de juego (la cadencia va con dt)
     page.evaluate("__SHOTTER__.input.fire = false")
+    wait_game(page, 0.4)  # la detonación en cadena se propaga con dt
     dead = page.evaluate("__SHOTTER__.world.barrels.filter(b => b.dead).length")
     check("barril revienta y detona en cadena", dead >= 2, f"dead={dead}")
 
@@ -224,10 +307,10 @@ def run_desktop(browser, url, shots):
     ensure_playing(page)
     c0 = page.evaluate("__SHOTTER__.grenades.count")
     page.evaluate("__SHOTTER__.input.grenade = true")
-    page.wait_for_timeout(400)
+    wait_frames(page, 3)  # la entrada se consume en el fotograma
     c1 = page.evaluate("__SHOTTER__.grenades.count")
     check("lanzar granada la consume", c1 == c0 - 1, f"{c0}→{c1}")
-    page.wait_for_timeout(3000)
+    wait_game(page, 3.0)
     live = page.evaluate("__SHOTTER__.grenades.items.length")
     check("granada explota y desaparece", live == 0, f"live={live}")
 
@@ -280,18 +363,32 @@ def run_desktop(browser, url, shots):
     check("el jefe lleva marcador visible tras muros",
           boss_marker and boss_marker["depthTest"] == False and boss_marker["order"] == 999, str(boss_marker))
 
-    # los soldados llevan camuflaje por capas (materiales cloth2/cloth3 teñidos)
-    camo_ok = page.evaluate("""(() => {
+    # soldado con esqueleto (tools_import_soldier.py o tools_soldier.py):
+    # cuerpo y arma con pesos (la cabeza es opcional: el operador sin visión
+    # nocturna no lleva pieza extra), texturas en atlas (albedo, normal,
+    # AO/rugosidad), tinte por enemigo y cajas de impacto en los huesos
+    sold_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;
       S.spawnWave(2);
-      const e = S.enemies.enemies.find(x => x.alive && !x.boss);
+      const e = S.enemies.enemies.find(x => x.alive && !x.boss && !x.dog);
       if (!e) return null;
-      const names = new Set();
-      e.group.traverse(o => { if (o.isMesh && o.material) names.add(o.material.name); });
-      return { has2: names.has("cloth2"), has3: names.has("cloth3"), hasCloth: names.has("cloth") };
+      const vis = [];
+      let skinned = 0;
+      e.group.traverse(o => { if (o.isMesh && o.visible) { vis.push(o); if (o.isSkinnedMesh) skinned++; } });
+      const m = vis.find(o => o.isSkinnedMesh)?.material;
+      const parts = new Set(e.hitMeshes.map(h => h.userData.part));
+      const names = vis.filter(o => o.isSkinnedMesh).map(o => o.name);
+      return { skinned, nVis: vis.length - (e.parts.blob ? 1 : 0),
+        bodyMesh: names.includes("sold_body"), gunMesh: names.some(n => n.startsWith("sold_gun_")),
+        maps: !!(m && m.map && m.normalMap && m.aoMap && m.roughnessMap), tint: !!(m && m.userData.tint),
+        hits: e.hitMeshes.length, head: parts.has("head"), body: parts.has("body"),
+        muzzleY: e.parts.muzzle ? e.parts.muzzle.y : 0 };
     })()""")
-    check("los soldados llevan camuflaje por capas",
-          camo_ok and camo_ok["has2"] and camo_ok["has3"] and camo_ok["hasCloth"], str(camo_ok))
+    check("los soldados usan el modelo con esqueleto y texturas horneadas",
+          sold_ok and sold_ok["skinned"] >= 2 and sold_ok["bodyMesh"] and sold_ok["gunMesh"]
+          and sold_ok["maps"] and sold_ok["tint"]
+          and sold_ok["hits"] >= 10 and sold_ok["head"] and sold_ok["body"]
+          and 1.3 < sold_ok["muzzleY"] < 1.6, str(sold_ok))
 
     # recorte nocturno: de noche el uniforme lleva un emisivo tenue
     night_ok = page.evaluate("""(() => {
@@ -306,7 +403,7 @@ def run_desktop(browser, url, shots):
     })()""")
     check("de noche el uniforme lleva brillo de recorte",
           night_ok is not None and night_ok > 0.3, str(night_ok))
-    page.wait_for_timeout(500)
+    wait_frames(page, 3)  # la barra del jefe la pinta el bucle
     bar_shown = page.evaluate("!document.getElementById('boss-wrap').classList.contains('hidden')")
     check("la barra del jefe aparece en el HUD", bar_shown)
     page.evaluate("""(() => {
@@ -314,7 +411,7 @@ def run_desktop(browser, url, shots):
       const b = S.enemies.enemies.find(e => e.boss && e.alive);
       if (b) S.killEnemy(b);
     })()""")
-    page.wait_for_timeout(500)
+    wait_frames(page, 3)
     boss_end = page.evaluate("""(() => {
       const c = window.__SHOTTER__.getCareer();
       return { runXp: c.runXp, hidden: document.getElementById('boss-wrap').classList.contains('hidden') };
@@ -331,7 +428,7 @@ def run_desktop(browser, url, shots):
       const o = S.enemies.orbs[S.enemies.orbs.length - 1];
       return { orbs: S.enemies.orbs.length, ring: !!(o && o.ring) };
     })()""")
-    page.wait_for_timeout(2500)
+    wait_game(page, 3.0)
     nade_end = page.evaluate("__SHOTTER__.enemies.orbs.length")
     check("granada enemiga se lanza y estalla",
           nade_ok.get("skip") or (nade_ok["orbs"] >= 1 and nade_end == 0), f"{nade_ok} end={nade_end}")
@@ -392,7 +489,7 @@ def run_desktop(browser, url, shots):
       S.pickups.drop(S.player.pos, "rapid");
       return S.pickups.items.length;
     })()""")
-    page.wait_for_timeout(900)
+    wait_game(page, 0.6)  # la recogida ocurre en el bucle (tiempo de juego)
     buff_end = page.evaluate("""(() => {
       const S = window.__SHOTTER__;
       return { dmg2: S.buffs.dmg2, rapid: S.buffs.rapid, rate: S.weapons.rifle.rateMul };
@@ -407,7 +504,7 @@ def run_desktop(browser, url, shots):
       const S = window.__SHOTTER__;
       S.enemies.spawnWave(4, S.player.pos);
     })()""")
-    page.wait_for_timeout(3500)
+    wait_game(page, 3.0)  # la intensidad sube con dt: tiempo de juego
     mus_b = page.evaluate("__SHOTTER__.getMusic()")
     check("la música sube con la tensión del combate", mus_b > mus_a + 0.03, f"{mus_a} -> {mus_b}")
 
@@ -471,39 +568,35 @@ def run_desktop(browser, url, shots):
       if (!cv || !cv.offsetParent) return { skip: true };
       const S = window.__SHOTTER__;
       const grab = () => cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+      // se espera a FOTOGRAMAS reales (3 rAF), no a milisegundos: con render
+      // por software 350 ms podían pasar sin que el HUD se redibujara
+      const frames = (n) => new Promise((r) => { const t = () => (n-- > 0 ? requestAnimationFrame(t) : r()); t(); });
       S.player.yaw = 0;
-      return new Promise((res) => setTimeout(() => {
+      return frames(3).then(() => {
         const a = grab().slice();
         S.player.yaw = Math.PI / 2;
-        setTimeout(() => {
+        return frames(3).then(() => {
           const b = grab();
           let diff = 0;
           for (let i = 3; i < a.length; i += 4) if (a[i] !== b[i]) diff++;
-          res({ diff });
-        }, 350);
-      }, 350));
+          return { diff };
+        });
+      });
     })()""")
     check("la brújula se dibuja y gira con el jugador",
           comp.get("skip") or comp["diff"] > 200, str(comp))
 
     # el búnker abre su puerta acorazada por proximidad
-    bunk = page.evaluate("""(async () => {
-      const S = window.__SHOTTER__;
-      const b = S.world.bunker;
-      if (!b) return { skip: true };
-      S.player.pos.set(b.pos.x + 1, 0, b.pos.z);
-      for (let i = 0; i < 40; i++) {
-        await new Promise(r => setTimeout(r, 120));
-        if (b.angle < -1.5) break;
-      }
-      const open = b.angle;
-      S.player.pos.set(b.pos.x + 30, 0, b.pos.z);
-      for (let i = 0; i < 60; i++) {
-        await new Promise(r => setTimeout(r, 120));
-        if (b.angle > -0.2) break;
-      }
-      return { open, closed: b.angle };
-    })()""")
+    # (en tiempo de juego: la puerta se anima con dt)
+    if page.evaluate("!!__SHOTTER__.world.bunker"):
+        page.evaluate("(() => { const b = __SHOTTER__.world.bunker; __SHOTTER__.player.pos.set(b.pos.x + 1, 0, b.pos.z); })()")
+        wait_game_until(page, "__SHOTTER__.world.bunker.angle < -1.5", 5.0)
+        b_open = page.evaluate("__SHOTTER__.world.bunker.angle")
+        page.evaluate("(() => { const b = __SHOTTER__.world.bunker; __SHOTTER__.player.pos.set(b.pos.x + 30, 0, b.pos.z); })()")
+        wait_game_until(page, "__SHOTTER__.world.bunker.angle > -0.2", 7.0)
+        bunk = {"open": b_open, "closed": page.evaluate("__SHOTTER__.world.bunker.angle")}
+    else:
+        bunk = {"skip": True}
     check("el búnker abre la puerta por proximidad y la cierra al alejarse",
           bunk.get("skip") or (bunk["open"] < -1.5 and bunk["closed"] > -0.2), str(bunk))
 
@@ -689,7 +782,7 @@ def run_desktop(browser, url, shots):
     # regeneración arcade: pasados 4.5 s de juego sin daño, la vida sube
     page.evaluate("__SHOTTER__.player.damage(30)")
     hp_dmg = page.evaluate("__SHOTTER__.state.health")
-    page.wait_for_timeout(9000)
+    wait_game(page, 7.0)
     hp_reg = page.evaluate("__SHOTTER__.state.health")
     check("la vida se regenera sin recibir daño", hp_reg >= hp_dmg + 5, f"{hp_dmg}→{hp_reg}")
     page.evaluate("__SHOTTER__.player.health = 100")
@@ -706,8 +799,13 @@ def run_desktop(browser, url, shots):
 
     # muerte → game over (con cámara de muerte cinematográfica en medio)
     page.evaluate("__SHOTTER__.player.damage(999)")
-    page.wait_for_timeout(500)
-    death_cam = page.evaluate("!!window.__SHOTTER__._S.deathCam")
+    # la cámara arranca en el frame siguiente: hasta 30 s de reloj a 1 fps
+    death_cam = False
+    for _ in range(150):
+        if page.evaluate("!!window.__SHOTTER__._S.deathCam"):
+            death_cam = True
+            break
+        time.sleep(0.2)
     check("la cámara de muerte arranca al morir", death_cam)
     st = wait_state(page, "gameover", timeout=20)
     check("game over al morir", st is not None)
@@ -730,6 +828,13 @@ def run_desktop(browser, url, shots):
     page.select_option("#set-quality", "extreme")
     page.wait_for_timeout(400)
     check("cambio de calidad extrema", page.evaluate("__SHOTTER__.quality()") == "extreme")
+    # la partida arrancó en baja (sin sombras): subir de calidad debe encenderlas
+    # en caliente, con las mallas del barrio proyectando sombra
+    sh = page.evaluate("""(() => { const S = __SHOTTER__; let cast = 0;
+      S.scene.traverse(o => { if (o.isMesh && o.castShadow && o.userData.batched) cast++; });
+      return { sun: S.world.sun.castShadow, map: S.world.sun.shadow.mapSize.x, enabled: S.renderer.shadowMap.enabled, cast }; })()""")
+    check("sombras activas al subir de calidad en caliente",
+          sh["sun"] and sh["enabled"] and sh["map"] == 4096 and sh["cast"] > 50, str(sh))
     page.select_option("#set-quality", "low")
     page.wait_for_timeout(400)
     check("cambio de calidad baja", page.evaluate("__SHOTTER__.quality()") == "low")
@@ -743,7 +848,7 @@ def run_desktop(browser, url, shots):
 
     fps = page.evaluate("__SHOTTER__.state.fps")
     print(f"  · fps final (swiftshader): {fps}")
-    check("sin errores de consola", not [e for e in errs if e[0] in ("pageerror",)], json.dumps(errs[:6], ensure_ascii=False))
+    check("sin errores de consola", not real_errors(errs), json.dumps(real_errors(errs)[:6], ensure_ascii=False))
     check("errors[] de la página vacío", page.evaluate("window.__SHOTTER__.errors.length") == 0,
           str(page.evaluate("window.__SHOTTER__.errors")))
     ctx.close()
@@ -762,7 +867,7 @@ def run_mobile(browser, url, shots):
     page.goto(url, wait_until="load", timeout=120000)
     page.evaluate("localStorage.setItem('shotter_settings_v1', JSON.stringify({quality:'low', scale:50}))")
     page.reload(wait_until="load", timeout=120000)
-    wait_state(page, "menu")
+    wait_state(page, "menu", timeout=180)  # precompilación de shaders (ver arriba)
     page.screenshot(path=f"{shots}/mobile_menu.png")
 
     page.tap("#btn-play")
@@ -789,9 +894,9 @@ def run_mobile(browser, url, shots):
     for i in range(1, 6):
         cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": ox, "y": oy - i * 12, "id": 1}]})
         page.wait_for_timeout(60)
-    page.wait_for_timeout(700)
+    wait_game(page, 0.6)  # empuje sostenido en tiempo de juego
     cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-    page.wait_for_timeout(400) # deja correr un frame para recalcular la entrada combinada
+    wait_frames(page, 3)  # que el juego recalcule la entrada combinada
     p1 = page.evaluate("({x: __SHOTTER__.player.pos.x, z: __SHOTTER__.player.pos.z})")
     moved = ((p1["x"] - p0["x"]) ** 2 + (p1["z"] - p0["z"]) ** 2) ** 0.5
     check("joystick táctil mueve al jugador", moved > 0.8, f"dist={moved:.2f}")
@@ -812,7 +917,7 @@ def run_mobile(browser, url, shots):
     page.evaluate("__SHOTTER__.weapon.reset()")
     box = page.evaluate("(() => { const r = document.getElementById('tb-fire').getBoundingClientRect(); return {x: r.x + r.width/2, y: r.y + r.height/2}; })()")
     cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"], "y": box["y"], "id": 3}]})
-    page.wait_for_timeout(800)
+    wait_game(page, 0.4)  # gatillo sostenido en tiempo de juego
     cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     ammo = page.evaluate("__SHOTTER__.weapon.ammo")
     check("botón DISPARAR funciona", ammo < 30, f"ammo={ammo}")
@@ -821,9 +926,9 @@ def run_mobile(browser, url, shots):
     page.evaluate("__SHOTTER__.player.pos.y = 0")
     box = page.evaluate("(() => { const r = document.getElementById('tb-jump').getBoundingClientRect(); return {x: r.x + r.width/2, y: r.y + r.height/2}; })()")
     cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"], "y": box["y"], "id": 4}]})
-    page.wait_for_timeout(120)
+    wait_frames(page, 2)
     cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-    page.wait_for_timeout(250)
+    wait_game(page, 0.15)  # en pleno ascenso del salto
     y = page.evaluate("__SHOTTER__.player.pos.y")
     check("botón SALTAR funciona", y > 0.3, f"y={y:.2f}")
 
@@ -854,14 +959,15 @@ def run_mobile(browser, url, shots):
 
     # recargar y comprobar persistencia
     page.reload(wait_until="load", timeout=120000)
-    wait_state(page, "menu")
-    page.tap("#btn-play")
+    wait_state(page, "menu", timeout=180)  # precompilación de shaders (ver arriba)
+    # el hilo principal puede seguir ocupado compilando tras llegar al menú
+    page.tap("#btn-play", timeout=120000)
     wait_state(page, "playing")
     page.wait_for_timeout(500)
     left3 = page.evaluate("document.getElementById('tb-fire').getBoundingClientRect().x")
     check("layout persiste tras recargar", abs(left3 - left2) < 3, f"Δ={left3-left2:.1f}px")
 
-    check("sin pageerrors en móvil", not [e for e in errs if e[0] == "pageerror"], json.dumps(errs[:6], ensure_ascii=False))
+    check("sin errores en móvil", not real_errors(errs), json.dumps(real_errors(errs)[:6], ensure_ascii=False))
     ctx.close()
 
 

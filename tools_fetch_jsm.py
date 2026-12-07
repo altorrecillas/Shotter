@@ -15,6 +15,11 @@ seeds = [
     "postprocessing/ShaderPass.js",
     "postprocessing/RenderPass.js",
     "loaders/GLTFLoader.js",
+    "postprocessing/SMAAPass.js",
+    "postprocessing/GTAOPass.js",
+    "shaders/FXAAShader.js",
+    "utils/BufferGeometryUtils.js",
+    "utils/SkeletonUtils.js",
 ]
 
 imp_re = re.compile(r"from\s+['\"](\.{1,2}/[^'\"]+)['\"]")

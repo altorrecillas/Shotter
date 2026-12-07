@@ -5,19 +5,23 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { Pass } from "three/addons/postprocessing/Pass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { createSky, buildSkyEnvironment, SUN_DIR } from "./sky.js";
 
 import { settings, loadSettings, saveSettings, resolveQuality, resolveDifficulty, isMobile, VERSION } from "./settings.js";
 import { loadCareer, saveCareer, rankInfo, xpForKill, xpForWave, SKINS, RANKS } from "./progression.js";
-import { createWorld } from "./world.js";
+import { createWorld, SHADOW_HALF } from "./world.js";
+import { batchStatic } from "./batch.js";
+import { applyGunSurfaceTree, SURF } from "./gunsurface.js";
 import { Player } from "./player.js";
 import { WeaponManager } from "./weapons.js";
 import { Melee } from "./melee.js";
 import { preloadModels } from "./models.js";
 import { EnemyManager } from "./enemies.js";
-import { FXManager, DustField, disposeTree } from "./fx.js";
+import { FXManager, DustField, disposeTree, surfaceOf } from "./fx.js";
 import { Grenades } from "./grenades.js";
 import { Pickups } from "./pickups.js";
 import { HUD, isTouchDevice } from "./hud.js";
@@ -35,6 +39,7 @@ const S = {
   // abrirse antes de jugar ni leer undefined)
   hs: 0, eliteKills: 0, bossKills: 0, strikeKills: 0, strikeReady: false,
   modifier: null, deathHandled: false,
+  playT: 0,                 // segundos de juego acumulados (con el dt limitado)
 };
 
 // temporizadores atados a la partida: al empezar otra o volver al menú se
@@ -59,6 +64,11 @@ function clearRunTimers() {
 
 loadSettings();
 
+// API para pruebas automatizadas: solo en local o con ?dev=1, para que en
+// producción no quede una puerta de trucos (god mode, spawn, puntuación)
+const DEV_TOOLS = location.search.includes("dev")
+  || ["localhost", "127.0.0.1", "[::1]", ""].includes(location.hostname);
+
 // ---------------- renderer / escena ----------------
 const canvas = document.getElementById("game");
 let quality = resolveQuality();
@@ -69,8 +79,11 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatio) * (settings.scale / 100));
 renderer.shadowMap.enabled = quality.shadows;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+// AgX: respuesta fotográfica (luces que se desaturan como en una cámara, sin
+// el empuje naranja de ACES). La exposición base sale de aquí; la noche la baja.
+renderer.toneMapping = THREE.AgXToneMapping;
+const EXPOSURE = 1.15;
+renderer.toneMappingExposure = EXPOSURE;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
@@ -81,6 +94,105 @@ const sky = createSky(scene, renderer, { clouds: 1.0 });
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 1500);
 scene.add(camera);
 
+// ---------------- viewmodel en pase propio ----------------
+// El arma y el cuchillo viven en la capa VM_LAYER y se dibujan DESPUÉS del
+// mundo, sobre una profundidad limpia: el cañón ya no atraviesa paredes ni
+// sacos al pegarse a ellos. Su cámara (hija de la principal) tiene FOV propio:
+// las poses se ajustaron a 75°, así que con el FOV del jugador a 100° el arma
+// conserva su tamaño en vez de encogerse y deformarse; el zoom de apuntado y
+// el empujón del esprint sí la acompañan (misma proporción que el mundo).
+const VM_LAYER = 1;
+const VM_BASE_FOV = 75;
+const vmCamera = new THREE.PerspectiveCamera(VM_BASE_FOV, camera.aspect, 0.01, 20);
+vmCamera.layers.set(VM_LAYER);
+camera.add(vmCamera);
+function toViewmodelLayer(root) {
+  root.traverse((o) => {
+    // el fogonazo alumbra el mundo Y el arma: su luz vive en ambas capas
+    if (o.isLight) o.layers.enable(VM_LAYER);
+    else o.layers.set(VM_LAYER);
+  });
+}
+// toda luz de la escena alumbra también el arma (sol, cielo, farolas,
+// explosiones...). Las luces nuevas se recogen en el barrido periódico.
+function syncLightLayers() {
+  scene.traverse((o) => { if (o.isLight && !o.userData.worldOnly) o.layers.enable(VM_LAYER); });
+}
+// relleno de primera persona: solo alumbra el arma (capa VM_LAYER), desde
+// arriba-izquierda de la vista. Suave de día (saca los cantos biselados) y más
+// fuerte de noche: sin él el arma era una silueta negra al ponerse el sol
+const vmFill = new THREE.DirectionalLight(0xb8c8ff, 0);
+vmFill.layers.set(VM_LAYER);
+vmFill.position.set(-0.6, 1.0, 0.5);
+vmFill.target.position.set(0.2, -0.3, -1);
+camera.add(vmFill, vmFill.target);
+// Encuadre de sombras del sol: centrado 30 m POR DELANTE del jugador (lo de
+// detrás no se ve) y fijado a la rejilla de texeles en espacio de luz; si el
+// centro se desliza medio texel cada frame, los bordes de todas las sombras
+// «hierven» al caminar. La base del espacio de luz sale de lookAt con up = Y.
+const SHADOW_AHEAD = 30;
+const _shZ = SUN_DIR.clone();
+const _shX = new THREE.Vector3(0, 1, 0).cross(_shZ).normalize();
+const _shY = _shZ.clone().cross(_shX);
+const _shC = new THREE.Vector3(), _shF = new THREE.Vector3();
+function placeSunShadow() {
+  camera.getWorldDirection(_shF);
+  _shF.y = 0;
+  if (_shF.lengthSq() < 1e-6) _shF.set(0, 0, -1);
+  _shC.copy(player.pos).addScaledVector(_shF.normalize(), SHADOW_AHEAD);
+  const texel = (SHADOW_HALF * 2) / world.sun.shadow.mapSize.x;
+  const a = Math.round(_shC.dot(_shX) / texel) * texel;
+  const b = Math.round(_shC.dot(_shY) / texel) * texel;
+  const c = _shC.dot(_shZ);
+  _shC.copy(_shX).multiplyScalar(a).addScaledVector(_shY, b).addScaledVector(_shZ, c);
+  world.sun.target.position.copy(_shC);
+  world.sun.position.copy(_shC).addScaledVector(SUN_DIR, 120);
+}
+// pareja apagada de vmFill, solo en el pase del mundo: los dos pases ven el
+// MISMO número de luces. Si no, three da el estado de luces por cambiado dos
+// veces por frame y revalida el programa de cada material en cada pase.
+const vmFillPair = new THREE.DirectionalLight(0xffffff, 0);
+vmFillPair.userData.worldOnly = true;
+camera.add(vmFillPair);
+// punto calculado a través del arma (boca, cargador) → punto de mundo que cae
+// en el mismo píxel visto con la cámara del mundo. Con FOV ≠ 75 las dos
+// proyecciones difieren y la trazadora salía separada del cañón.
+const _vmP = new THREE.Vector3();
+function vmToWorld(v) {
+  camera.updateMatrixWorld();
+  _vmP.copy(v).applyMatrix4(camera.matrixWorldInverse); // espacio de vista
+  const k = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(vmCamera.fov) / 2);
+  _vmP.x *= k; _vmP.y *= k;
+  return v.copy(_vmP).applyMatrix4(camera.matrixWorld);
+}
+function syncViewmodelCamera() {
+  const night = THREE.MathUtils.clamp((S.tod ?? 0) - 0.9, 0, 1);
+  // de día también: una luz de estudio fija respecto a la vista para que los
+  // cantos biselados del arma brillen aunque el sol quede a la espalda
+  vmFill.intensity = 0.5 + night * 1.4;
+  const fov = VM_BASE_FOV * camera.fov / (settings.fov || 75);
+  if (vmCamera.fov !== fov || vmCamera.aspect !== camera.aspect) {
+    vmCamera.fov = fov;
+    vmCamera.aspect = camera.aspect;
+    vmCamera.updateProjectionMatrix();
+  }
+}
+class ViewModelPass extends Pass {
+  constructor() { super(); this.needsSwap = false; }
+  render(renderer, writeBuffer, readBuffer) {
+    const autoClear = renderer.autoClear;
+    const autoShadow = renderer.shadowMap.autoUpdate;
+    renderer.autoClear = false;
+    // el mapa de sombras ya lo pintó el pase del mundo: no se repite
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
+    renderer.clearDepth();
+    renderer.render(scene, vmCamera);
+    renderer.autoClear = autoClear;
+    renderer.shadowMap.autoUpdate = autoShadow;
+  }
+}
+
 // pase de gradado de color: viñeta + grano + saturación (estilo cinematográfico)
 const GradeShader = {
   uniforms: {
@@ -90,6 +202,16 @@ const GradeShader = {
     uHurt: { value: 0 },
     uSunPos: { value: new THREE.Vector2(0.5, 0.5) }, // dónde está el sol en pantalla
     uSunVis: { value: 0 },                            // 0 oculto, 1 en cuadro
+    // etalonaje (ver GRADE_LOOK): saturación, contraste en S, tinte de sombras
+    // y de luces, levantado de negros y viñeta
+    // look «militar realista»: color contenido, sombras algo frías, luces
+    // neutras-cálidas, contraste fílmico y viñeta de objetivo
+    uSat: { value: 0.8 },
+    uContrast: { value: 0.52 },
+    uShadowTint: { value: new THREE.Vector3(0.93, 0.99, 1.06) },
+    uHighTint: { value: new THREE.Vector3(1.03, 1.0, 0.96) },
+    uLift: { value: 0.012 },
+    uVig: { value: 0.95 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -101,6 +223,8 @@ const GradeShader = {
     uniform float uHurt;
     uniform vec2 uSunPos;
     uniform float uSunVis;
+    uniform float uSat, uContrast, uLift, uVig;
+    uniform vec3 uShadowTint, uHighTint;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
@@ -109,7 +233,7 @@ const GradeShader = {
       vec2 p0 = vUv - 0.5;
       float rr = dot(p0, p0);
       if (rr > 0.01) {
-        vec2 off = p0 * rr * 0.012;
+        vec2 off = p0 * rr * 0.006; // ~2 px en esquinas a 1280: con 0.012 dejaba halos rojo/azul
         c.r = texture2D(tDiffuse, vUv + off).r;
         c.b = texture2D(tDiffuse, vUv - off).b;
       }
@@ -133,7 +257,7 @@ const GradeShader = {
       }
       // viñeta suave
       vec2 p = vUv - 0.5;
-      float vig = 1.0 - dot(p, p) * 0.5;
+      float vig = 1.0 - dot(p, p) * uVig;
       c.rgb *= vig;
       // viñeta roja pulsante con vida baja (latido a ~1 Hz)
       if (uHurt > 0.001) {
@@ -146,15 +270,40 @@ const GradeShader = {
       c.rgb += (g - 0.5) * 0.028;
       // saturación y balance de color (sombras frías, luces cálidas)
       float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-      c.rgb = mix(vec3(l), c.rgb, 1.1);
-      c.rgb *= mix(vec3(0.97, 0.99, 1.04), vec3(1.04, 1.0, 0.95), smoothstep(0.15, 0.8, l));
-      // curva de contraste suave (S sutil): negros más densos, luces con cuerpo
-      c.rgb = mix(c.rgb, c.rgb * c.rgb * (3.0 - 2.0 * c.rgb), 0.22);
+      c.rgb = mix(vec3(l), c.rgb, uSat);
+      c.rgb *= mix(uShadowTint, uHighTint, smoothstep(0.15, 0.8, l));
+      // curva de contraste suave (S): negros más densos, luces con cuerpo
+      c.rgb = clamp(c.rgb, 0.0, 1.0);
+      c.rgb = mix(c.rgb, c.rgb * c.rgb * (3.0 - 2.0 * c.rgb), uContrast);
+      // negros levantados un pelo (película): las sombras guardan detalle
+      c.rgb = uLift + c.rgb * (1.0 - uLift);
       gl_FragColor = c;
     }`,
 };
 
-let composer = null, bloomPass = null, smaaPass = null, gradePass = null, fxaaPass = null;
+// oclusión ambiental del MUNDO (el arma va en su pase, después): oscurece
+// esquinas, bases de muros y huecos, lo que más «asienta» un mundo de cajas.
+// Al G-buffer solo entran sólidos opacos: cielo, sprites, partículas, conos
+// de luz y calcos transparentes pintarían halos oscuros.
+class WorldAOPass extends GTAOPass {
+  constructor(scale, ...args) { super(...args); this.resScale = scale; }
+  overrideVisibility() {
+    const cache = this._visibilityCache;
+    this.scene.traverse((o) => {
+      cache.set(o, o.visible);
+      if (o.isPoints || o.isLine || o.isSprite) { o.visible = false; return; }
+      if (o.isMesh) {
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (m && (m.transparent || !m.depthWrite)) o.visible = false;
+      }
+    });
+  }
+  setSize(w, h) {
+    super.setSize(Math.max(1, Math.round(w * this.resScale)), Math.max(1, Math.round(h * this.resScale)));
+  }
+}
+
+let composer = null, bloomPass = null, smaaPass = null, gradePass = null, fxaaPass = null, aoPass = null;
 //gov: escala de resolución adaptativa (baja si el FPS cae, se recupera si sobra)
 let dynScale = 1;
 const _sunV = new THREE.Vector3(); // scratch para el glare del sol
@@ -166,6 +315,17 @@ function buildComposer() {
   });
   composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
+  aoPass?.dispose();
+  aoPass = null;
+  if (quality.ao) {
+    aoPass = new WorldAOPass(quality.ao, scene, camera, window.innerWidth, window.innerHeight);
+    // radio en metros: contacto de muros, bordillos y cajas sin velar fachadas enteras
+    aoPass.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.3, thickness: 1.2, scale: 1.0, samples: 16 });
+    aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+    aoPass.blendIntensity = 0.95;
+    composer.addPass(aoPass);
+  }
+  composer.addPass(new ViewModelPass());
   if (quality.bloom) {
     bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.28, 0.7, 0.88);
     composer.addPass(bloomPass);
@@ -194,13 +354,26 @@ buildComposer();
 
 // ---------------- juego ----------------
 // Precarga de los modelos GLB (Blender) antes de construir las armas.
-// Máximo 3 s de espera: si algo falla, se usa la geometría procedural.
+// Máximo 8 s de espera (con la pantalla de carga puesta): si algo falla, se
+// usa la geometría procedural. Con 3 s, una conexión o un equipo lentos
+// dejaban al jugador con las armas de respaldo, mucho más pobres, sin aviso.
 await Promise.race([
   preloadModels().catch(() => { /* si falla, cada arma cae a procedural */ }),
-  new Promise((r) => setTimeout(r, 3000)),
+  new Promise((r) => setTimeout(r, 8000)),
 ]);
 
+// en calidad baja (móvil) el arma del jugador pierde el micro-relieve
+SURF.detail = quality.name !== "low";
 const world = createWorld(scene, quality);
+// los charcos reflejan el cielo con su propia intensidad (setTimeOfDay)
+if (world.puddleMat) world.puddleMat.envMap = scene.environment;
+// geometría quieta del barrio fusionada por material: de ~3.000 llamadas de
+// dibujo por frame a unos cientos. Va justo después de construir el mundo y
+// antes de que FX/armas/enemigos metan nada en la escena. ?nobatch lo
+// desactiva (solo en dev) para comparar.
+const batchInfo = DEV_TOOLS && location.search.includes("nobatch")
+  ? null
+  : batchStatic(scene, world, { dev: DEV_TOOLS });
 const fx = new FXManager(scene, quality);
 world.fxRef = fx; // el búnker/helicóptero necesitan partículas para el polvo
 const player = new Player(camera, world);
@@ -212,12 +385,6 @@ const enemies = new EnemyManager(scene, world, fx);
 // fuego amigo de granada enemiga: la baja cuenta por la ruta de puntuación
 enemies.onBotDamage = (e, dmg, point) => applyHit(e, dmg, false, point);
 const weapons = new WeaponManager(camera, scene, fx, () => enemies.getTargets());
-// skin guardada al arrancar (solo si sigue desbloqueada por rango)
-{
-  const rk = rankInfo(loadCareer().xp).index;
-  const sk = SKINS.find((s) => s.id === settings.skin);
-  if (sk && sk.rank <= rk) weapons.setSkin(sk);
-}
 // los disparos también dañan barrels
 for (const w of weapons.list) w.onBarrelHit = (b, dmg) => damageBarrel(b, dmg);
 // disparar (o reventar un barril cerca) derriba farolas: chispas, ruido
@@ -241,6 +408,21 @@ for (const w of weapons.list) {
   w.onLampHit = toppleLamp;
 }
 const melee = new Melee(camera, fx);
+// arma y cuchillo al pase de viewmodel (ver ViewModelPass)
+for (const w of weapons.list) {
+  toViewmodelLayer(w.vm.group);
+  w.vmToWorld = vmToWorld;
+  applyGunSurfaceTree(w.vm.group); // micro-relieve y desgaste (gunsurface.js)
+}
+toViewmodelLayer(melee.knife);
+applyGunSurfaceTree(melee.knife);
+// skin guardada al arrancar (solo si sigue desbloqueada por rango). Va DESPUÉS
+// de applyGunSurfaceTree: el tinte parte del color base ya neutralizado
+{
+  const rk = rankInfo(loadCareer().xp).index;
+  const sk = SKINS.find((s) => s.id === settings.skin);
+  if (sk && sk.rank <= rk) weapons.setSkin(sk);
+}
 const pickups = new Pickups(scene);
 const hud = new HUD();
 const dust = new DustField(scene, Math.floor(170 * quality.particles), 32);
@@ -989,7 +1171,7 @@ function setTodSky(v) {
   world.setTimeOfDay(v);
   sky.material.uniforms.uDusk.value = THREE.MathUtils.clamp(v, 0, 1);
   sky.material.uniforms.uNight.value = THREE.MathUtils.clamp(v - 1, 0, 1);
-  renderer.toneMappingExposure = 1.0 - THREE.MathUtils.clamp(v - 1, 0, 1) * 0.2;
+  renderer.toneMappingExposure = EXPOSURE * (1.0 - THREE.MathUtils.clamp(v - 1, 0, 1) * 0.2);
 }
 
 function quitToMenu() {
@@ -1127,6 +1309,7 @@ function applyRendererSize() {
 function applyQuality() {
   quality = resolveQuality();
   renderer.shadowMap.enabled = quality.shadows;
+  world.applyQuality(quality);
   scene.traverse((o) => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => m && (m.needsUpdate = true)); } });
   buildComposer();
   applyRendererSize();
@@ -1196,6 +1379,7 @@ function frame() {
   }
 
   if (S.mode === "playing") {
+    S.playT += dt; // reloj de juego (las pruebas esperan en tiempo de juego, no de pared)
     // --- entrada combinada teclado + táctil (fuentes separadas, sin acumulación) ---
     const kb = {
       moveX: (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0),
@@ -1222,7 +1406,7 @@ function frame() {
       world.setTimeOfDay(S.tod);
       sky.material.uniforms.uDusk.value = THREE.MathUtils.clamp(S.tod, 0, 1);
       sky.material.uniforms.uNight.value = THREE.MathUtils.clamp(S.tod - 1, 0, 1);
-      renderer.toneMappingExposure = 1.0 - THREE.MathUtils.clamp(S.tod - 1, 0, 1) * 0.2;
+      renderer.toneMappingExposure = EXPOSURE * (1.0 - THREE.MathUtils.clamp(S.tod - 1, 0, 1) * 0.2);
       setAmbientTone(S.tod);
       // el recorte nocturno de los enemigos sigue la hora del día
       const nightK = THREE.MathUtils.clamp(S.tod - 1, 0, 1);
@@ -1425,11 +1609,14 @@ function frame() {
       const vis = _sunV.z < 1 ? 1 - nightAmt : 0;
       gu.uSunPos.value.set(_sunV.x * 0.5 + 0.5, _sunV.y * 0.5 + 0.5);
       gu.uSunVis.value += (vis - gu.uSunVis.value) * Math.min(1, dt * 10);
+      // la curva en S aplasta los tonos bajos: de día da cuerpo, de noche
+      // se comía la calle entera. Se relaja con la noche (y la viñeta, un poco)
+      gu.uContrast.value = 0.52 - nightAmt * 0.3;
+      gu.uVig.value = 0.95 - nightAmt * 0.2;
     }
 
     // el sol sigue al jugador (sombras de calidad)
-    world.sun.position.copy(player.pos).addScaledVector(SUN_DIR, 120);
-    world.sun.target.position.copy(player.pos);
+    placeSunShadow();
     dust.update(dt, player.pos);
 
     // polvo levantado al esprintar
@@ -1468,12 +1655,16 @@ function frame() {
     const u = gradePass.uniforms.uHurt;
     u.value += (hurtTarget - u.value) * Math.min(1, dt * 4);
   }
+  // luces creadas en caliente (helicóptero...) también alumbran el arma
+  S.lightSyncT = (S.lightSyncT ?? 0) - rawDt;
+  if (S.lightSyncT <= 0) { S.lightSyncT = 0.25; syncLightLayers(); }
+  syncViewmodelCamera();
   if (composer) composer.render();
   else renderer.render(scene, camera);
 }
 
 // ---------------- arranque ----------------
-function boot() {
+async function boot() {
   // récord guardado en el pie del menú
   try {
     const best = +(localStorage.getItem("shotter_best_v1") || 0);
@@ -1482,8 +1673,15 @@ function boot() {
   // cámara de menú: vista aérea lenta del mapa
   camera.position.set(0, 26, 44);
   camera.lookAt(0, 2, 0);
-  S.mode = "menu";
   S.tod = 0.7; setTodSky(0.7); // hora dorada para el fly-by del menú
+  // precompila los shaders del mundo y del arma con la pantalla de carga aún
+  // puesta (en paralelo si el driver tiene KHR_parallel_shader_compile). Si
+  // no, el primer fotograma los compilaba todos de golpe y el menú arrancaba
+  // con un tirón de segundos. Tope de 8 s por si un driver no responde.
+  try {
+    await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 8000))]);
+  } catch { /* sin precompilar: el primer fotograma compila, como antes */ }
+  S.mode = "menu";
   $("loading").classList.add("hidden");
   frame();
 
@@ -1505,12 +1703,10 @@ function boot() {
 
 boot();
 
-// API para pruebas automatizadas: solo en local o con ?dev=1, para que en
-// producción no quede una puerta de trucos (god mode, spawn, puntuación)
-const DEV_TOOLS = location.search.includes("dev")
-  || ["localhost", "127.0.0.1", "[::1]", ""].includes(location.hostname);
+// API para pruebas automatizadas: DEV_TOOLS se decide al principio del módulo
 if (DEV_TOOLS) window.__SHOTTER__ = {
   get state() { return { mode: S.mode, fps: S.fps, score: S.score, kills: S.kills, wave: S.wave, alive: enemies.alive, enemiesTotal: enemies.enemies.length, health: player.health }; },
+  get playTime() { return S.playT; },
   start: startGame,
   pause: pauseGame,
   resume: resumeGame,
@@ -1519,6 +1715,20 @@ if (DEV_TOOLS) window.__SHOTTER__ = {
   input,
   quality: () => quality.name,
   player, enemies, weapons, grenades, pickups, world, melee,
+  renderer, scene, camera, batchInfo, surfaceOf,
+  // draw calls y triángulos de un frame completo (todos los pases del composer)
+  frameStats: () => new Promise((res) => {
+    renderer.info.autoReset = false;
+    requestAnimationFrame(() => {
+      renderer.info.reset();
+      requestAnimationFrame(() => {
+        const r = renderer.info.render;
+        const out = { calls: r.calls, triangles: r.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, programs: renderer.info.programs.length };
+        renderer.info.autoReset = true;
+        res(out);
+      });
+    });
+  }),
   get weapon() { return weapons.active; },
   _S: S,
   _grade: () => gradePass,
@@ -1528,7 +1738,7 @@ if (DEV_TOOLS) window.__SHOTTER__ = {
     world.setTimeOfDay(v);
     sky.material.uniforms.uDusk.value = THREE.MathUtils.clamp(v, 0, 1);
     sky.material.uniforms.uNight.value = THREE.MathUtils.clamp(v - 1, 0, 1);
-    renderer.toneMappingExposure = 1.0 - THREE.MathUtils.clamp(v - 1, 0, 1) * 0.2;
+    renderer.toneMappingExposure = EXPOSURE * (1.0 - THREE.MathUtils.clamp(v - 1, 0, 1) * 0.2);
     setAmbientTone(v);
     enemies.setNight(THREE.MathUtils.clamp(v - 1, 0, 1));
   },

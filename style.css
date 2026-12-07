@@ -308,6 +308,8 @@ body {
 #subtitle { letter-spacing: .55em; font-size: clamp(11px, 2vw, 16px); color: #9fb4c4; margin: 6px 0 34px; }
 #loading-text { color: #9fb4c4; letter-spacing: .3em; animation: blink 1.4s infinite; }
 #menu-footer { margin-top: 40px; font-size: 11px; color: #5c6f7e; letter-spacing: .1em; }
+#menu-credits { margin: 8px auto 0; max-width: 560px; font-size: 10px; line-height: 1.5; color: #4b5b68; text-align: center; }
+#menu-credits a { color: #6d8597; }
 
 .menu-buttons { display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .btn {

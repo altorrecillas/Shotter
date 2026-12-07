@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- Visor del soldado (tools_soldier.py): cuatro vistas con la luz del juego.
+     tools_soldierview.html?m=assets/soldier.glb&head=mask&gun=carbine&cloth=5b6148&gear=4a4c3c&camo=1&pose=0
+     Comparar equipos (un panel por equipo, todos desde el primer ángulo de views):
+     &kits=2f3236,1d1f22,0.3,mask,carbine;6b6a4e,5e5a42,1,goggles,dmr -->
+<html><head><meta charset="utf-8"><style>body{margin:0;background:#2a2d31}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { buildSkyEnvironment } from "./src/sky.js";
+import { makeSoldier } from "./src/soldier.js";
+const q = new URLSearchParams(location.search);
+const W = +(q.get("w") || 1600), H = +(q.get("h") || 700);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H);
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x3a3f45);
+scene.environment = buildSkyEnvironment(renderer, 1.0);
+scene.environmentIntensity = 0.5;
+scene.add(new THREE.HemisphereLight(0xb8c8dc, 0x4a4238, 0.7));
+const sun = new THREE.DirectionalLight(0xfff0dc, 3.0);
+sun.position.set(-2.5, 4, -3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 2.5, bottom: -0.5, near: 0.1, far: 12 });
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshStandardMaterial({ color: 0x4d4b47, roughness: 0.95 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+new GLTFLoader().load(q.get("m") || "./assets/soldier.glb", (gltf) => {
+  const kits = (q.get("kits") || [q.get("cloth") || "5b6148", q.get("gear") || "4a4c3c", q.get("camo") || "1",
+    q.get("head") || "mask", q.get("gun") || "carbine"].join(",")).split(";").map((k) => k.split(","));
+  const all = kits.map(([cloth, gear, camo, head, gun]) => makeSoldier(gltf.scene, {
+    head: head || "mask", gun: gun || "carbine",
+    cloth: parseInt(cloth, 16), gear: parseInt(gear, 16), camo: +(camo ?? 1),
+  }));
+  for (const o of all) scene.add(o.group);
+  const s = all[0];
+  if (q.get("hits") === "1") for (const h of s.hits) h.visible = true;
+  // pose de prueba: ?pose=walk aplica giros como los del juego
+  const pose = q.get("pose");
+  if (pose === "walk") {
+    s.bone("legL").rotation.x = 0.5; s.bone("legR").rotation.x = -0.5;
+    s.bone("kneeR").rotation.x = -0.9; s.bone("torso").rotation.y = 0.07;
+  } else if (pose === "reload") {
+    s.bone("armL").rotation.x = 0.55; s.bone("elbowL").rotation.x = 0.5; s.bone("torso").rotation.x = 0.16;
+    s.bone("head").rotation.x = 0.4;
+  } else if (pose === "flinch") {
+    s.bone("torso").rotation.x = -0.35; s.bone("head").rotation.x = -0.3;
+  }
+  // pose común a todos los equipos
+  for (const o of all.slice(1)) for (const n of ["legL", "legR", "kneeR", "torso", "armL", "elbowL", "head"]) {
+    o.bone(n).rotation.copy(s.bone(n).rotation);
+  }
+  let views = (q.get("views") || "35,0,90,200").split(",").map(Number);
+  if (all.length > 1) views = all.map(() => views[0]);
+  const zoom = +(q.get("zoom") || 1);
+  const ty = +(q.get("ty") || 1.0);
+  const cam = new THREE.PerspectiveCamera(26 / zoom, (W / views.length) / H, 0.05, 50);
+  renderer.setScissorTest(true);
+  views.forEach((deg, i) => {
+    const a = deg * Math.PI / 180;
+    const d = 4.2;
+    cam.position.set(Math.sin(a) * d, ty + 0.35, -Math.cos(a) * d);
+    cam.lookAt(0, ty, 0);
+    const vw = W / views.length;
+    renderer.setViewport(i * vw, 0, vw, H);
+    renderer.setScissor(i * vw, 0, vw, H);
+    if (all.length > 1) all.forEach((o, j) => { o.group.visible = j === i; });
+    renderer.render(scene, cam);
+  });
+  window.__READY__ = true;
+});
+</script></body></html>

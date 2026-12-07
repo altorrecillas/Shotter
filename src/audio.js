@@ -215,6 +215,33 @@ export const sfx = {
   headshot() { tone(1600, 0.06, { gain: 0.32, type: "square", slide: 500 }); tone(2400, 0.08, { gain: 0.2, slide: 1200 }); },
   kill() { tone(700, 0.1, { gain: 0.3, type: "triangle", slide: 1400 }); tone(1050, 0.14, { gain: 0.22, slide: 2100 }); },
   impact(dist) { noise(0.08, { gain: Math.min(0.35, 0.3 - dist * 0.004), freq: 1400, decay: 0.06 }); },
+  // impacto de bala del jugador según la superficie (se apaga con la distancia)
+  surfaceHit(kind, dist) {
+    const k = Math.max(0, 1 - dist / 55);
+    if (k <= 0.02) return;
+    switch (kind) {
+      case "metal":
+        tone(2300 + Math.random() * 900, 0.12, { gain: 0.1 * k, type: "triangle", slide: 1400 });
+        noise(0.04, { gain: 0.16 * k, freq: 4200, type: "highpass" });
+        // a veces la bala rebota y silba
+        if (Math.random() < 0.3) tone(3400 + Math.random() * 900, 0.3, { gain: 0.05 * k, slide: 800 });
+        break;
+      case "glass":
+        tone(3800 + Math.random() * 800, 0.08, { gain: 0.07 * k, type: "triangle", slide: 2600 });
+        noise(0.07, { gain: 0.14 * k, freq: 5200, type: "highpass" });
+        break;
+      case "wood":
+        noise(0.06, { gain: 0.24 * k, freq: 850, type: "bandpass", q: 1.3, decay: 0.05 });
+        tone(210, 0.05, { gain: 0.08 * k, type: "triangle", slide: 120 });
+        break;
+      case "dirt":
+      case "soft":
+        noise(0.09, { gain: 0.16 * k, freq: 480, decay: 0.08 });
+        break;
+      default:
+        noise(0.05, { gain: 0.17 * k, freq: 2500, type: "bandpass", q: 0.9, decay: 0.045 });
+    }
+  },
   reloadStart() { noise(0.05, { gain: 0.3, freq: 3000, type: "highpass" }); tone(500, 0.05, { gain: 0.15, type: "square" }); },
   // recarga de ametralladora: Metal pesado de caja y carrusel
   mgReloadStart() { noise(0.08, { gain: 0.32, freq: 1800, type: "highpass" }); tone(300, 0.09, { gain: 0.2, type: "square", slide: 160 }); },

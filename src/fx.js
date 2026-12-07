@@ -101,6 +101,21 @@ export class DustField {
   }
 }
 
+const _impTmp = new THREE.Vector3(); // scratch de impact(): sin Vector3 por bala
+
+// superficie de un impacto: etiqueta explícita del objeto o de su material
+// (world.js marca madera/tierra/goma/cristal) o, si no, metal por metalness.
+// En edificios multi-material manda el material de la cara golpeada.
+export function surfaceOf(hit) {
+  const o = hit.object;
+  if (o.userData.surface) return o.userData.surface;
+  const m = Array.isArray(o.material) ? o.material[hit.face?.materialIndex ?? 0] : o.material;
+  if (!m) return "concrete";
+  if (m.userData.surface) return m.userData.surface;
+  if ((m.metalness ?? 0) >= 0.25) return "metal";
+  return "concrete";
+}
+
 export class FXManager {
   constructor(scene, quality) {
     this.scene = scene;
@@ -221,15 +236,48 @@ export class FXManager {
     this.stains = [];
   }
 
-  impact(point, normal, kind = "world") {
-    const n = Math.floor((kind === "flesh" ? 10 : 14) * this.quality.particles);
-    const col = kind === "flesh" ? 0xff5030 : 0xffc860;
-    this._emitSparks(point, normal, n, col);
-    if (kind !== "flesh") {
-      this._addDecal(point, normal);
-      this._puff(point, 0.35, 0.5, 0xb0a890, 0.45);
-    } else {
-      this._puff(point, 0.3, 0.4, 0x992211, 0.5);
+  // impacto de bala según la superficie: las chispas (aditivas, brillan)
+  // solo tienen sentido en metal; madera, tierra o goma sueltan una nube de
+  // restos de su color. kind: flesh | metal | glass | wood | dirt | soft |
+  // concrete (por defecto; "world" se trata como hormigón)
+  impact(point, normal, kind = "concrete") {
+    const q = this.quality.particles;
+    const out = _impTmp.copy(point).addScaledVector(normal, 0.06); // la nube nace fuera de la pared
+    switch (kind) {
+      case "flesh":
+        this._emitSparks(point, normal, Math.floor(10 * q), 0xff5030);
+        this._puff(point, 0.3, 0.4, 0x992211, 0.5);
+        return;
+      case "metal":
+        this._emitSparks(point, normal, Math.floor(22 * q), 0xffe0a0);
+        this._puff(out, 0.22, 0.35, 0x5c5a56, 0.35);
+        this._addDecal(point, normal);
+        return;
+      case "glass":
+        this._emitSparks(point, normal, Math.floor(10 * q), 0xd8ecff);
+        this._puff(out, 0.25, 0.3, 0xc8d8e4, 0.3);
+        this._addDecal(point, normal);
+        return;
+      case "wood":
+        this._puff(out, 0.28, 0.45, 0x6e4e2c, 0.6);
+        this._puff(_impTmp.copy(point).addScaledVector(normal, 0.18), 0.18, 0.35, 0x9a7a52, 0.5);
+        this._addDecal(point, normal);
+        return;
+      case "dirt":
+        // tierra y sacos: penacho que sube, sin chispas
+        this._puff(out, 0.5, 0.7, 0x8a7656, 0.55);
+        this._puff(_impTmp.copy(point).addScaledVector(normal, 0.25).setY(point.y + 0.25), 0.32, 0.6, 0x9e8c68, 0.4);
+        if (normal.y < 0.7) this._addDecal(point, normal);
+        return;
+      case "soft":
+        // goma, bolsas: golpe sordo, apenas polvo oscuro
+        this._puff(out, 0.2, 0.3, 0x2a2a2a, 0.35);
+        return;
+      default:
+        // hormigón/estuco: unas pocas chispas mates y polvo gris claro
+        this._emitSparks(point, normal, Math.floor(6 * q), 0xd8a060);
+        this._puff(out, 0.38, 0.55, 0xb0a890, 0.5);
+        this._addDecal(point, normal);
     }
   }
 

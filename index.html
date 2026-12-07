@@ -14,8 +14,10 @@
 <!-- CSP de producción: todo local, sin terceros. El hash permite el único
      script inline del documento (el importmap de three); si cambias el
      importmap, recalcula el hash (ver DEPLOY.md). Los estilos en línea los
-     necesita el HTML de resultados (gameover/marcador). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-CnyF77pX4QQ7nhXabNmTH+ZqOZXJQcJED1YypiEViJM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+     necesita el HTML de resultados (gameover/marcador). connect-src admite
+     blob:/data: porque GLTFLoader lee con fetch() las texturas embebidas en
+     los GLB (sin eso los soldados y las armas pierden sus texturas). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-CnyF77pX4QQ7nhXabNmTH+ZqOZXJQcJED1YypiEViJM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230a0e12'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23b8c9a0' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%23ff5030'/%3E%3Cpath d='M32 6v12M32 46v12M6 32h12M46 32h12' stroke='%23b8c9a0' stroke-width='4'/%3E%3C/svg%3E">
 <title>SHOTTER DE BARRIO — Operación Arena</title>
 <link rel="stylesheet" href="style.css">
@@ -116,6 +118,10 @@
       <button id="btn-help" class="btn">CÓMO JUGAR</button>
     </div>
     <div id="menu-footer">Three.js r170 · FPS arcade por oleadas · <span id="menu-best"></span></div>
+    <div id="menu-credits">Operador enemigo: «S.W.A.T. Operator» de
+      <a href="https://sketchfab.com/3d-models/swat-operator-9e82fabf26194896b5ad4a364d864eab" target="_blank" rel="noopener">jeandiz</a>
+      (carabina M4 de bobeer; equipo de ErhanMatur, Bzovius, SrGeneroso, shedmon, Albin y Mayess) ·
+      <a href="https://creativecommons.org/licenses/by/4.0/deed.es" target="_blank" rel="noopener">CC BY 4.0</a>, modificado</div>
   </div>
 </div>
 

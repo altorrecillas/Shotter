@@ -37,6 +37,8 @@ export function preloadModels() {
 }
 
 export function hasModel(name) { return !!templates[name]; }
+// la plantilla en sí (para procesar su geometría UNA vez para todos los clones)
+export function templateOf(name) { return templates[name] || null; }
 
 // Copia lista para insertar en la escena (comparte geometría y materiales).
 export function cloneModel(name, scale = 1) {

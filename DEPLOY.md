@@ -19,10 +19,9 @@ README.md
 
 - `juego.png` — captura de 1,8 MB que nadie referencia.
 - `docs/` — capturas y notas internas.
-- `tools_*.py`, `tools_modelview.html` — herramientas de desarrollo
-  (Blender, pruebas, capturas). No las carga el juego.
-- `__pycache__/` y las carpetas numeradas (`13/`, `14/`, …) — ya ignoradas
-  por git, no deberían llegar al servidor.
+- `tools_*.py`, `tools_modelview.html`, `tools_soldierview.html` — herramientas de
+  desarrollo (Blender, generador del soldado, pruebas, visores). No las carga el juego.
+- `__pycache__/` — caché de Python de las herramientas.
 - `.github/`, `.gitignore`, `DEPLOY.md` — administración del repo.
 
 Una forma sencilla de montar la carpeta de publicación:
@@ -38,6 +37,9 @@ rsync -a --delete index.html style.css LICENSE README.md src assets vendor \
   contexto seguro (localhost cuenta como seguro).
 - La CSP de `index.html` permite solo lo propio (`'self'` + data:/blob: para
   texturas). Si añades un recurso externo, la página lo bloqueará a propósito.
+- `connect-src` admite `blob:` y `data:` a propósito: GLTFLoader lee con
+  `fetch()` las texturas embebidas en los GLB. Si lo quitas, soldados y armas
+  se quedan sin texturas (la consola lo dice y las pruebas fallan).
 - El importmap de three es un script inline y la CSP lo autoriza por hash.
   **Si editas el importmap, la CSP dejará de cargar el juego**: recalcula el
   hash con un navegador (el error de consola dice cuál es el nuevo) o prueba

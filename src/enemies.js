@@ -1,11 +1,14 @@
 // Enemigos: bots humanoides con IA simple, animación y barras de vida.
-// El cuerpo usa el GLB de Blender (soldier.glb) con pivotes animables
-// (armL/armR/legL/legR) y respaldo procedural si el GLB no está disponible.
+// El cuerpo usa soldier.glb (tools_soldier.py): malla con esqueleto cuyos
+// huesos se llaman como los antiguos pivotes (armL/elbowL/legL/kneeL…), y
+// respaldo procedural si el GLB no está disponible.
 import * as THREE from "three";
 import { sfx } from "./audio.js";
-import { cloneModel, hasModel } from "./models.js";
+import { hasModel, templateOf } from "./models.js";
+import { isSoldierShared, makeSoldier } from "./soldier.js";
 import { mulberry32 } from "./world.js";
 import { resolveDifficulty } from "./settings.js";
+import { surfaceOf } from "./fx.js";
 
 const rng = mulberry32(20240);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -13,6 +16,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(),
   _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3();
 const _qYaw = new THREE.Quaternion(), _qFall = new THREE.Quaternion();
+const _MUZZLE_FALLBACK = new THREE.Vector3(0.12, 1.18, -0.85);
 
 // cono de linterna compartido (haz aditivo, mismo estilo que los de farola)
 let _flashGeo = null, _flashMat = null;
@@ -300,72 +304,62 @@ function buildDogMesh(fur) {
   return { group: g, parts, hitParts };
 }
 
-// soldado GLB (Blender): pivotes nombrados armL/armR/legL/legR, mallas
-// body/head/helmet. Los materiales se clonan por enemigo: el flash de daño
-// y el fundido de muerte no pueden afectar a los demás.
-function buildEnemyMeshGLB(color) {
-  const g = cloneModel("soldier");
-  const byName = (n) => g.getObjectByName(n);
-  // OJO: un nodo glTF con varias primitivas (varios materiales) se carga
-  // como Group con mallas hijas; las partes que se tocan como material
-  // (torso/cabeza para el flash de daño) deben ser mallas reales.
-  const realMesh = (node, matName) => {
-    let pick = null;
-    node.traverse((o) => {
-      if (!o.isMesh) return;
-      if (!pick) pick = o;
-      if (o.material.name === matName) pick = o;
-    });
-    return pick;
-  };
+// soldado con esqueleto (soldier.glb): equipo por clase. Cada kit tiñe el
+// uniforme (camuflaje en luminancia, camo = cuánto se ve) y el equipo
+// (portaplacas, casco, guantes, botas) y elige cabeza y arma (el operador
+// importado ignora camo y traduce cabeza y arma con los alias de su GLB:
+// "mask" = visión nocturna abatida, "goggles" = sin ella, M4 para todos). Operadores
+// oscuros, como los de la referencia; los fusileros pasan de negro (1-3) a
+// verde ranger (4-7) y gris urbano (8+), con algún negro siempre en la mezcla
+const KITS = {
+  rifle: [
+    [[0x2f3236, 0x1f2124, 0.25], [0x34373b, 0x24262a, 0.3], [0x2b2d30, 0x2a2c2f, 0.2]],
+    [[0x464c3d, 0x2c2f27, 0.55], [0x3f453a, 0x26282b, 0.5], [0x2f3236, 0x1f2124, 0.25]],
+    [[0x4a4d52, 0x1d1f22, 0.45], [0x3c3f44, 0x222428, 0.4], [0x2f3236, 0x1f2124, 0.25]],
+  ],
+  rusher: { cloth: 0x36383c, gear: 0x1c1d20, camo: 0.2, head: "goggles", gun: "smg" },
+  marksman: { cloth: 0x575843, gear: 0x3c3b2f, camo: 0.9, head: "goggles", gun: "dmr" },
+  breacher: { cloth: 0x5a5144, gear: 0x3a342c, camo: 0.5, head: "mask", gun: "shotgun" },
+  boss: { cloth: 0x55302b, gear: 0x1f1f22, camo: 0.35, head: "mask", gun: "carbine" },
+};
+// de noche el uniforme brilla tenue hacia un gris luna (el negro puro no se leería)
+const _NIGHT = new THREE.Color(0x6a7584);
+const _GOLD = new THREE.Color(0xc8a24a);
+function buildEnemyMeshGLB(type, wave, elite) {
+  let kit = KITS[type];
+  if (!kit || Array.isArray(kit)) {
+    const pal = KITS.rifle[Math.min(2, Math.floor((Math.max(1, wave) - 1) / 3))];
+    const [cloth, gear, camo] = pal[Math.floor(rng() * pal.length)];
+    kit = { cloth, gear, camo, head: rng() < 0.5 ? "mask" : "goggles", gun: "carbine" };
+  }
+  const s = makeSoldier(templateOf("soldier"), kit);
+  if (elite) {
+    // veterano: uniforme dorado (sin perder el camuflaje ni el equipo oscuro)
+    s.material.userData.tint.uCloth.value.lerp(_GOLD, 0.55);
+    s.material.userData.tint.uGear.value.lerp(_GOLD, 0.25);
+  }
+  const g = s.group;
+  const B = s.bone;
   const parts = {
-    torso: realMesh(byName("body"), "cloth"), vest: byName("body"),
-    head: realMesh(byName("head"), "skin"), helmet: byName("helmet"),
-    armL: byName("armL"), armR: byName("armR"),
-    elbowL: byName("elbowL"), elbowR: byName("elbowR"),
-    legL: byName("legL"), legR: byName("legR"),
-    kneeL: byName("kneeL"), kneeR: byName("kneeR"),
-    gun: byName("gun"),
+    torso: B("torso"), head: B("head"), hips: B("hips"),
+    armL: B("armL"), armR: B("armR"), elbowL: B("elbowL"), elbowR: B("elbowR"),
+    legL: B("legL"), legR: B("legR"), kneeL: B("kneeL"), kneeR: B("kneeR"),
+    gun: B("gun"),
+    // el reposo ya es la postura de tiro: la animación suma desplazamientos
+    readyRest: true, skinned: true, muzzle: s.muzzle,
   };
-
-  const owned = new Map();
-  g.traverse((o) => {
-    if (!o.isMesh) return;
-    o.castShadow = true;
-    const src = o.material;
-    let m = owned.get(src);
-    if (!m) {
-      m = src.clone();
-      owned.set(src, m);
-      // el uniforme base se tiñe con el color del enemigo; los parches de
-      // camuflaje (cloth2/cloth3) reciben variantes claras/oscuras del mismo
-      // color, así el soldado nunca se ve de un solo bloque pastoso
-      if (m.name === "cloth") m.color.set(color);
-      else if (m.name === "cloth2") m.color.set(color).lerp(new THREE.Color(0xffffff), 0.38);
-      else if (m.name === "cloth3") m.color.set(color).multiplyScalar(0.5);
-      // la piel varía por soldado (melonada, oliva, café…) para que ninguna
-      // cara se repita; el mapa de motas del GLB sigue multiplicando encima
-      else if (m.name === "skin") {
-        const tones = [0xc99a72, 0xa87850, 0x8a5f3e, 0x6e4a30, 0xd8b28e, 0x936848];
-        m.color.set(tones[Math.floor(rng() * tones.length)]);
-      }
-    }
-    o.material = m;
-  });
-
   addEnemyDecor(g, parts);
-
-  const hitParts = [
-    // el nodo entero, no una sola primitiva: un nodo glTF con varios
-    // materiales llega como varias mallas apiladas (cloth base + parches de
-    // camuflaje + chaleco) y todas tienen que parar la bala; registrando solo
-    // la primera, un tiro por encima de un parche o del chaleco atravesaba al
-    // soldado. Lo mismo con la cabeza (piel + vello + visera son primitivas)
-    [parts.vest, "body"],
-    [byName("head"), "head"], [parts.helmet, "head"],
-    [parts.armL, "limb"], [parts.armR, "limb"],
-    [parts.legL, "limb"], [parts.legR, "limb"],
-  ];
+  // fogonazo (que es también el origen del disparo) y brillo de la óptica
+  // cuelgan del hueso del arma: siguen el retroceso, la recarga y el balanceo.
+  // El grupo recién clonado está en el origen: su espacio es el del modelo
+  g.updateMatrixWorld(true);
+  const gunRest = parts.gun.getWorldPosition(new THREE.Vector3());
+  parts.gun.add(parts.flash);
+  parts.flash.position.copy(s.muzzle).sub(gunRest).add(new THREE.Vector3(0, 0, -0.04));
+  parts.glint = s.optic.clone().sub(gunRest);
+  parts.glintParent = parts.gun;
+  // cajas de impacto colgadas de los huesos (cabeza, torso, cadera, miembros)
+  const hitParts = s.hits.map((h) => [h, h.userData.part]);
   return { group: g, parts, hitParts };
 }
 
@@ -407,10 +401,19 @@ class Enemy {
       : BODY_COLORS[Math.floor(rng() * BODY_COLORS.length)]);
     const built = type === "dog"
       ? buildDogMesh(DOG_FUR[Math.floor(rng() * DOG_FUR.length)])
-      : hasModel("soldier") ? buildEnemyMeshGLB(color) : buildEnemyMesh(color);
+      : hasModel("soldier") ? buildEnemyMeshGLB(type, wave, elite) : buildEnemyMesh(color);
     this.dog = type === "dog";
     this.group = built.group;
     this.parts = built.parts;
+    // materiales propios del cuerpo (destello de impacto, furia, brillo
+    // nocturno): todos los de las mallas visibles salvo lentes y sombra
+    const mats = new Set();
+    this.group.traverse((o) => {
+      if (!o.isMesh || !o.visible || o === this.parts.blob || !o.material?.emissive) return;
+      if (/lens|glass/i.test(o.material.name || "")) return;
+      mats.add(o.material);
+    });
+    this.parts.mats = [...mats];
 
     // ajuste por dificultad (se lee al nacer cada bot)
     const D = resolveDifficulty();
@@ -502,7 +505,7 @@ class Enemy {
 
     // rifle distinto por clase (el nodo 'gun' del GLB): el tirador lleva
     // un cañón largo, el agresivo un arma corta
-    if (this.parts.gun) {
+    if (this.parts.gun && !this.parts.skinned) {
       const gs = type === "marksman" ? 1.35 : type === "rusher" ? 0.8
         : type === "breacher" ? 0.9 : 1;
       this.parts.gun.scale.setScalar(gs);
@@ -522,7 +525,7 @@ class Enemy {
     }
 
     // tinte dorado del uniforme del élite (los materiales ya son clones por enemigo)
-    if (this.elite) {
+    if (this.elite && !this.parts.skinned) {
       const gold = new THREE.Color(0xc8a24a);
       for (const m of this.hitMeshes) {
         if (m.userData.part === "head") continue; // la piel no se tiñe
@@ -534,8 +537,11 @@ class Enemy {
     // Geometría y material compartidos: el haz se ve aunque el foco real
     // lo lleven sólo los tres enemigos más cercanos (los gestiona el manager)
     this.flashCone = new THREE.Mesh(_flashConeGeo(), _flashConeMat());
-    this.flashCone.position.set(0.22, 1.15, -5.1); // ápice en la mano, base a 10 m
-    this.flashCone.rotation.x = -Math.PI / 2; // el ápice queda en la mano
+    // ápice en la boca del arma (o en la mano) y base a 10 m por delante:
+    // girado +90° en X el ápice (+Y del cono) queda hacia +Z, en el arma
+    const mz = this.parts.muzzle;
+    this.flashCone.position.set(mz ? mz.x : 0.22, mz ? mz.y - 0.02 : 1.15, (mz ? mz.z : -0.1) - 5);
+    this.flashCone.rotation.x = Math.PI / 2;
     this.flashCone.visible = false;
     this.flashCone.renderOrder = 5;
     this.group.add(this.flashCone);
@@ -570,8 +576,7 @@ class Enemy {
       // si caía con el flash de impacto encendido, nadie lo apagaría: el
       // cadáver se quedaría rojo hasta hundirse
       this.hitFlash = 0;
-      this.parts.torso.material.emissive?.setHex(this.enraged ? 0x551010 : 0x000000);
-      this.parts.head.material?.emissive?.setHex(0x000000);
+      this._emissive(null);
       if (this.dog) sfx.dogDeath(); // el perro se queja al caer
       else if (!this.boss) sfx.deathCry(); // el soldado cae con un grito ahogado
       // caída mortal: dirección y eje aleatorios (cuerpo hacia el frente o
@@ -581,9 +586,20 @@ class Enemy {
       this.fallSign = rng() > 0.5 ? 1 : -1;
       // pose flácida: cada extremidad se relaja hacia un ángulo aleatorio
       this.slump = {};
-      for (const k of ["armL", "armR", "elbowL", "elbowR", "legL", "legR", "kneeL", "kneeR"]) {
-        const p = this.parts[k];
-        if (p) this.slump[k] = { x0: p.rotation.x, z0: p.rotation.z, x: p.rotation.x + (rng() - 0.5) * 1.1, z: p.rotation.z + (rng() - 0.5) * 1.7 };
+      if (this.parts.skinned) {
+        // soldado con esqueleto: el arma cuelga del torso y las manos la
+        // abrazan; cae agarrado a ella y solo se relajan las piernas
+        for (const k of ["legL", "legR", "kneeL", "kneeR"]) {
+          const p = this.parts[k], knee = k.startsWith("knee");
+          this.slump[k] = { x0: p.rotation.x, z0: p.rotation.z,
+            x: p.rotation.x + (knee ? -0.15 - rng() * 0.75 : (rng() - 0.5) * 0.8),
+            z: p.rotation.z + (knee ? 0 : (rng() - 0.5) * 0.5) };
+        }
+      } else {
+        for (const k of ["armL", "armR", "elbowL", "elbowR", "legL", "legR", "kneeL", "kneeR"]) {
+          const p = this.parts[k];
+          if (p) this.slump[k] = { x0: p.rotation.x, z0: p.rotation.z, x: p.rotation.x + (rng() - 0.5) * 1.1, z: p.rotation.z + (rng() - 0.5) * 1.7 };
+        }
       }
       this.dustDone = false;
       this.bar.bg.visible = false;
@@ -639,12 +655,14 @@ class Enemy {
         // hundirse y desaparecer (los cadáveres yacen un buen rato)
         const k = Math.min(1, (this.dying - 4.2) / 1.6);
         this.group.position.y = -0.1 - k * 1.6;
-        (this.parts.torso.material).transparent = true;
         // el cono de la linterna y la sombra comparten material/geometría con
-        // los vivos: desvanecerlos aquí los apagaba a todos
+        // los vivos: desvanecerlos aquí los apagaba a todos (las cajas de
+        // impacto, invisibles, también comparten material)
         this.group.traverse((o) => {
-          if (!(o.isMesh || o.isSprite)) return;
+          if (!(o.isMesh || o.isSprite) || !o.visible) return;
           if (o === this.flashCone || o === this.parts.blob || !o.material) return;
+          // el fogonazo y el brillo de la óptica no se «encienden» al desvanecer
+          if (o === this.parts.flash || o === this.glint) return;
           o.material.transparent = true; o.material.opacity = 1 - k;
         });
         if (k >= 1) return false; // eliminar
@@ -747,7 +765,8 @@ class Enemy {
     this.pos.z = THREE.MathUtils.clamp(this.pos.z, -world.limit, world.limit);
 
     // --- orientación ---
-    const targetYaw = Math.atan2(toPlayer.x, toPlayer.z);
+    // el modelo mira a -Z: es -Z (no +Z) lo que debe apuntar al jugador
+    const targetYaw = Math.atan2(-toPlayer.x, -toPlayer.z);
     let dy = targetYaw - this.group.rotation.y;
     while (dy > Math.PI) dy -= Math.PI * 2;
     while (dy < -Math.PI) dy += Math.PI * 2;
@@ -797,7 +816,29 @@ class Enemy {
     // (el retroceso sube el cañón) y la respiración mueve el apoyo izquierdo
     this.armKick = Math.max(0, (this.armKick || 0) - dt * 9);
     const breathe = Math.sin(performance.now() * 0.0016) * 0.02;
-    if (!this.dog) {
+    if (!this.dog && this.parts.readyRest) {
+      // soldado con esqueleto: el reposo YA es la postura de tiro (culata al
+      // hombro); aquí solo se suman el retroceso, la respiración y el golpe
+      // El hueso del arma pivota en la empuñadura, que sujeta la mano
+      // derecha: el arma gira ahí y el brazo izquierdo la acompaña
+      const P = this.parts, k = this.armKick, sg = this._swing;
+      P.armL.rotation.set(-sw * 0.03 * mv + breathe + k * 0.03 - sg * 0.3, 0, 0);
+      P.armR.rotation.set(k * 0.02, 0, 0);
+      P.elbowL.rotation.set(breathe * 0.5, 0, 0);
+      P.elbowR.rotation.set(0, 0, 0);
+      // el cañón sube con cada disparo; el culatazo lo baja y lo adelanta
+      P.gun.rotation.set(k * 0.05 - sg * 0.55, sg * 0.2, 0);
+      P.torso.rotation.y += sg * 0.5;
+      this.reloadK = (this.reloadK || 0) + ((this.reloadT > 0 ? 1 : 0) - (this.reloadK || 0)) * Math.min(1, dt * 8);
+      if (this.reloadK > 0.01) {
+        // recarga: el arma baja y la mano izquierda va al cargador
+        const rk = this.reloadK;
+        const jig = Math.sin(performance.now() * 0.02) * 0.08 * rk;
+        P.gun.rotation.x -= rk * 0.32;
+        P.armL.rotation.x -= rk * 0.42;
+        P.elbowL.rotation.x += rk * 0.5 + jig;
+      }
+    } else if (!this.dog) {
       // pose de "listo": codos pegados al cuerpo, manos juntas sobre el guardamanos
       this.parts.armL.rotation.x = 0.95 - sw * 0.06 * mv + breathe + this.armKick * 0.10;
       this.parts.armR.rotation.x = 0.85 + this.armKick * 0.35 - this._swing * 1.15;
@@ -818,8 +859,6 @@ class Enemy {
         this.parts.armL.rotation.x += rk * 0.55 + jig;
         this.parts.armR.rotation.x += rk * 0.45;
         this.parts.elbowL && (this.parts.elbowL.rotation.x += rk * 0.5);
-        this.parts.torso.rotation.x += rk * 0.16;
-        if (this.parts.head) this.parts.head.rotation.x += rk * 0.4; // mira el cargador
       }
     } else if (this.lungeT > 0) {
       // embestida: el perro se estira hacia delante al morder (el ángulo se
@@ -833,13 +872,16 @@ class Enemy {
     const fl = this.flinchT > 0 ? this.flinchT / 0.18 : 0;
     const lunge = this._lunge || 0;
     this._lunge = 0;
-    this.parts.torso.rotation.x = -fl * 0.35 - lunge * 0.55;
+    this.parts.torso.rotation.x = -fl * 0.35 - lunge * 0.55
+      - (this.reloadK || 0) * (this.parts.readyRest ? 0.08 : 0.16);
     // la cabeza sigue al jugador arriba/abajo
     if (this.parts.head) {
       const hdx = Math.hypot(toPlayer.x, toPlayer.z);
       const hp = Math.atan2((player.pos.y + 0.6) - 1.6, hdx);
-      this.headPitch = (this.headPitch || 0) + (THREE.MathUtils.clamp(-hp, -0.5, 0.5) - (this.headPitch || 0)) * Math.min(1, dt * 5);
-      this.parts.head.rotation.x = this.headPitch - fl * 0.3 - (this.dog ? lunge * 0.5 : 0);
+      // +X levanta la cara (el modelo mira a -Z): sube la vista si el jugador está más alto
+      this.headPitch = (this.headPitch || 0) + (THREE.MathUtils.clamp(hp, -0.5, 0.5) - (this.headPitch || 0)) * Math.min(1, dt * 5);
+      this.parts.head.rotation.x = this.headPitch - fl * 0.3 - (this.dog ? lunge * 0.5 : 0)
+        - (this.reloadK || 0) * 0.4;
       // mirada viva: retardo del giro + ojeo aleatorio cuando está quieto
       this.idleScanT = (this.idleScanT || 0) - dt;
       if (this.idleScanT <= 0) {
@@ -880,8 +922,7 @@ class Enemy {
         this.enraged = true;
         this.speed *= 1.5;
         this.T = { ...this.T, burstMin: this.T.burstMin + 2 };
-        this.parts.torso.material.emissive?.setHex(0x551010);
-        this.parts.vest.traverse?.((o) => o.material?.emissive?.setHex?.(0x330b0b));
+        this._emissive(null); // furia: el cuerpo arde en rojo
         sfx.bossroar();
         this.manager.onEnrage?.();
       }
@@ -941,11 +982,14 @@ class Enemy {
           color: 0xfff2c0, transparent: true, depthWrite: false,
         }));
         this.glint.scale.setScalar(0.14);
-        this.group.add(this.glint);
+        (this.parts.glintParent || this.group).add(this.glint);
       }
       const on = this.glintT > 0 && (performance.now() % 160) < 110;
       this.glint.visible = on;
-      if (on) this.glint.position.set(0.18, 1.22, -0.75);
+      if (on) {
+        if (this.parts.glint) this.glint.position.copy(this.parts.glint);
+        else this.glint.position.set(0.18, 1.22, -0.75);
+      }
       if (this.glintT <= 0) this.glint.visible = false;
     }
 
@@ -953,10 +997,7 @@ class Enemy {
     // (si la hay) en vez de negro
     if (this.hitFlash > 0) {
       this.hitFlash -= dt;
-      const on = this.hitFlash > 0;
-      this.parts.torso.material.emissive?.setHex(
-        on ? 0x661111 : (this.enraged ? 0x551010 : 0x000000));
-      this.parts.head.material?.emissive?.setHex(on ? 0x661111 : 0x000000);
+      this._emissive(this.hitFlash > 0 ? 0x661111 : null);
     }
 
     // fogonazo
@@ -1025,9 +1066,24 @@ class Enemy {
     return hits.length === 0;
   }
 
+  // emisivo de todo el cuerpo: destello de impacto (hex), furia del jefe o,
+  // si no, el recorte nocturno con el color del uniforme. La intensidad se
+  // fija aquí: con el brillo nocturno a 0 (de día) el destello no se veía
+  _emissive(flashHex) {
+    const nk = this.manager._nightK || 0;
+    for (const m of this.parts.mats || []) {
+      if (flashHex != null) { m.emissive.setHex(flashHex); m.emissiveIntensity = 1; continue; }
+      if (this.enraged) { m.emissive.setHex(0x551010); m.emissiveIntensity = 1; continue; }
+      const t = m.userData.tint;
+      m.emissive.copy(t ? t.uCloth.value : m.color).lerp(_NIGHT, t ? 0.6 : 0);
+      m.emissiveIntensity = nk * 0.55;
+    }
+  }
+
   _shootAt(player, camera, dist) {
-    const muzzleLocal = new THREE.Vector3(0.12, 1.18, -0.85);
-    const muzzle = muzzleLocal.clone().applyMatrix4(this.group.matrixWorld);
+    const muzzle = this.parts.skinned
+      ? this.parts.flash.getWorldPosition(new THREE.Vector3())
+      : (this.parts.muzzle || _MUZZLE_FALLBACK).clone().applyMatrix4(this.group.matrixWorld);
     this.parts.flash.material.opacity = 1;
     this.armKick = 1; // sube el cañón con el disparo
 
@@ -1084,7 +1140,7 @@ class Enemy {
           this.manager.onBarrelHit(ud0.barrel, pellets > 1 ? 4 : 12);
         }
         const n = hits.length && hits[0].face ? hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld) : dir.clone().negate();
-        this.manager.fx.impact(endPoint, n, "world");
+        this.manager.fx.impact(endPoint, n, hits.length ? surfaceOf(hits[0]) : "concrete");
       }
     }
     this.manager.fx.smoke(muzzle, 0.22);
@@ -1111,7 +1167,8 @@ class Enemy {
       }
       if (o.material !== undefined) {
         const mats = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of mats) if (!sharedMat.has(m)) m.dispose?.();
+        // el material de las cajas de impacto es uno para todos los soldados
+        for (const m of mats) if (!sharedMat.has(m) && !isSoldierShared(m)) m.dispose?.();
       }
     });
   }
@@ -1187,17 +1244,8 @@ export class EnemyManager {
 
   _applyNight(e) {
     if (e.flashCone) e.flashCone.visible = this._nightK > 0.3 && e.alive;
-    if (!e._nights) {
-      e._nights = [];
-      e.group.traverse((o) => {
-        if (!o.isMesh || !o.material || !o.material.emissive) return;
-        const m = o.material;
-        if (/lens|glass/i.test(m.name || "")) return;
-        m.emissive.copy(m.color); // el brillo sigue el tinte del uniforme
-        e._nights.push(m);
-      });
-    }
-    for (const m of e._nights) m.emissiveIntensity = this._nightK * 0.55;
+    e._nights = e.parts.mats; // el brillo sigue el tinte del uniforme
+    if (!(e.hitFlash > 0)) e._emissive(null);
   }
 
   get alive() { return this.enemies.filter((e) => e.alive).length; }
@@ -1370,7 +1418,7 @@ export class EnemyManager {
         const it = near[i];
         if (it) {
           const ry = it.e.group.rotation.y;
-          s.position.set(it.e.pos.x, 1.25, it.e.pos.z);
+          s.position.set(it.e.pos.x, it.e.parts.muzzle ? 1.45 : 1.25, it.e.pos.z);
           s.target.position.set(
             it.e.pos.x - Math.sin(ry) * 12, 0.2, it.e.pos.z - Math.cos(ry) * 12
           );

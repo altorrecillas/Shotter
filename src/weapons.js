@@ -4,6 +4,9 @@ import * as THREE from "three";
 import { sfx } from "./audio.js";
 import { cloneModel } from "./models.js";
 import { settings } from "./settings.js";
+import { surfaceOf } from "./fx.js";
+
+let _surfSndT = 0; // un sonido de superficie cada 40 ms como mucho (escopeta, LMG)
 
 // scratch del viewmodel: sin Vector3 ni closures nuevas por frame
 const _wp = new THREE.Vector3();
@@ -661,6 +664,7 @@ export class Weapon {
       this._magOut = false;
       const wp = new THREE.Vector3();
       this.magMeshes[0].getWorldPosition(wp);
+      this.vmToWorld?.(wp); // el arma se dibuja con su propia cámara (main.js)
       const dir = new THREE.Vector3();
       this.vm.group.getWorldDirection(dir); // -Z: hacia el cañón
       // impulso hacia delante para que caiga visible frente al jugador
@@ -703,7 +707,7 @@ export class Weapon {
     const baseFov = settings.fov || 75;
     const hipFov = baseFov + (player.sprint ? 6 : 0);
     const zoom = Math.max(this.def.adsZoom ?? 23, baseFov - 55);
-    const targetFov = THREE.MathUtils.lerp(hipFov, baseFov - zoom, this.adsT);
+    const targetFov = THREE.MathUtils.lerp(hipFov, Math.max(12, baseFov - zoom), this.adsT);
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
       camera.updateProjectionMatrix();
@@ -882,6 +886,9 @@ export class Weapon {
     const up = new THREE.Vector3().crossVectors(right, baseDir).normalize();
     const muzzle = new THREE.Vector3();
     this.vm.flash.getWorldPosition(muzzle);
+    // el arma se dibuja con su propia cámara/FOV: la boca se reproyecta para
+    // que trazadora y humo salgan del cañón que se VE (main.js, vmToWorld)
+    this.vmToWorld?.(muzzle);
 
     // acumula daño por enemigo (varios perdigones pueden dar al mismo)
     const dmgByEnemy = new Map();
@@ -920,13 +927,19 @@ export class Weapon {
         } else if (ud.lamp && !ud.lamp.fallen && this.onLampHit) {
           this.onLampHit(ud.lamp); // la farola se descarga a chispas y cae
         }
-        this.fx.impact(endPoint, normal, ud.enemy ? "flesh" : "world");
+        const surf = ud.enemy ? "flesh" : surfaceOf(h);
+        this.fx.impact(endPoint, normal, surf);
+        if (!ud.enemy) {
+          const now = performance.now();
+          if (now - _surfSndT > 40) { _surfSndT = now; sfx.surfaceHit(surf, h.distance); }
+        }
       }
       // trazadora (no todas las perdigallas para no saturar)
       if (pellets === 1 || p % 2 === 0) this.fx.tracer(muzzle, endPoint, this.def.id === "shotgun" ? 0xffc070 : 0xffd980);
     }
 
-    this.fx.smoke(muzzle, this.def.id === "shotgun" ? 0.5 : 0.3);
+    // el humo nace un palmo por delante: el arma va en su pase, encima del mundo
+    this.fx.smoke(muzzle.clone().addScaledVector(baseDir, 0.25), this.def.id === "shotgun" ? 0.5 : 0.3);
     // casquillo
     const eject = origin.clone().addScaledVector(baseDir, 0.4).addScaledVector(right, 0.12);
     eject.y -= 0.12;

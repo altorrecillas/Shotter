@@ -1,13 +1,16 @@
 # SHOTTER DE BARRIO — Operación Arena
 
-![CI](https://img.shields.io/badge/tests-91%2F91%20passing-brightgreen)
+![CI](https://img.shields.io/badge/tests-95%2F95%20passing-brightgreen)
 ![Three.js](https://img.shields.io/badge/three.js-r170-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 FPS arcade por oleadas hecho con **Three.js r170**. Sin dependencias más allá del propio Three.js
-(vendido local en `vendor/`). Los **modelos 3D heroicos** (armas, granada, botín y soldados) están
-**modelados en Blender** y exportados como GLB; texturas y sonidos son procedurales, así que el
-juego funciona sin conexión y pesa ~2.5 MB.
+(vendido local en `vendor/`). Los **modelos 3D heroicos** (armas, granada y botín) están
+**modelados en Blender** y exportados como GLB; el **soldado enemigo** es un operador realista con
+licencia CC BY (ver [Créditos](#créditos)) que una herramienta propia en Python pone en postura de
+tiro y adapta al juego (`tools_import_soldier.py`; `tools_soldier.py` genera la alternativa
+procedural). El resto de texturas y los sonidos son procedurales, así que el juego funciona sin
+conexión.
 
 ![Combate](docs/screenshots/combate.png)
 
@@ -32,10 +35,9 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 ### Combate
 - **Menú cinematográfico**: el barrio se ve en vivo detrás del menú con un fly-by
   a nivel de calle por la avenida principal.
-- **Soldados con carácter**: cara descubierta (ojos, cejas, nariz y boca), tonos
-  de piel y de uniforme irrepetibles, texturas de tejido y nylon en Blender,
-  estatura y ritmo propios, cabeza que sigue con retardo, ojeo en reposo,
-  pisadas audibles, gruñidos, culatazazo a quemarropa y aturdimiento por headshot.
+- **Soldados con carácter**: uniforme y equipo teñidos por clase, estatura y ritmo
+  propios, cabeza que sigue con retardo, ojeo en reposo, pisadas audibles,
+  gruñidos, culatazo a quemarropa y aturdimiento por headshot.
 - **Cinco armas** con modelos 3D en primera persona: rifle AR-15 «Víbora» (automático, 30+100),
   escopeta M-870 «Demónio» (8 perdigones, letal de cerca), SMG «Vespa» (26+90, cadencia
   brutal), el francotirador SR-9 «Cuévano» (cerrojo de 5, daño 95 y headshot ×3) y la
@@ -54,15 +56,13 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   enemigos y jugador, dejan quemadura y **detonan a los barriles vecinos** (efecto cadena).
 
 ### Enemigos (4 clases + perro + jefe)
-- Soldados **modelados en Blender** con equipo táctil detallado: casco balístico con raíles,
-  shroud de NVG y bolsa trasera, gafas con correa, headset con micrófono, chaleco de placas
-  modulares con webbing MOLLE, bolsas de cargador y granadas, botiquín IFAK, mochila con rollo,
-  radio con LED, capucha, rodilleras y botas con cordones. **Codos y rodillas articulados**: la
-  marcha flexa la rodilla en la fase de recojo, los codos sostienen el rifle delante del pecho y
-  el torso contra-rota al caminar.
-- **Camuflaje por capas**: el uniforme base se tiñe por enemigo y dos tonos de parche (claro y
-  oscuro) reciben variantes del mismo color — nada de bloques pastosos. De noche el uniforme
-  lleva un **emisivo tenue** que lo mantiene legible en la oscuridad.
+- **Operadores realistas**: casco balístico con visión nocturna abatida, pasamontañas, cascos
+  auditivos, portaplacas con portacargadores, guantes y botas, y carabina M4 con visor
+  holográfico y láser. Esqueleto de 12 huesos en postura de tiro: **codos y rodillas
+  articulados**, la marcha flexa la rodilla en la fase de recojo y el torso contra-rota al caminar.
+- **Tinte por clase** sobre texturas fotográficas: el tejido, las costuras y el desgaste se
+  conservan y solo cambia el color del uniforme y del equipo. De noche el uniforme lleva un
+  **emisivo tenue** que lo mantiene legible en la oscuridad.
 - **Rifle**: equilibrado, avanza y hostiga en strafe.
 - **Agresivo** (rojo): rápido, baja vida, entra a quemarropa con ráfagas largas.
 - **Tirador** (verde): lento, precisión alta, dispara a 80 m, daño pesado.
@@ -103,7 +103,42 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **Escenario de combate**: vallas de hormigón jersey, nidos de sacos, vallas de malla con
   pulgueras y palets como cobertura real (con colisión), más basura callejera — contenedores,
   bolsas, cartones y papeles — pegada a las aceras.
-- Post-procesado: bloom, MSAA 4×, SMAA y **gradado cinematográfico** (viñeta + grano + split-toning).
+- Post-procesado: **oclusión ambiental GTAO** (alta/extrema, solo el mundo: el arma no se
+  oscurece), bloom, MSAA 4×, SMAA, tone mapping **AgX** y **gradado cinematográfico** frío y
+  contenido (viñeta + grano + split-toning, contraste y saturación moderados).
+- **Desgaste procedural** (`src/weathering.js`) en espacio de mundo sobre fachadas, hormigón,
+  asfalto, metal y madera: variación de tono a gran escala, manchas de humedad, base de los muros
+  ennegrecida, chorretones de lluvia y de óxido, **chorretones bajo cada alféizar** alineados con
+  las ventanas, y polvo sobre las caras que miran al cielo. Lo sucio sube la rugosidad. Las
+  fachadas tienen UV a escala real (las ventanas miden lo mismo en un bloque de 4 m que en uno de 12).
+- **Superficie de las armas** (`src/gunsurface.js`): **bisel simulado** en cada arista viva
+  (al cargar se calculan las distancias a los filos y el sombreado los redondea ~3 mm, así que
+  los cantos atrapan la luz como metal mecanizado), **cantos con la pintura saltada**, metal en
+  negro neutro (antes azulado), micro-relieve según material (metal cepillado, polímero
+  punteado, trama en guantes y correas) y variación de rugosidad. Guantes y mangas reciben un
+  bisel ancho: las cajas se leen como ropa acolchada.
+  Una luz de estudio propia del arma, fija respecto a la vista, saca los cantos de día y de noche.
+  En calidad baja (móvil) el arma conserva bisel y cantos pero sin micro-relieve y el desgaste
+  del mundo prescinde de humedad y salpicaduras.
+- **Sombras del sol** con encuadre ceñido, adelantado hacia donde mira el jugador y fijado a la
+  rejilla de texeles: más nítidas (~6 cm por texel en alta) y sin «hervir» al caminar.
+- **Soldados enemigos de operaciones especiales** (`src/soldier.js`): un operador de calidad
+  fotográfica (modelo CC BY, ver [Créditos](#créditos)) importado con `tools_import_soldier.py`,
+  ~33 k triángulos por soldado en tres mallas (cuerpo, visión nocturna y fusil) ya en postura de
+  tiro: culata en el hueco del hombro, ojo derecho tras el visor holográfico, cabeza sobre la
+  culata, torso perfilado y las manos con el agarre original del modelo gracias a cinemática
+  inversa en los brazos. Texturas en un atlas de 2048 px (albedo, normales y rugosidad con
+  oclusión ambiental horneada) y un tinte por enemigo: **operadores negros** como en la
+  referencia, verde ranger y gris urbano en oleadas altas, oliva para el tirador, coyote para el
+  escopetero y granate para el jefe; escopeteros, jefes y la mitad de los fusileros llevan la
+  visión nocturna abatida sobre el casco. Los impactos van contra cajas invisibles colgadas de
+  los huesos (cabeza, torso, cadera y miembros). La alternativa procedural de `tools_soldier.py`
+  (máscara antigás M50 o gafas, y un arma por clase) usa el mismo formato.
+- **Horizonte con ventanas** (shader en metros reales de cada bloque) y luces encendidas de
+  noche; **charcos de agua** de verdad (oscuros, con Fresnel y borde irregular); **pasos de
+  cebra con la pintura gastada** por las rodadas; hierba seca de tonos apagados.
+- El reflejo del entorno (cielo de día) se atenúa de noche, y la curva de contraste se relaja
+  para que las calles oscuras sigan siendo jugables.
 - Polvo ambiental, polvo al esprintar, humo de disparo, trazadoras, decals, hitmarkers.
 - **HUD táctico**: radar que **rota con el jugador y atenúa a los enemigos tras muros**
   (línea de visión), **brújula** con ticks y cardinales, indicador de dirección de daño,
@@ -111,6 +146,11 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **Audio 100% procedural** (WebAudio) con **panorama espacial**: los disparos enemigos se mueven
   según su posición relativa a ti y se amortiguan con la distancia.
 - Indicador de **dirección de daño**, FOV dinámico al esprintar, roll al strafear, respiración del arma.
+- **Arma en pase propio** (viewmodel): se dibuja sobre una profundidad limpia, así que el cañón
+  nunca atraviesa paredes ni sacos; tiene su propio FOV (con el campo de visión a 100° conserva
+  su tamaño) y una luz de relleno nocturna para que no sea una silueta negra de noche.
+- **Impactos por superficie**: chispas y tañido con rebote en metal, astillas y golpe seco en
+  madera, penacho de tierra en suelo y sacos, polvo gris en hormigón, destellos en cristal.
 
 ### Móvil
 - Joystick (fijo o dinámico) + zona de mirada + 9 botones: DISPARAR, APUNTAR, SALTAR, RECARGA,
@@ -177,7 +217,22 @@ Tres niveles seleccionables en Ajustes (persisten):
 
 ### Calidad gráfica
 Perfiles *automática / baja / media / alta / extrema* (sombras 1–4K, bloom, MSAA, SMAA, resolución
-50–150 % ajustable). La automática elige según hardware.
+50–150 % ajustable). La automática elige según hardware. Las sombras y la niebla se aplican en
+caliente al cambiar de perfil (sin recargar).
+
+### Rendimiento
+La geometría quieta del barrio (~2.600 mallas) se **fusiona por material al arrancar**
+(`src/batch.js`): de ~3.300 llamadas de dibujo por frame a ~420 en alta (más ~300 del pase de
+oclusión ambiental) y ~240 en baja. Las mallas
+originales siguen siendo los objetivos de los raycasts (balas, visión de la IA), así que la
+jugabilidad no cambia. Lo que se mueve (farolas, barriles, coches, gatos, neones...) queda fuera.
+En desarrollo, si algún código intenta mover una malla ya fusionada, sale un `console.error`
+que hace fallar las pruebas: márcala con `userData.dynamic = true`. `?nobatch` (solo en dev)
+desactiva el agrupado para comparar.
+
+Los shaders del mundo y del arma se **precompilan durante la pantalla de carga**
+(`renderer.compileAsync`, en paralelo donde el driver lo permite): el menú ya no arranca con un
+tirón mientras el primer fotograma compila todo.
 
 ## Modelos 3D (Blender)
 
@@ -187,10 +242,50 @@ Los GLB de `assets/` se generan con un script headless de Blender 4.3:
 blender --background --python tools_blender_models.py
 ```
 
-Genera `rifle.glb`, `shotgun.glb`, `grenade.glb`, `ammo.glb`, `medkit.glb` y `soldier.glb`
+Genera `rifle.glb`, `shotgun.glb`, `grenade.glb`, `ammo.glb` y `medkit.glb`
 (convención: metros, cañón hacia −Z, +Y arriba). El juego los carga con `GLTFLoader`
 (`src/models.js`) y **si un GLB falta cae a geometría procedural** sin errores.
 `tools_modelview.html?m=<nombre>&a=<ángulo>` sirve de visor para comprobación visual.
+
+### Soldado enemigo (sin Blender)
+
+`soldier.glb` sale de una de dos herramientas en Python puro (numpy, scipy y Pillow) con el mismo
+formato de salida. La que usa el juego importa el operador CC BY de los [Créditos](#créditos)
+(descargable sin cuenta desde la réplica de Objaverse):
+
+```sh
+curl -L -o /tmp/swat_operator.glb \
+  https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-132/9e82fabf26194896b5ad4a364d864eab.glb
+python3 -I tools_import_soldier.py /tmp/swat_operator.glb   # ~1 min; IMPORT_FAST=1 para ajustar la postura
+```
+
+Toma un fotograma de la animación de reposo del modelo como agarre de referencia, gira el tronco,
+el cuello y la cabeza hasta que el ojo derecho mira por el visor con la culata en el hombro,
+resuelve los brazos por cinemática inversa para que las manos conserven ese agarre y hornea la
+postura repartiendo los 66 huesos de Mixamo entre los 12 del juego. Después reduce polígonos con
+`tools_meshsimplify.py` (colapso de aristas por cuádricas que respeta costuras de UV y pesos),
+junta las 15 texturas en un atlas de 2048 px con el formato de abajo (el metal del arma pasa a
+dieléctrico, la tela se vuelve mate y los parches con insignias reales se sustituyen por velcro
+liso) y hornea la oclusión ambiental. `tools_gltf.py` lee y escribe los GLB.
+
+La alternativa procedural la escribe `tools_soldier.py`:
+
+```sh
+python3 tools_soldier.py          # ~1-2 min; SOLDIER_ATLAS=1024 para un atlas ligero (~2.7 MB)
+```
+
+Modela con parches paramétricos (barridos de superelipses, cajas redondeadas, elipsoides, tornos)
+ya en postura de tiro, pesa los vértices a 12 huesos con los nombres de los antiguos pivotes
+(`armL`, `elbowL`, `legL`, `kneeL`, `torso`, `head`, `gun`…) y hornea un atlas de 2048 px
+(~690 px/m, GLB de ~4.8 MB):
+albedo con el camuflaje en luminancia, normales (glTF), y ORM con oclusión por trazado de rayos
+en rejilla de vóxeles, rugosidad y en el canal B el código de tinte (uniforme, equipo, metal).
+Las variantes de cabeza y de arma van como mallas aparte y `src/soldier.js` deja solo las del
+enemigo (el GLB puede traer alias: el importado cambia máscara/gafas por visión nocturna sí/no y
+da el M4 a todas las clases). Las cajas de impacto, la boca del arma y la óptica viajan en `extras` del nodo raíz.
+`tools_soldierview.html?head=mask&gun=dmr&cloth=2f3236&gear=1f2124&camo=0.25&pose=walk` lo
+muestra con la luz del juego; `&kits=…;…` compara varios equipos lado a lado y `&hits=1`
+enseña las cajas de impacto.
 
 ## Controles
 
@@ -212,10 +307,15 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **91 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **95 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **carrera (XP y rango)**, daño, pausa, game over, ajustes, calidad, y en móvil emulado:
-los 8 botones, joystick, mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
+los 8 botones, joystick, mirada por arrastre, editor de layout y persistencia; además el presupuesto
+de draw calls, el agrupado estático, las superficies de impacto y las sombras en caliente. Las esperas
+van en **tiempo de juego** (`__SHOTTER__.playTime`) o en fotogramas reales, no de reloj: en
+máquinas lentas el render por software va a 1–5 fps y el resultado no cambia. Cualquier
+`console.error` hace fallar la suite.
+CI en GitHub Actions incluida.
 
 ```sh
 pip install playwright && python -m playwright install chromium
@@ -223,23 +323,27 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **91/91 en verde**, 0 errores de consola.
+Estado: **95/95 en verde**, 0 errores de consola.
 
 ## Estructura
 
 ```
 index.html               interfaz, menús y HUD
 style.css                estilos
-assets/                  GLB modelados en Blender (armas, granada, botín, soldado)
+assets/                  GLB (armas, granada y botín de Blender; soldado de tools_soldier.py)
 src/main.js              bucle, oleadas, menús, calidad, post-procesado
 src/models.js            carga de GLB con respaldo procedural
 src/sky.js               cielo procedural con nubes + entorno PBR
 src/player.js            movimiento, colisiones, cámara, vida
 src/weapons.js           rifle + escopeta, hitscan, ADS, WeaponManager
 src/grenades.js          granadas con física y explosión
-src/enemies.js           3 clases de bots con IA (cuerpos GLB)
+src/enemies.js           clases de bots con IA, animación y equipos por clase
+src/soldier.js           soldado con esqueleto: tinte, variantes y cajas de impacto
 src/pickups.js           botín (munición / vida)
 src/world.js             mapa procedural detallado
+src/batch.js             agrupado estático de la geometría quieta (rendimiento)
+src/weathering.js        desgaste procedural en espacio de mundo (suciedad, chorretones)
+src/gunsurface.js        micro-relieve y desgaste de los materiales de las armas
 src/fx.js                partículas, explosiones, polvo, casquillos
 src/touch.js             controles táctiles personalizables + editor
 src/hud.js               radar, killfeed, dirección de daño, banners
@@ -247,11 +351,27 @@ src/audio.js             sonido procedural espacializado
 src/settings.js          ajustes persistentes y perfiles de calidad
 vendor/                  three.js r170 + addons
 tools_blender_models.py  generador headless de los GLB (Blender 4.3)
+tools_import_soldier.py  importador del operador enemigo (postura, atlas, Python puro)
+tools_soldier.py         generador procedural alternativo del soldado (Python puro)
+tools_meshsimplify.py    reducción de polígonos por cuádricas (numpy)
+tools_gltf.py            lectura y escritura mínima de GLB
 tools_modelview.html     visor de los GLB para comprobación visual
-tools_test.py            batería de pruebas Playwright (77 checks)
+tools_soldierview.html   visor del soldado (equipos, poses, cajas de impacto)
+tools_test.py            batería de pruebas Playwright (95 checks)
 .github/workflows/       CI de pruebas
 ```
 
 ## Licencia
 
 MIT — ver [LICENSE](LICENSE). Three.js es MIT © sus autores.
+
+## Créditos
+
+El soldado enemigo (`assets/soldier.glb`) es una obra derivada, con licencia
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es), de
+[«S.W.A.T. Operator»](https://sketchfab.com/3d-models/swat-operator-9e82fabf26194896b5ad4a364d864eab)
+de **jeandiz** (Mateusz Woliński), que a su vez usa la carabina M4 de **bobeer** (CC BY) y piezas
+de ropa y equipo compartidas por **ErhanMatur, Bzovius, SrGeneroso, shedmon, Albin y Mayess**.
+Cambios: postura de tiro, esqueleto reducido a 12 huesos, menos polígonos, texturas reunidas en
+un atlas con oclusión horneada y tela mate, metal del arma convertido a dieléctrico y parches con
+insignias sustituidos por velcro liso. El juego muestra esta atribución en el menú principal.
