@@ -168,6 +168,20 @@ def run_desktop(browser, url, shots):
     sb_off = page.evaluate("document.getElementById('scoreboard').classList.contains('hidden')")
     check("TAB enseña y esconde el marcador", sb_on and sb_off)
 
+    # cuenta atrás de oleada: en reposo el HUD avisa «SIGUIENTE OLEADA EN N…»
+    wn = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      S._S.waveState = "idle"; S._S.waveTimer = 4;
+      return true;
+    })()""")
+    page.wait_for_timeout(500)
+    wn_txt = page.evaluate("""(() => {
+      const el = document.getElementById("wave-next");
+      return { vis: el && !el.classList.contains("hidden"), txt: el ? el.textContent : "" };
+    })()""")
+    check("la cuenta atrás de oleada se muestra en reposo",
+          wn_txt["vis"] and "SIGUIENTE OLEADA" in wn_txt["txt"], str(wn_txt))
+
     # regresión: al apuntar debe verse el objetivo a través de la mirilla
     # (el cristal del punto rojo del rifle y la SMG debe ser transparente)
     sight_ok = page.evaluate("""(() => {
