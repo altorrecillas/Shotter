@@ -754,6 +754,11 @@ export class Weapon {
     const cant = this.strafeT * (1 - this.adsT * 0.6);
 
     this.kick = Math.max(0, this.kick - dt * 0.55);
+    // la racha de la ametralladora se enfría sola
+    if (this._sprayT > 0) {
+      this._sprayT -= dt;
+      if (this._sprayT <= 0) this._spray = 0;
+    }
     const k = this.kick;
     const px = THREE.MathUtils.lerp(this.hipPos.x, this.adsPos.x, this.adsT) + bx + breathX - sp * 0.045 + swayX + cant * 0.02;
     const py = THREE.MathUtils.lerp(this.hipPos.y, this.adsPos.y, this.adsT) + by - k * 0.01 + breathY - sp * 0.05;
@@ -919,10 +924,21 @@ export class Weapon {
     eject.y -= 0.12;
     this.fx.shell(eject, right);
 
-    // recoil de cámara
+    // recoil de cámara, con carácter por arma: la M-249 escala con la racha,
+    // el francotirador da un subidón seco y la escopeta sacude más en horizontal
     const control = this.adsT > 0.5 ? 0.6 : 1;
-    player.addRecoil(this.def.recoilPitch * control * (0.8 + Math.random() * 0.4),
-      (Math.random() - 0.5) * 2 * this.def.recoilYaw * control);
+    let pMul = 1, yMul = 1;
+    if (this.def.id === "lmg") {
+      this._sprayT = 0.6; // la racha se enfría en 0,6 s sin disparar
+      this._spray = Math.min(4, (this._spray || 0) + 1);
+      pMul = 1 + this._spray * 0.09; // cada bala empuja un pelín más
+    } else if (this.def.id === "sniper") {
+      pMul = 1.45; // subidón seco, el cerrojo lo asienta
+    } else if (this.def.id === "shotgun") {
+      yMul = 0.6;
+    }
+    player.addRecoil(this.def.recoilPitch * control * (0.8 + Math.random() * 0.4) * pMul,
+      (Math.random() - 0.5) * 2 * this.def.recoilYaw * control * yMul);
 
     let first = null;
     for (const [enemy, info] of dmgByEnemy) {
