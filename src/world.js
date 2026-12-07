@@ -2746,6 +2746,77 @@ export function createWorld(scene, quality) {
       }
     }
 
+    // ===== fuegos lejanos: la guerra arde más allá de los bloques =====
+    // cada fuego: resplandor naranja + columna de humo que sube y deriva
+    {
+      const glowTex = (() => {
+        const c = document.createElement("canvas");
+        c.width = c.height = 64;
+        const g2 = c.getContext("2d");
+        const gr = g2.createRadialGradient(32, 32, 2, 32, 32, 30);
+        gr.addColorStop(0, "rgba(255,190,90,1)");
+        gr.addColorStop(0.5, "rgba(255,110,30,0.45)");
+        gr.addColorStop(1, "rgba(255,80,10,0)");
+        g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64);
+        return new THREE.CanvasTexture(c);
+      })();
+      const smokeTex = (() => {
+        const c = document.createElement("canvas");
+        c.width = c.height = 64;
+        const g2 = c.getContext("2d");
+        const gr = g2.createRadialGradient(32, 32, 4, 32, 32, 30);
+        gr.addColorStop(0, "rgba(40,38,36,0.75)");
+        gr.addColorStop(1, "rgba(40,38,36,0)");
+        g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64);
+        return new THREE.CanvasTexture(c);
+      })();
+      world.fires = [];
+      for (const [fxp, fzp] of [[-58, 16], [57, -14], [-20, 55]]) {
+        const spot = new THREE.Group();
+        spot.position.set(fxp, 0, fzp);
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowTex, color: 0xffa050, transparent: true,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        }));
+        glow.scale.setScalar(3.2);
+        glow.position.y = 1.2;
+        spot.add(glow);
+        const puffs = [];
+        for (let i = 0; i < 9; i++) {
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: smokeTex, transparent: true, opacity: 0.5, depthWrite: false,
+          }));
+          sp.position.y = 2 + i * 2.2;
+          sp.scale.setScalar(2.4 + i * 0.5);
+          spot.add(sp);
+          puffs.push(sp);
+        }
+        scene.add(spot);
+        world.fires.push({ spot, glow, puffs, t: Math.random() * 10, rumbleT: 5 + Math.random() * 9 });
+      }
+      world.updateFires = (dt) => {
+        for (const f of world.fires) {
+          f.t += dt;
+          // el resplandor respira como una llama grande
+          f.glow.material.opacity = 0.75 + Math.sin(f.t * 7.3) * 0.12 + Math.sin(f.t * 13.1) * 0.08;
+          // la columna sube en bucle y deriva con el viento (+X leve)
+          for (let i = 0; i < f.puffs.length; i++) {
+            const sp = f.puffs[i];
+            const k = ((f.t * 0.55 + i * 0.62) % 5.4) / 5.4; // 0..1 por vuelta
+            sp.position.y = 2 + k * 20;
+            sp.position.x = Math.sin(f.t * 0.4 + i) * 0.8 + k * 6;
+            sp.material.opacity = 0.5 * (1 - k) * Math.min(1, k * 6);
+          }
+          // estruendo lejano ocasional
+          f.rumbleT -= dt;
+          if (f.rumbleT <= 0) {
+            f.rumbleT = 9 + Math.random() * 14;
+            if (Math.random() < 0.6) sfx.boom(55);
+          }
+        }
+      };
+    }
+
     // ===== portadas de sacos de arena: cobertura desordenada en la avenida =====
     {
       const bagMats = [0x9a8a5f, 0x8f7f56, 0xa3946a].map((c) =>

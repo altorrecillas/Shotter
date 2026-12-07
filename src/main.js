@@ -1267,6 +1267,7 @@ function frame() {
     world.updateFogBank(gdt);
     world.updateCarAlarms(gdt);
     world.updateNeon(gdt);
+    world.updateFires?.(gdt);
     world.updateCats?.(gdt, player.pos, enemies.enemies);
     world.updatePigeons?.(gdt, player.pos);
     world.updateCloths(gdt, clock.elapsedTime);
