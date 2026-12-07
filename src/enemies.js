@@ -356,8 +356,13 @@ function buildEnemyMeshGLB(color) {
   addEnemyDecor(g, parts);
 
   const hitParts = [
-    [parts.torso, "body"],
-    [parts.head, "head"], [parts.helmet, "head"],
+    // el nodo entero, no una sola primitiva: un nodo glTF con varios
+    // materiales llega como varias mallas apiladas (cloth base + parches de
+    // camuflaje + chaleco) y todas tienen que parar la bala; registrando solo
+    // la primera, un tiro por encima de un parche o del chaleco atravesaba al
+    // soldado. Lo mismo con la cabeza (piel + vello + visera son primitivas)
+    [parts.vest, "body"],
+    [byName("head"), "head"], [parts.helmet, "head"],
     [parts.armL, "limb"], [parts.armR, "limb"],
     [parts.legL, "limb"], [parts.legR, "limb"],
   ];
