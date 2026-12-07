@@ -586,10 +586,20 @@ function spawnNext() {
 }
 
 function updateWaves(dt) {
+  const wn = document.getElementById("wave-next");
   if (S.waveState === "idle") {
     S.waveTimer -= dt;
+    if (wn) {
+      wn.classList.remove("hidden");
+      const n = Math.max(1, Math.ceil(S.waveTimer));
+      const txt = `SIGUIENTE OLEADA EN ${n}…`;
+      if (wn.textContent !== txt) wn.textContent = txt;
+    }
     if (S.waveTimer <= 0) startWave();
-  } else if (S.waveState === "spawning") {
+  } else {
+    wn?.classList.add("hidden");
+  }
+  if (S.waveState === "spawning") {
     S.spawnTimer -= dt;
     if (S.spawnTimer <= 0) {
       spawnNext();

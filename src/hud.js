@@ -40,6 +40,7 @@ export class HUD {
 
   show(on) {
     this.el.hud.classList.toggle("hidden", !on || !settings.hud);
+    document.getElementById("wave-next")?.classList.toggle("hidden", !on);
     this.el.pauseMobile.classList.toggle("hidden", !(on && isTouchDevice()));
     this.el.boardMobile.classList.toggle("hidden", !(on && isTouchDevice()));
   }
