@@ -1,9 +1,11 @@
 // Ajustes persistentes + perfiles de calidad
 // Versión del juego: se muestra en la esquina del panel de AJUSTES.
 // Súbelo en cada tanda de cambios.
-export const VERSION = "1.83";
+export const VERSION = "1.84";
 const LS_KEY = "shotter_settings_v1";
-const LS_TOUCH = "shotter_touch_v1";
+// v2: botones con iconos y racimo anclado a la esquina; los layouts v1 eran
+// para la distribución antigua y se ignoran
+const LS_TOUCH = "shotter_touch_v2";
 
 export const isMobile = (() => {
   const ua = navigator.userAgent || "";
@@ -68,20 +70,18 @@ export function loadTouchLayout() {
   } catch { /* ignorar */ }
   if (!lay || typeof lay !== "object") return null;
   // validación de forma: un layout corrupto dejaba botones intocables
-  const num = (v, d) => (Number.isFinite(+v) ? +v : d);
+  const num = (v, d, a, b) => Math.min(b, Math.max(a, Number.isFinite(+v) ? +v : d));
   if (lay.buttons && !Array.isArray(lay.buttons)) lay.buttons = null;
   if (lay.buttons) {
     for (const b of lay.buttons) {
       if (!b || typeof b !== "object") { lay.buttons = null; break; }
-      b.x = Math.min(1, Math.max(0, num(b.x, 0.5)));
-      b.y = Math.min(1, Math.max(0, num(b.y, 0.5)));
+      b.auto = !!b.auto;
+      b.x = num(b.x, 0.5, 0, 1);
+      b.y = num(b.y, 0.5, 0, 1);
+      b.size = num(b.size, 54, 36, 130);
+      b.opacity = num(b.opacity, 0.8, 0.2, 1);
+      b.hidden = !!b.hidden;
     }
-  }
-  if (lay.joy && typeof lay.joy !== "object") lay.joy = null;
-  if (lay.joy) {
-    lay.joy.x = Math.min(1, Math.max(0, num(lay.joy.x, 0.16)));
-    lay.joy.y = Math.min(1, Math.max(0, num(lay.joy.y, 0.7)));
-    lay.joy.radius = Math.min(0.4, Math.max(0.04, num(lay.joy.radius, 0.12)));
   }
   lay.mirrored = !!lay.mirrored;
   return lay;

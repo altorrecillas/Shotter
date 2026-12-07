@@ -954,7 +954,7 @@ def run_mobile(browser, url, shots):
     # guardar
     page.click("#touch-editor-save")
     page.wait_for_timeout(300)
-    saved = page.evaluate("localStorage.getItem('shotter_touch_v1')")
+    saved = page.evaluate("localStorage.getItem('shotter_touch_v2')")
     check("layout guardado en localStorage", saved is not None and "fire" in saved)
 
     # recargar y comprobar persistencia

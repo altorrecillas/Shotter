@@ -182,17 +182,19 @@ body {
 }
 @keyframes hpPulse { 50% { opacity: .45; } }
 
-#btn-pause-mobile {
-  position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(90px);
-  pointer-events: auto; background: rgba(10,14,18,.6); color: #fff; border: 1px solid rgba(255,255,255,.25);
-  border-radius: 8px; font-size: 18px; width: 42px; height: 42px;
+/* pausa y marcador táctiles: cristal oscuro con icono vectorial */
+#btn-pause-mobile, #btn-board-mobile {
+  position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 50%;
+  display: flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; padding: 0;
+  pointer-events: auto; color: #eef4f8; fill: currentColor;
+  background: rgba(8,12,16,.5); border: 1.5px solid rgba(255,255,255,.28); border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.35);
 }
-/* marcador táctil: como el pause pero más a la derecha */
-#btn-board-mobile {
-  position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(142px);
-  pointer-events: auto; background: rgba(10,14,18,.6); color: #fff; border: 1px solid rgba(255,255,255,.25);
-  border-radius: 8px; font-size: 18px; width: 42px; height: 42px;
-}
+#btn-pause-mobile svg, #btn-board-mobile svg { width: 20px; height: 20px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
+#btn-pause-mobile:active, #btn-board-mobile:active { background: rgba(255,255,255,.2); }
+#btn-pause-mobile { transform: translateX(90px); }
+#btn-board-mobile { transform: translateX(140px); }
 
 /* puntos flotantes de puntuación junto a la mira */
 #points-pop {
@@ -362,50 +364,126 @@ body {
 /* ---------- Controles táctiles ---------- */
 #touch-ui { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
 
+/* botón: disco de cristal oscuro con aro fino e icono vectorial */
 .tbtn {
-  position: absolute; pointer-events: auto; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 1px;
-  border-radius: 50%; border: 2px solid rgba(255,255,255,.5);
-  background: rgba(20,28,36,.42); color: #eaf4fa;
-  font-size: 11px; font-weight: 700; letter-spacing: .06em;
-  backdrop-filter: blur(2px);
-  transition: transform .06s, background .06s;
+  position: absolute; pointer-events: auto; touch-action: none;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; color: #eef4f8;
+  border: 1.5px solid rgba(255,255,255,.34);
+  background: radial-gradient(circle at 50% 35%, rgba(36,44,52,.58), rgba(6,9,12,.62) 70%);
+  box-shadow: 0 3px 12px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.08);
+  transition: transform .07s ease-out, background-color .07s, border-color .07s, color .07s;
 }
-.tbtn .ico { font-size: 1.6em; line-height: 1; }
-.tbtn.active { background: rgba(255,184,64,.45); border-color: #ffd766; transform: scale(.93); }
+.tbtn svg { width: 46%; height: 46%; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.75)); pointer-events: none; }
+.tbtn.active { transform: scale(.9); background: rgba(255,255,255,.26); border-color: #fff; }
+/* conmutadores encendidos (apuntar, agachado, esprint): aro y icono ámbar */
+.tbtn.on { color: #ffd36b; border-color: rgba(255,200,80,.95); background: radial-gradient(circle at 50% 35%, rgba(110,80,20,.5), rgba(30,20,4,.6) 70%); }
+
+/* disparo: más grande, con aro rojo */
+#tb-fire { border: 2px solid rgba(255,98,74,.8); background: radial-gradient(circle at 50% 35%, rgba(120,34,26,.55), rgba(36,8,6,.62) 70%); }
+#tb-fire svg { width: 40%; height: 40%; }
+#tb-fire.active { background: rgba(255,84,60,.55); border-color: #ffa08a; }
+
+/* granada: insignia con el número que quedan y anillo de mecha al cocinar */
+.tbtn .badge {
+  position: absolute; z-index: 1; right: -3px; top: -3px; min-width: 18px; height: 18px; padding: 0 4px;
+  border-radius: 9px; background: #0b1015; border: 1px solid rgba(255,255,255,.45);
+  color: #dfe9c8; font-size: 11px; font-weight: 800; line-height: 16px; text-align: center;
+}
+.tbtn.empty { color: rgba(238,244,248,.4); border-color: rgba(255,255,255,.16); }
+.tbtn.empty .badge { color: #ff7a66; }
+.tbtn .cook {
+  position: absolute; inset: -5px; border-radius: 50%; display: none; pointer-events: none;
+  background: conic-gradient(#ff7a3c calc(var(--cook, 0) * 1turn), rgba(255,255,255,.12) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+}
+.tbtn.cooking .cook { display: block; }
+
+/* nombre del botón: solo en el editor, bajo el disco */
+.tbtn .lbl {
+  display: none; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 3px;
+  font-size: 10px; font-weight: 700; letter-spacing: .12em; white-space: nowrap;
+  color: #ffd766; text-shadow: 0 1px 2px #000, 0 0 6px #000;
+}
+body.editing-touch .tbtn .lbl { display: block; }
+body.editing-touch .tbtn { border-style: dashed; }
+body.editing-touch .tbtn.off { border-color: rgba(255,255,255,.2); color: rgba(238,244,248,.35); }
+body.editing-touch .tbtn.off .lbl { color: #8a97a3; text-decoration: line-through; }
 .tbtn.selected { border-color: #ffd766; box-shadow: 0 0 0 3px rgba(255,215,102,.5); }
 
-#tb-fire { border-color: rgba(255,90,90,.75); background: rgba(120,25,25,.4); }
-#tb-fire.active { background: rgba(255,80,60,.55); border-color: #ff8a70; }
-
 #joy-zone { position: absolute; pointer-events: auto; }
+#look-zone { position: absolute; pointer-events: auto; }
 #joy-base {
-  position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.35);
-  background: rgba(255,255,255,.06); pointer-events: none;
+  position: absolute; border-radius: 50%; pointer-events: none;
+  border: 1.5px solid rgba(255,255,255,.34);
+  background: radial-gradient(circle, rgba(255,255,255,.02) 55%, rgba(255,255,255,.09));
+  box-shadow: 0 3px 14px rgba(0,0,0,.3);
+  transition: opacity .15s;
 }
 #joy-stick {
-  position: absolute; border-radius: 50%;
-  background: rgba(255,255,255,.35); border: 2px solid rgba(255,255,255,.6);
-  pointer-events: none;
+  position: absolute; border-radius: 50%; pointer-events: none;
+  border: 1.5px solid rgba(255,255,255,.75);
+  background: radial-gradient(circle at 50% 35%, rgba(255,255,255,.5), rgba(200,210,220,.22) 70%);
+  box-shadow: 0 2px 10px rgba(0,0,0,.45);
+  transition: opacity .15s;
 }
-#look-zone { position: absolute; pointer-events: auto; }
+/* en reposo el joystick queda como guía tenue en su sitio */
+#joy-base.idle { opacity: .45; }
+#joy-stick.idle { opacity: .35; }
 
-body.editing-touch .tbtn { border-style: dashed; }
+/* HUD en táctil: la vida y la munición se agrupan abajo en el centro, que es
+   lo único que no tapan los pulgares; la brújula y el contador suelto de
+   granadas sobran (la granada lleva su insignia) */
+body.touch-on #compass, body.touch-on #grenade-count { display: none; }
+body.touch-on #radar-wrap { width: 112px; height: 112px; }
+body.touch-on #hud-bottom {
+  flex-direction: column-reverse; align-items: center; justify-content: flex-start; gap: 3px;
+  bottom: calc(10px + env(safe-area-inset-bottom)); padding: 0;
+}
+body.touch-on #health-bar { width: 150px; height: 8px; }
+body.touch-on #health-icon { font-size: 15px; }
+body.touch-on #health-num { font-size: 15px; }
+body.touch-on #ammo-wrap { display: flex; align-items: baseline; gap: 5px; text-align: left; }
+body.touch-on #ammo-num { font-size: 26px; }
+body.touch-on #ammo-reserve { font-size: 14px; }
+body.touch-on #weapon-name { font-size: 9px; margin: 0 0 0 6px; }
+body.touch-on #reload-hint { right: auto; left: 50%; transform: translateX(-50%); top: -18px; white-space: nowrap; font-size: 11px; }
+
+/* aviso de girar el móvil: solo en partida táctil y en vertical */
+#rotate-hint {
+  position: fixed; inset: 0; z-index: 70; display: none;
+  flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  background: rgba(6,9,12,.92); color: #ffd766;
+  font-size: 15px; font-weight: 800; letter-spacing: .25em; text-align: center; padding: 24px;
+}
+#rotate-hint svg { width: 72px; height: 72px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; animation: rotHint 2.2s ease-in-out infinite; }
+@keyframes rotHint { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+@media (orientation: portrait) { body.touch-play #rotate-hint { display: flex; } }
 
 /* Editor táctil */
 #touch-editor { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
 #touch-editor-hint {
-  position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
   background: rgba(10,14,18,.85); border: 1px solid rgba(255,215,102,.5); color: #ffd766;
-  padding: 8px 16px; border-radius: 6px; font-size: 13px; text-align: center; max-width: 90vw;
+  padding: 6px 14px; border-radius: 6px; font-size: 12px; text-align: center; width: max-content; max-width: min(520px, 60vw);
 }
+/* el editor va arriba y en el centro, que es donde no hay botones */
 #touch-editor-panel {
-  position: absolute; bottom: calc(70px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  position: absolute; top: calc(108px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
   background: rgba(10,14,18,.92); border: 1px solid rgba(255,255,255,.25); border-radius: 10px;
-  padding: 14px 18px; pointer-events: auto; width: min(340px, 90vw);
+  padding: 10px 14px; pointer-events: auto; width: min(300px, 44vw);
 }
-#touch-editor-panel .set-row { margin-bottom: 8px; }
-#touch-editor-save { position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); pointer-events: auto; }
+#touch-editor-panel .set-row { margin-bottom: 6px; }
+#touch-editor-panel .panel-buttons { margin-top: 8px; gap: 8px; }
+#touch-editor-actions {
+  position: absolute; top: calc(58px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  display: flex; gap: 8px; pointer-events: auto; white-space: nowrap;
+}
+#touch-editor .btn { min-width: 0; padding: 7px 14px; font-size: 11px; letter-spacing: .16em; }
+/* opacos: debajo asoma el marcador del HUD */
+#touch-editor .btn { background: rgba(14,19,24,.95); }
+#touch-editor .btn-primary { background: linear-gradient(180deg, rgba(112,78,26,.97), rgba(84,46,18,.97)); }
 
 @media (max-width: 700px) {
   #health-bar { width: 110px; }

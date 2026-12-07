@@ -1391,6 +1391,7 @@ function frame() {
     input.moveY = THREE.MathUtils.clamp(kb.moveY + (input.touchMoveY || 0), -1, 1);
     input.sprint = kb.sprint || input.sprintToggle || input.joySprint;
     input.crouch = kb.crouch || input.crouch;
+    touch.sync(); // los conmutadores táctiles se encienden según el estado real
 
     // --- cámara lenta de celebración (se recupera en 0.9 s) ---
     let gdt = dt;
@@ -1481,6 +1482,7 @@ function frame() {
         elNadeCookFill.style.width =
           Math.min(100, (cookT / (FUSE_NADE - 0.35)) * 100) + "%";
       }
+      touch.setCook(cookT / (FUSE_NADE - 0.35));
       if (cookT >= FUSE_NADE - 0.35) {
         cooking = false;
         if (grenades.canThrow() && player.alive) {
@@ -1489,8 +1491,9 @@ function frame() {
           hud.setGrenades(grenades.count);
         }
       }
-    } else if (elNadeCook) {
-      elNadeCook.classList.add("hidden");
+    } else {
+      elNadeCook?.classList.add("hidden");
+      touch.setCook(0);
     }
 
     // cuerpo a cuerpo

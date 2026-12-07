@@ -159,6 +159,12 @@ export class HUD {
 
   setGrenades(n) {
     this.el.grenadeNum.textContent = n;
+    // en táctil el contador va como insignia del botón de granada
+    const badge = document.getElementById("tb-grenade-n");
+    if (badge) {
+      badge.textContent = n;
+      badge.parentElement.classList.toggle("empty", n <= 0);
+    }
   }
 
   // arco rojo indicando de dónde viene el daño

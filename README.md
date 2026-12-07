@@ -153,10 +153,16 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   madera, penacho de tierra en suelo y sacos, polvo gris en hormigón, destellos en cristal.
 
 ### Móvil
-- Joystick (fijo o dinámico) + zona de mirada + 9 botones: DISPARAR, APUNTAR, SALTAR, RECARGA,
-  AGACHAR, ESPRINT, ARMA, GRENA, CUCHILLO.
-- **Editor de controles completo**: arrastra cada botón, cambia tamaño y opacidad, ocúltalos.
-  Modo zurdo (espeja el layout), joystick fijo/dinámico, sensibilidad táctil independiente,
+- Joystick (fijo o dinámico, con guía tenue en reposo) + zona de mirada + 9 botones con iconos
+  vectoriales: disparar, apuntar, saltar, recargar, agachar, esprint, arma, granada y cuchillo.
+- **Distribución de shooter móvil**: el racimo de acción rodea al botón de disparo, anclado a
+  la esquina inferior derecha, y todo escala con el alto de la pantalla y respeta el notch.
+  Apuntar, agachado y esprint se iluminan mientras están activos; la granada lleva el número que
+  quedan y un anillo de mecha al cocinarla. En táctil la vida y la munición se agrupan abajo en el
+  centro (sin brújula) y en vertical se pide girar el móvil.
+- **Editor de controles completo**: arrastra cada botón, cambia tamaño y opacidad, ocúltalos y
+  vuelve a mostrarlos, o restablece la distribución de fábrica.
+  Modo zurdo (espeja botones y joystick), joystick fijo/dinámico, sensibilidad táctil independiente,
   asistencia de apuntado y **campo de visión ajustable (60–100°)**. Todo persiste en `localStorage`.
 
 ### Dificultad
@@ -310,7 +316,7 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 `tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **95 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **carrera (XP y rango)**, daño, pausa, game over, ajustes, calidad, y en móvil emulado:
-los 8 botones, joystick, mirada por arrastre, editor de layout y persistencia; además el presupuesto
+los 9 botones, joystick, mirada por arrastre, editor de layout y persistencia; además el presupuesto
 de draw calls, el agrupado estático, las superficies de impacto y las sombras en caliente. Las esperas
 van en **tiempo de juego** (`__SHOTTER__.playTime`) o en fotogramas reales, no de reloj: en
 máquinas lentas el render por software va a 1–5 fps y el resultado no cambia. Cualquier
