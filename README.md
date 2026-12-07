@@ -155,7 +155,18 @@ Tres niveles seleccionables en Ajustes (persisten):
   veloces). Banner de aviso al empezar.
 - **IA táctica**: parte de la escuadra flanquea en vez de cargar en línea recta y
   otros se repliegan a cobertura tras recibir fuego; los agresivos te lanzan
-  **granadas** en arco (con aviso en pantalla y fuego amigo entre bots).
+  **granadas** en arco (con aviso en pantalla y fuego amigo entre bots). Bajo el
+  banco de niebla apenas se comprometen a distancia.
+- **Voces de combate**: aviso al descubrirte, grito de acometida del escopetero a
+  quemarropa, gruñidos al recibir impactos y grito ahogado al caer.
+- **Barrio vivo**: gatos que huyen (y espantan palomas), palomas que despegan a
+  tiro limpia, puestos de mercado, sacos de arena como cobertura, papeles que
+  arrastra el viento, fuegos lejanos que arden tras los bloques, helicóptero que
+  sobrevuela de vez en cuando, letreros de neón que titilan de noche y alarmas de
+  coche cuando revienta algo cerca.
+- **Detalles de combate**: mecha de granada cocinada con barra en el HUD, cuenta
+  atrás «siguiente oleada», marcador táctil en móviles y fogonazos con tamaño por
+  arma (la M-249 truena más).
 - **Potenciadores** que sueltan los élités y el jefe: cristal rojo de **daño ×2**
   (15 s) y cristal cian de **cadencia rápida** (10 s), con cuenta atrás en el HUD.
 - **Skins de armas** desbloqueables por rango (Desierto, Lobo urbano, Carmesí, Oro)
