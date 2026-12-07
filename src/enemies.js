@@ -898,7 +898,29 @@ class Enemy {
       } else {
         this.burst = this.T.burstMin + Math.floor(rng() * (this.T.burstMax - this.T.burstMin + 1));
         this.fireTimer = 0.05;
+        // el francotirador deja ver el brillo de la óptica antes del disparo:
+        // medio segundo de aviso para girarte o esconderte
+        if (this.type === "marksman") {
+          this.fireTimer = 0.55;
+          this.glintT = 0.55;
+        }
       }
+    }
+
+    // brillo de óptica del francotirador: punto blanco parpadeante junto al cañón
+    if (this.glintT > 0) {
+      this.glintT -= dt;
+      if (!this.glint) {
+        this.glint = new THREE.Sprite(new THREE.SpriteMaterial({
+          color: 0xfff2c0, transparent: true, depthWrite: false,
+        }));
+        this.glint.scale.setScalar(0.14);
+        this.group.add(this.glint);
+      }
+      const on = this.glintT > 0 && (performance.now() % 160) < 110;
+      this.glint.visible = on;
+      if (on) this.glint.position.set(0.18, 1.22, -0.75);
+      if (this.glintT <= 0) this.glint.visible = false;
     }
 
     // flash de impacto
