@@ -502,6 +502,27 @@ export function createWorld(scene, quality) {
     if (Math.abs(w.fogTarget - w.fog) < 0.01) w.fog = w.fogTarget;
     applyFog();
   };
+  // parpadeo eléctrico: de noche un letrero falla cada pocos segundos
+  world._neonFlick = { t: 3, sign: null, ft: 0 };
+  world.updateNeon = (dt) => {
+    const f = world._neonFlick;
+    const night = world._neonNight ?? 0;
+    if (night < 0.5 || !world._neonMats || !world._neonMats.length) return;
+    if (!f.sign) {
+      f.t -= dt;
+      if (f.t <= 0) {
+        f.sign = world._neonMats[Math.floor(Math.random() * world._neonMats.length)];
+        f.ft = 0.55; // medio segundo de titileo
+        f.t = 4 + Math.random() * 6;
+      }
+      return;
+    }
+    f.ft -= dt;
+    // el tubo tiembla entre casi apagado y full
+    f.sign.emissiveIntensity = (performance.now() % 90) < 45 ? 0.15 : 1.6;
+    if (f.ft <= 0) { f.sign.emissiveIntensity = 1.6 * night; f.sign = null; }
+  };
+
   // una explosión cerca despierta la alarma de algún coche aparcado
   world.alarmAt = (pos) => {
     const cars = world._cars;
@@ -2883,6 +2904,7 @@ export function createWorld(scene, quality) {
     lampHeadMat.emissiveIntensity = 0.4 + night * 2.6;
     // los letreros de neón del barrio arden solo de noche
     for (const nm of world._neonMats || []) nm.emissiveIntensity = night * 1.6;
+    world._neonNight = night; // para el parpadeo eléctrico del bucle
     glowMat.opacity = night * 0.6;
     lampConeMat.opacity = night * 0.055; // cono de luz de farola
     for (const c of world.lampCones) c.visible = night > 0.01;
