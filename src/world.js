@@ -2746,6 +2746,36 @@ export function createWorld(scene, quality) {
       }
     }
 
+    // ===== papeles que arrastra el viento por la avenida =====
+    {
+      world.litter = [];
+      const pm = new THREE.MeshStandardMaterial({
+        color: 0xd8d2c4, roughness: 0.95, side: THREE.DoubleSide,
+      });
+      const geo = new THREE.PlaneGeometry(0.22, 0.3);
+      for (let i = 0; i < 8; i++) {
+        const m = new THREE.Mesh(geo, pm);
+        const it = {
+          mesh: m,
+          x: (rng() - 0.5) * 90, z: (rng() - 0.5) * 10,
+          hop: rng() * 6.28, spin: 1.5 + rng() * 2, air: rng() < 0.35,
+        };
+        scene.add(m);
+        world.litter.push(it);
+      }
+      // el viento empuja hacia +X; los papeles dan saltos y giro
+      world.updateLitter = (dt, t) => {
+        for (const it of world.litter) {
+          it.x += (it.air ? 3.2 : 1.4) * dt;
+          if (it.x > 50) { it.x = -50; it.z = (rng() - 0.5) * 10; }
+          const lift = it.air ? 0.5 + Math.sin(t * 1.7 + it.hop) * 0.45
+                              : Math.abs(Math.sin(t * 3.1 + it.hop)) * 0.12;
+          it.mesh.position.set(it.x, 0.03 + lift, it.z + Math.sin(t * 0.9 + it.hop) * 0.6);
+          it.mesh.rotation.set(t * it.spin, it.hop + t * 0.8, Math.sin(t * 2.2 + it.hop) * 0.8);
+        }
+      };
+    }
+
     // ===== fuegos lejanos: la guerra arde más allá de los bloques =====
     // cada fuego: resplandor naranja + columna de humo que sube y deriva
     {
