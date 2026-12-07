@@ -544,7 +544,9 @@ export function createWorld(scene, quality) {
   };
   // ===== tormenta de arena: banco de granos ocre empujado por el viento =====
   {
-    const N = 520;
+    // la tormenta de arena se recorta con la calidad: en low/medium los
+    // 520 granos con overdraw costaban FPS en el móvil sin cambiarse apenas
+    const N = Math.max(160, Math.floor(520 * quality.particles));
     const pos = new Float32Array(N * 3);
     const seed = [];
     for (let i = 0; i < N; i++) {
@@ -592,7 +594,8 @@ export function createWorld(scene, quality) {
     };
   }
   {
-    const N = 650;
+    // igual que la arena: menos gotas con poca calidad (móvil)
+    const N = Math.max(200, Math.floor(650 * quality.particles));
     const rainPos = new Float32Array(N * 6);
     const rainGeo = new THREE.BufferGeometry();
     rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
@@ -608,7 +611,7 @@ export function createWorld(scene, quality) {
       drops.push({ x: (Math.random() - 0.5) * 34, y: Math.random() * 13, z: (Math.random() - 0.5) * 34, v: 10 + Math.random() * 5 });
     }
     // salpicaduras: anillos breves en el suelo cerca del jugador
-    const SPN = 36;
+    const SPN = Math.max(12, Math.floor(36 * quality.particles));
     const splashGeo = new THREE.RingGeometry(0.05, 0.1, 10);
     splashGeo.rotateX(-Math.PI / 2);
     const splashMat = new THREE.MeshBasicMaterial({
