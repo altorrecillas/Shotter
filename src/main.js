@@ -559,6 +559,7 @@ function startWave() {
     enemies.spawnBoss(player.pos, S.wave);
     hud.showBanner("⚠ OLEADA DE JEFE ⚠");
     sfx.bossroar();
+    setTimeout(() => hud.toast("📻 «EL COLOSUS ENTRÓ — TODOS AL SUELO»", 3200), 1600);
     // refuerzo aéreo: un helicóptero cruza el mapa avisando con el rotor
     // y suelta una caja con suministros a media ruta
     setTimeout(() => {
@@ -627,6 +628,16 @@ function waveCleared() {
   if (grenades.count < grenades.maxCount) {
     grenades.count++;
     hud.setGrenades(grenades.count);
+  }
+  // radio: frases sueltas de la escuadra al despejar (a veces)
+  const cheers = [
+    "📻 «ZONA LIMPIA… BUENO EH»",
+    "📻 «CARGANDO. RESPIRA UN RATICO»",
+    "📻 «ALGUIEN AVISÓ AL PANADERO, ¿NO?»",
+    "📻 «SOBRAN SEIS. ASÍ SE HACE»",
+  ];
+  if (Math.random() < 0.55) {
+    setTimeout(() => hud.toast(cheers[Math.floor(Math.random() * cheers.length)], 3000), 2000);
   }
   const el = document.getElementById("wave-text");
   el.textContent = "ZONA DESPEJADA +" + (200 + S.wave * 100);
@@ -1147,6 +1158,13 @@ function frame() {
 
     // --- sistemas (gdt: tiempo de juego, con cámara lenta) ---
     player.update(gdt, input);
+
+    // radio: aviso cuando la vida baja (máximo uno cada 30 s)
+    S._radioCd = (S._radioCd || 0) - gdt;
+    if (player.alive && player.health <= 30 && S._radioCd <= 0) {
+      S._radioCd = 30;
+      hud.toast("📻 «ME ESTÁN DESTROZANDO — CÚBRETE»", 2600);
+    }
 
     // --- cámara de muerte: órbita cinematográfica en cámara lenta ---
     if (S.deathCam) {
