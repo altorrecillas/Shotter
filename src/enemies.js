@@ -634,6 +634,11 @@ class Enemy {
     if (this.losTimer <= 0) {
       this.losTimer = 0.22 + rng() * 0.1;
       this.hasLOS = this._checkLOS(player, world);
+      // grito de contacto: la primera vez que te ve, algunos avisan a la escuadra
+      if (this.hasLOS && !this.spotted && !this.dog && !this.boss) {
+        this.spotted = true;
+        if (rng() < 0.35) sfx.spotShout();
+      }
     }
 
     // --- movimiento ---

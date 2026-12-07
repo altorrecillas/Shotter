@@ -296,6 +296,11 @@ export const sfx = {
     tone(220, 0.35, { gain: 0.2, type: "sawtooth", slide: 90, attack: 0.05 });
     noise(0.2, { gain: 0.1, freq: 600, decay: 0.2 });
   },
+  // grito de contacto: voz más aguda y corta al descubrir al jugador
+  spotShout() {
+    tone(300, 0.14, { gain: 0.14, type: "sawtooth", slide: 380, attack: 0.02 });
+    tone(450, 0.1, { gain: 0.08, type: "square", slide: 520, attack: 0.02 });
+  },
   // grito de acometida del escopetero (voz grave rasgada, sin letra)
   pushShout() {
     tone(190, 0.28, { gain: 0.22, type: "sawtooth", slide: 120, attack: 0.03 });
