@@ -1,7 +1,7 @@
 // Ajustes persistentes + perfiles de calidad
 // Versión del juego: se muestra en la esquina del panel de AJUSTES.
 // Súbelo en cada tanda de cambios.
-export const VERSION = "1.76";
+export const VERSION = "1.77";
 const LS_KEY = "shotter_settings_v1";
 const LS_TOUCH = "shotter_touch_v1";
 
@@ -33,8 +33,26 @@ export let settings = { ...DEFAULTS };
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(LS_KEY);
-    if (raw) settings = { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (saved && typeof saved === "object") settings = { ...DEFAULTS, ...saved };
+    }
   } catch { /* almacenamiento no disponible */ }
+  // whitelisting: un valor corrupto en localStorage (p. ej. quality:"ultra")
+  // dejaría el arranque en NaN. Se cae al default sin preguntar.
+  if (!["auto", "low", "medium", "high", "extreme"].includes(settings.quality)) settings.quality = DEFAULTS.quality;
+  if (!["facil", "normal", "dificil"].includes(settings.difficulty)) settings.difficulty = DEFAULTS.difficulty;
+  if (!["std", "desert", "urban", "crimson", "gold"].includes(String(settings.skin))) settings.skin = DEFAULTS.skin;
+  const clampPct = (v, d) => (Number.isFinite(+v) ? Math.min(150, Math.max(0, +v)) : d);
+  settings.scale = clampPct(settings.scale, DEFAULTS.scale);
+  settings.sens = clampPct(settings.sens, DEFAULTS.sens);
+  settings.tsens = clampPct(settings.tsens, DEFAULTS.tsens);
+  settings.vol = clampPct(settings.vol, DEFAULTS.vol);
+  settings.shake = clampPct(settings.shake, DEFAULTS.shake);
+  settings.fov = Number.isFinite(+settings.fov) ? Math.min(120, Math.max(50, +settings.fov)) : DEFAULTS.fov;
+  for (const k of ["inverty", "aimassist", "lefthanded", "fixedjoy", "hud"]) {
+    settings[k] = !!settings[k];
+  }
   return settings;
 }
 
@@ -43,11 +61,30 @@ export function saveSettings() {
 }
 
 export function loadTouchLayout() {
+  let lay = null;
   try {
     const raw = localStorage.getItem(LS_TOUCH);
-    if (raw) return JSON.parse(raw);
+    if (raw) lay = JSON.parse(raw);
   } catch { /* ignorar */ }
-  return null;
+  if (!lay || typeof lay !== "object") return null;
+  // validación de forma: un layout corrupto dejaba botones intocables
+  const num = (v, d) => (Number.isFinite(+v) ? +v : d);
+  if (lay.buttons && !Array.isArray(lay.buttons)) lay.buttons = null;
+  if (lay.buttons) {
+    for (const b of lay.buttons) {
+      if (!b || typeof b !== "object") { lay.buttons = null; break; }
+      b.x = Math.min(1, Math.max(0, num(b.x, 0.5)));
+      b.y = Math.min(1, Math.max(0, num(b.y, 0.5)));
+    }
+  }
+  if (lay.joy && typeof lay.joy !== "object") lay.joy = null;
+  if (lay.joy) {
+    lay.joy.x = Math.min(1, Math.max(0, num(lay.joy.x, 0.16)));
+    lay.joy.y = Math.min(1, Math.max(0, num(lay.joy.y, 0.7)));
+    lay.joy.radius = Math.min(0.4, Math.max(0.04, num(lay.joy.radius, 0.12)));
+  }
+  lay.mirrored = !!lay.mirrored;
+  return lay;
 }
 
 export function saveTouchLayout(layout) {

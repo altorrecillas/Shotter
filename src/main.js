@@ -404,6 +404,9 @@ function clearHeldInputs() {
 }
 window.addEventListener("blur", clearHeldInputs);
 document.addEventListener("visibilitychange", () => { if (document.hidden) clearHeldInputs(); });
+// si el contexto de audio se suspende a mitad de partida (interrupción iOS,
+// pestaña en segundo plano), cualquier toque lo vuelve a despertar
+window.addEventListener("pointerdown", resumeAudio, { passive: true });
 
 canvas.addEventListener("mousedown", (e) => {
   if (S.mode !== "playing" || !mouseLocked) return;
@@ -1502,8 +1505,11 @@ function boot() {
 
 boot();
 
-// API para pruebas automatizadas
-window.__SHOTTER__ = {
+// API para pruebas automatizadas: solo en local o con ?dev=1, para que en
+// producción no quede una puerta de trucos (god mode, spawn, puntuación)
+const DEV_TOOLS = location.search.includes("dev")
+  || ["localhost", "127.0.0.1", "[::1]", ""].includes(location.hostname);
+if (DEV_TOOLS) window.__SHOTTER__ = {
   get state() { return { mode: S.mode, fps: S.fps, score: S.score, kills: S.kills, wave: S.wave, alive: enemies.alive, enemiesTotal: enemies.enemies.length, health: player.health }; },
   start: startGame,
   pause: pauseGame,
@@ -1535,4 +1541,8 @@ window.__SHOTTER__ = {
   buffs,
   errors: [],
 };
-window.addEventListener("error", (e) => window.__SHOTTER__.errors.push(String(e.message)));
+window.addEventListener("error", (e) => {
+  // cola acotada: un bucle de errores no crece la memoria sin fondo
+  if (!window.__SHOTTER__) return;
+  if (window.__SHOTTER__.errors.length < 200) window.__SHOTTER__.errors.push(String(e.message));
+});

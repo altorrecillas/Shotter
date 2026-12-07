@@ -375,6 +375,8 @@ export function startAmbient() {
 }
 
 export function stopAmbient() {
+  // los grillos también: su intervalo no debe seguir dando pitidos en el menú
+  crickets(false);
   // la música también se apaga (el pulso no debe seguir sonando)
   if (music) {
     if (music.pulseTimer) clearInterval(music.pulseTimer);
