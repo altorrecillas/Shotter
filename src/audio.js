@@ -144,6 +144,15 @@ export const sfx = {
     tone(60, 0.7, { gain: 0.9 * v, type: "sine", slide: 24 });
   },
   pickup() { tone(880, 0.08, { gain: 0.2, type: "triangle", slide: 1320 }); tone(1320, 0.1, { gain: 0.15, slide: 1760 }); },
+  // rotor lejano: golpeteo grave repetido + zumbido de fondo
+  heli(dur = 7) {
+    if (!ensure()) return;
+    const n = Math.round(dur * 11);
+    for (let i = 0; i < n; i++) {
+      setTimeout(() => noise(0.05, { gain: 0.11, freq: 240, decay: 0.045 }), i * 90);
+    }
+    tone(72, dur, { gain: 0.09, type: "sine", slide: 58, attack: dur * 0.3 });
+  },
   // alarma de coche aparcado: bip bip grave que despierta al barrio
   carAlarm(dist = 5) {
     if (!ensure()) return;

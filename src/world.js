@@ -2824,6 +2824,49 @@ export function createWorld(scene, quality) {
         scene.add(spot);
         world.fires.push({ spot, glow, puffs, t: Math.random() * 10, rumbleT: 5 + Math.random() * 9 });
       }
+      // sobrevuelo lejano: una silueta cruza el cielo cada pocos minutos
+      const heliTex = (() => {
+        const c = document.createElement("canvas");
+        c.width = 128; c.height = 48;
+        const g2 = c.getContext("2d");
+        g2.fillStyle = "#14181c";
+        g2.beginPath(); g2.ellipse(58, 28, 26, 9, 0, 0, 6.29); g2.fill(); // fuselaje
+        g2.fillRect(78, 24, 34, 4); // cola
+        g2.fillRect(92, 16, 4, 12); // deriva
+        g2.fillRect(20, 14, 84, 3); // disco del rotor
+        const t = new THREE.CanvasTexture(c);
+        return t;
+      })();
+      world.heli = { active: false, t: 40 + Math.random() * 60, x: 0, dir: 1, mesh: null };
+      world.updateHeli = (dt) => {
+        const h = world.heli;
+        if (!h.active) {
+          h.t -= dt;
+          if (h.t <= 0) {
+            h.active = true;
+            h.dir = Math.random() < 0.5 ? 1 : -1;
+            h.x = -90 * h.dir;
+            if (!h.mesh) {
+              h.mesh = new THREE.Sprite(new THREE.SpriteMaterial({
+                map: heliTex, transparent: true, opacity: 0.85, depthWrite: false,
+              }));
+              h.mesh.scale.set(14, 5.2, 1);
+              scene.add(h.mesh);
+            }
+            h.mesh.visible = true;
+            sfx.heli(9);
+          }
+          return;
+        }
+        h.x += h.dir * 14 * dt;
+        h.mesh.position.set(h.x, 38 + Math.sin(h.x * 0.05) * 1.5, -20 * h.dir);
+        if (Math.abs(h.x) > 95) {
+          h.active = false;
+          h.mesh.visible = false;
+          h.t = 90 + Math.random() * 90;
+        }
+      };
+
       world.updateFires = (dt) => {
         for (const f of world.fires) {
           f.t += dt;
